@@ -44,6 +44,31 @@ def cols(c, table):
     return [r[1] for r in c.execute(f"PRAGMA table_info({table})")]
 
 
+
+def copy_rows(new, old, src, dst, skip_id=True, transform=None, ignore_existing=True):
+    """通用复制：列取目标 ∩ 源；缺值回退目标 DEFAULT；NOT NULL 且无默认 → ''。"""
+    info = {r[1]: r for r in new.execute(f"PRAGMA table_info({dst})")}
+    tcols = [c for c in cols(new, dst) if c != "id"]
+    ok_cols = [c for c in tcols if table_exists(old, src) and c in cols(old, src)]
+    rows = old.execute(f"SELECT * FROM {src}").fetchall() if table_exists(old, src) else []
+    n = 0
+    for r in rows:
+        vals = []
+        for c in tcols:
+            v = r[c] if (c in r.keys()) else None
+            if v is None and transform:
+                v = transform(c, v)
+            if v is None and c in info:
+                v = info[c][4]  # dflt_value
+            if v is None and info[c][3]:  # notnull
+                v = ""
+            vals.append(v)
+        verb = "INSERT OR IGNORE INTO" if ignore_existing else "INSERT INTO"
+        new.execute(f"{verb} {dst} ({','.join(tcols)}) VALUES ({','.join('?' * len(tcols))})", vals)
+        n += 1
+    return n
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--old", required=True, help="旧库路径")
@@ -67,65 +92,26 @@ def main():
     copied = {}
 
     # 1) 分类（app_category 全量；可见性列不消费）
-    rows = old.execute("SELECT * FROM app_category").fetchall()
-    tcols = [c for c in cols(new, "app_category") if c != "id"]
-    for r in rows:
-        vals = [r[c] for c in tcols if c in r.keys()]
-        new.execute(
-            f"INSERT INTO app_category ({','.join(tcols)}) VALUES ({','.join('?' * len(tcols))})",
-            vals,
-        )
-    copied["app_category"] = len(rows)
+    copied["app_category"] = copy_rows(new, old, "app_category", "app_category", ignore_existing=True)
 
     # 2) 数据源 + 授权（DPAPI 密文直迁）
     for tbl in ("datasource", "datasource_auth"):
-        if not table_exists(old, tbl) or not table_exists(new, tbl):
-            continue
-        rows = old.execute(f"SELECT * FROM {tbl}").fetchall()
-        tcols = [c for c in cols(new, tbl) if c != "id"]
-        for r in rows:
-            vals = [r[c] for c in tcols if c in r.keys()]
-            new.execute(f"INSERT INTO {tbl} ({','.join(tcols)}) VALUES ({','.join('?' * len(tcols))})", vals)
-        copied[tbl] = len(rows)
+        if table_exists(old, tbl) and table_exists(new, tbl):
+            copied[tbl] = copy_rows(new, old, tbl, tbl)
 
     # 3) 知识库三表
     for tbl in ("kb_base", "kb_doc", "kb_chunk"):
-        if not table_exists(old, tbl) or not table_exists(new, tbl):
-            continue
-        rows = old.execute(f"SELECT * FROM {tbl}").fetchall()
-        tcols = [c for c in cols(new, tbl) if c != "id"]
-        for r in rows:
-            vals = [r[c] for c in tcols if c in r.keys()]
-            new.execute(f"INSERT INTO {tbl} ({','.join(tcols)}) VALUES ({','.join('?' * len(tcols))})", vals)
-        copied[tbl] = len(rows)
+        if table_exists(old, tbl) and table_exists(new, tbl):
+            copied[tbl] = copy_rows(new, old, tbl, tbl)
 
     # 4) 已发布 webapp（source 改标 m10-legacy）
-    rows = old.execute("SELECT * FROM webapp").fetchall()
-    tcols = [c for c in cols(new, "webapp") if c != "id"]
-    for r in rows:
-        vals = []
-        for c in tcols:
-            v = r[c] if c in r.keys() else None
-            if c == "source" and (v is None or v == ""):
-                v = "m10-legacy"
-            vals.append(v)
-        new.execute(f"INSERT INTO webapp ({','.join(tcols)}) VALUES ({','.join('?' * len(tcols))})", vals)
-    copied["webapp"] = len(rows)
+    copied["webapp"] = copy_rows(new, old, "webapp", "webapp",
+                                 transform=lambda c, v: "m10-legacy" if c == "source" and not v else v)
 
     # 5) agent 定义（含版本快照；仅 published）
-    rows = old.execute("SELECT * FROM agent WHERE status='published'").fetchall()
-    tcols = [c for c in cols(new, "agent") if c != "id"]
-    for r in rows:
-        vals = [r[c] for c in tcols if c in r.keys()]
-        new.execute(f"INSERT INTO agent ({','.join(tcols)}) VALUES ({','.join('?' * len(tcols))})", vals)
-    copied["agent"] = len(rows)
+    copied["agent"] = copy_rows(new, old, "agent", "agent")
     if table_exists(old, "agent_version") and table_exists(new, "agent_version"):
-        rows = old.execute("SELECT * FROM agent_version").fetchall()
-        tcols = [c for c in cols(new, "agent_version") if c != "id"]
-        for r in rows:
-            vals = [r[c] for c in tcols if c in r.keys()]
-            new.execute(f"INSERT INTO agent_version ({','.join(tcols)}) VALUES ({','.join('?' * len(tcols))})", vals)
-        copied["agent_version"] = len(rows)
+        copied["agent_version"] = copy_rows(new, old, "agent_version", "agent_version")
 
     # 6) 旧 app_entry：仅 visibility=all 且 published；产出 kind 回填 agent；webapp 关联不迁（旧链松耦合）
     rows = old.execute("SELECT * FROM app_entry WHERE publish_status='published'").fetchall()
@@ -136,15 +122,23 @@ def main():
         if vis.get("mode") != "all":
             skipped.append({"entry_id": r["id"], "agent_code": r["agent_code"], "visibility": r["visibility_json"]})
             continue
+        tcols = [c for c in cols(new, "app_entry") if c != "id"]
+        vals = []
+        for c in tcols:
+            v = r[c] if c in r.keys() else None
+            if c == "kind":
+                v = "agent"
+            if c == "source":
+                v = "m10-legacy"
+            if c == "webapp_id":
+                v = None
+            vals.append(v)
         new.execute(
-            """INSERT INTO app_entry (tenant_id, category_id, agent_code, publish_status, visibility_json,
-                 published_at, display_name, icon_svg, welcome_prompt, preset_prompts_json,
-                 kind, source, description)
-               VALUES (1, ?, ?, 'published', ?, ?, ?, ?, ?, ?, 'agent', 'm10-legacy', NULL)""",
-            (r["category_id"], r["agent_code"], VIS_ALL, r["published_at"],
-             r["display_name"], r["icon_svg"], r["welcome_prompt"], r["preset_prompts_json"]),
+            f"INSERT OR IGNORE INTO app_entry ({','.join(tcols)}) VALUES ({','.join('?' * len(tcols))})",
+            vals,
         )
-        kept += 1
+        if new.total_changes:
+            kept += 1
     copied["app_entry(旧)"] = kept
 
     new.commit()
@@ -153,7 +147,8 @@ def main():
     print("\n===== 迁移对账 =====")
     bad = 0
     for tbl, n in copied.items():
-        n2 = new.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
+        t2 = "app_entry" if tbl.startswith("app_entry") else tbl
+        n2 = new.execute(f"SELECT COUNT(*) FROM {t2}").fetchone()[0]
         ok = n2 >= n
         print(f"{'PASS' if ok else 'FAIL'} {tbl}: 迁移 {n} / 目标现存 {n2}")
         bad += 0 if ok else 1

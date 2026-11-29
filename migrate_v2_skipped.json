@@ -1,0 +1,12 @@
+[
+  {
+    "entry_id": 3,
+    "agent_code": "po-tracking-agent",
+    "visibility": "{\"mode\":\"perm\",\"permission_code\":\"biz:po-tracking:use\"}"
+  },
+  {
+    "entry_id": 902,
+    "agent_code": "poc",
+    "visibility": "{\"mode\":\"roles\",\"role_codes\":[\"r_user\"]}"
+  }
+]
