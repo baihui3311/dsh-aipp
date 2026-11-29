@@ -1,0 +1,336 @@
+"""发布编排服务（发布台新增，FE-05/FE-04）：DSH 会话与人工界面共用的发布事实源。
+
+口径（功能设计报告最终版）：
+- 三写事务：内容表（webapp/agent）+ app_entry 上架（直达 published）+ publish_log
+- 发布即固化：webapp html 全文快照；更新=重发新快照（version 口径由调用方语境解释）
+- kind 分流：agent → agent 表 + app_entry(kind='agent')；
+  webapp/app/board → webapp 表 + app_entry(kind=..., webapp_id)
+- 分类匹配：category_code 精确→名称模糊→未分类（99 兜底，H1 实测）
+- 去授权：visibility_json 恒 {"mode":"all"}；行级/权限点不消费
+- 旧口径不入：不写 agent_webapp_binding（绑定运行面退场）
+"""
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.database import utcnow
+from app.core.errors import BizCode, BizError
+from app.models.agent import Agent
+from app.models.catalog import AppCategory, AppEntry
+from app.models.webapp import WebApp
+from app.services.audit_service import write_audit
+
+logger = logging.getLogger(__name__)
+
+TENANT = 1
+KINDS = ("agent", "webapp", "app", "board")
+UNCATEGORIZED_CODE = "none"
+
+
+class _FixedOperator:
+    """单用户固定操作者（审计用）。"""
+
+    id = 1
+    username = "admin"
+    name = "admin"
+
+
+def _log(db: Session, entry_id: int, action: str, actor: str, detail: Dict[str, Any]) -> None:
+    db.add(
+        _PublishLog(entry_id=entry_id, action=action, actor=actor, detail_json=json.dumps(detail, ensure_ascii=False))
+    )
+
+
+from app.models.publish import PublishLog as _PublishLog  # noqa: E402  （延后导入避免循环）
+
+
+def _resolve_category(db: Session, category_code: Optional[str]) -> int:
+    """code 精确 → 名称模糊 → 未分类（none）→ 任意首个。"""
+    if category_code:
+        row = db.scalar(select(AppCategory).where(AppCategory.tenant_id == TENANT, AppCategory.code == category_code))
+        if row is None:
+            row = db.scalar(
+                select(AppCategory).where(AppCategory.tenant_id == TENANT, AppCategory.name.contains(category_code))
+            )
+        if row is not None:
+            return int(row.id)
+    fallback = db.scalar(
+        select(AppCategory).where(AppCategory.tenant_id == TENANT, AppCategory.code == UNCATEGORIZED_CODE)
+    )
+    if fallback is not None:
+        return int(fallback.id)
+    first = db.scalar(select(AppCategory).where(AppCategory.tenant_id == TENANT).order_by(AppCategory.id).limit(1))
+    if first is None:
+        raise BizError(BizCode.PARAM_INVALID, "无任何分类，请先在分类管理新建", 400)
+    return int(first.id)
+
+
+def _next_webapp(
+    db: Session, *, title: str, description: Optional[str], html: str, source: str
+) -> WebApp:
+    row = WebApp(
+        title=title.strip()[:200] or "未命名网页",
+        description=(description or "").strip()[:500] or None,
+        source_agent_code=None,
+        source_artifact_id=None,
+        html=html,
+        created_by=1,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def publish(
+    db: Session,
+    *,
+    kind: str,
+    title: str,
+    description: Optional[str],
+    category_code: Optional[str],
+    html: Optional[str],
+    prompt_preset: Optional[List[str]],
+    welcome_prompt: Optional[str],
+    icon_svg: Optional[str],
+    actor: str = "dsh",
+) -> Dict[str, Any]:
+    """发布主入口（三写事务）。返回条目出参。"""
+    kind = (kind or "").strip().lower()
+    if kind not in KINDS:
+        raise BizError(BizCode.PARAM_INVALID, f"kind 仅支持 {'/'.join(KINDS)}", 400)
+    title = (title or "").strip()
+    if not title:
+        raise BizError(BizCode.PARAM_INVALID, "title 必填", 400)
+    category_id = _resolve_category(db, category_code)
+    now = utcnow()
+
+    agent_code: Optional[str] = None
+    webapp_id: Optional[int] = None
+    if kind == "agent":
+        code = "dsh-" + "".join(ch for ch in title if ch.isalnum())[:48] or f"dsh-{int(now.timestamp())}"
+        row_agent = db.scalar(select(Agent).where(Agent.tenant_id == TENANT, Agent.code == code))
+        if row_agent is None:
+            row_agent = Agent(
+                tenant_id=TENANT, code=code, name=title, description=description,
+                status="published", created_by=1,
+            )
+            db.add(row_agent)
+            db.flush()
+        else:
+            row_agent.name = title
+            row_agent.status = "published"
+            row_agent.updated_at = utcnow()
+        agent_code = code
+    else:
+        if not (html or "").strip():
+            raise BizError(BizCode.PARAM_INVALID, "kind=webapp/app/board 须提供 html", 400)
+        w = _next_webapp(db, title=title, description=description, html=html, source="dsh-session")
+        webapp_id = int(w.id)
+
+    entry = AppEntry(
+        tenant_id=TENANT,
+        category_id=category_id,
+        agent_code=agent_code or "",
+        publish_status="published",
+        published_at=now,
+        display_name=title,
+        icon_svg=icon_svg,
+        welcome_prompt=welcome_prompt,
+        preset_prompts_json=json.dumps(prompt_preset or [], ensure_ascii=False) if prompt_preset else None,
+        kind=kind,
+        webapp_id=webapp_id,
+        source="dsh-session" if actor == "dsh" else "ui",
+        description=description,
+    )
+    db.add(entry)
+    db.flush()
+    _log(db, int(entry.id), "publish", actor, {"kind": kind, "category": category_code, "title": title})
+    write_audit(db, action="publish.publish", user_id=1, target=f"app:{entry.id}",
+                detail={"kind": kind, "title": title}, ip=None)
+    db.commit()
+    db.refresh(entry)
+    return _entry_out(db, entry)
+
+
+def _entry_out(db: Session, e: AppEntry) -> Dict[str, Any]:
+    cat = db.get(AppCategory, e.category_id)
+    w = db.get(WebApp, e.webapp_id) if e.webapp_id else None
+    a = db.scalar(select(Agent).where(Agent.tenant_id == TENANT, Agent.code == e.agent_code)) if (e.kind == "agent" and e.agent_code) else None
+    return {
+        "id": int(e.id),
+        "kind": e.kind,
+        "title": e.display_name or (a.name if a else (w.title if w else "")),
+        "description": e.description,
+        "category_id": int(e.category_id),
+        "category": cat.name if cat else "未分类",
+        "status": e.publish_status,
+        "source": e.source,
+        "webapp_id": int(e.webapp_id) if e.webapp_id else None,
+        "agent_code": e.agent_code or None,
+        "welcome_prompt": e.welcome_prompt,
+        "preset_prompts": json.loads(e.preset_prompts_json) if e.preset_prompts_json else [],
+        "icon_svg": e.icon_svg,
+        "sort": int(e.sort),
+        "published_at": e.published_at.isoformat() if e.published_at else None,
+        "preview_url": f"/webapp/{e.webapp_id}" if e.webapp_id else None,
+    }
+
+
+def _load_entry(db: Session, entry_id: int) -> AppEntry:
+    e = db.get(AppEntry, entry_id)
+    if e is None or e.tenant_id != TENANT:
+        raise BizError(BizCode.NOT_FOUND, "发布条目不存在", 404)
+    return e
+
+
+def get_entry(db: Session, entry_id: int) -> Dict[str, Any]:
+    return _entry_out(db, _load_entry(db, entry_id))
+
+
+def update_entry(
+    db: Session,
+    entry_id: int,
+    *,
+    title: Optional[str] = None,
+    description: Optional[str] = None,
+    category_code: Optional[str] = None,
+    icon_svg: Optional[str] = None,
+    sort: Optional[int] = None,
+    html: Optional[str] = None,
+    status: Optional[str] = None,
+    actor: str = "ui",
+) -> Dict[str, Any]:
+    e = _load_entry(db, entry_id)
+    changes: Dict[str, Any] = {}
+    if title is not None:
+        e.display_name = title.strip()[:100]
+        changes["title"] = e.display_name
+        if e.agent_code:
+            a = db.scalar(select(Agent).where(Agent.tenant_id == TENANT, Agent.code == e.agent_code))
+            if a:
+                a.name = e.display_name
+    if description is not None:
+        e.description = description
+    if category_code is not None:
+        e.category_id = _resolve_category(db, category_code)
+        changes["category"] = category_code
+    if icon_svg is not None:
+        e.icon_svg = icon_svg
+    if sort is not None:
+        e.sort = int(sort)
+    if status in ("published", "disabled"):
+        e.publish_status = status
+        changes["status"] = status
+    if html is not None and e.webapp_id:
+        w = db.get(WebApp, e.webapp_id)
+        if w:
+            w.html = html
+            w.updated_at = utcnow()
+            changes["html"] = "重新发布快照"
+    e.updated_at = utcnow()
+    if changes:
+        _log(db, entry_id, "update" if status != "disabled" else "unpublish", actor, changes)
+        write_audit(db, action="publish.update", user_id=1, target=f"app:{entry_id}", detail=changes, ip=None)
+    db.commit()
+    return _entry_out(db, e)
+
+
+def unpublish(db: Session, entry_id: int, actor: str = "ui") -> Dict[str, Any]:
+    e = _load_entry(db, entry_id)
+    e.publish_status = "disabled"
+    e.updated_at = utcnow()
+    _log(db, entry_id, "unpublish", actor, {})
+    db.commit()
+    return _entry_out(db, e)
+
+
+def republish(db: Session, entry_id: int, actor: str = "ui") -> Dict[str, Any]:
+    e = _load_entry(db, entry_id)
+    e.publish_status = "published"
+    e.updated_at = utcnow()
+    _log(db, entry_id, "update", actor, {"status": "published"})
+    db.commit()
+    return _entry_out(db, e)
+
+
+def delete_entry(db: Session, entry_id: int, actor: str = "ui") -> Dict[str, Any]:
+    e = _load_entry(db, entry_id)
+    db.delete(e)
+    _log(db, entry_id, "delete", actor, {"title": e.display_name})
+    db.commit()
+    return {"id": entry_id, "deleted": True}
+
+
+def list_entries(
+    db: Session,
+    *,
+    kind: Optional[str] = None,
+    category: Optional[str] = None,
+    status: Optional[str] = None,
+    q: Optional[str] = None,
+    page: int = 1,
+    size: int = 50,
+) -> Dict[str, Any]:
+    conds = [AppEntry.tenant_id == TENANT]
+    if kind:
+        conds.append(AppEntry.kind == kind)
+    if status:
+        conds.append(AppEntry.publish_status == status)
+    if q:
+        conds.append(AppEntry.display_name.contains(q))
+    if category:
+        cat = db.scalar(select(AppCategory).where(AppCategory.tenant_id == TENANT, AppCategory.code == category))
+        conds.append(AppEntry.category_id == (cat.id if cat else -1))
+    total = int(db.scalar(select(func.count()).select_from(AppEntry).where(*conds)) or 0)
+    rows = db.scalars(
+        select(AppEntry).where(*conds).order_by(AppEntry.sort, AppEntry.id.desc())
+        .offset((page - 1) * size).limit(size)
+    ).all()
+    return {"total": total, "page": page, "size": size,
+            "items": [_entry_out(db, e) for e in rows]}
+
+
+def gallery(
+    db: Session,
+    *,
+    category: Optional[str] = None,
+    kind: Optional[str] = None,
+    q: Optional[str] = None,
+) -> Dict[str, Any]:
+    """画廊聚合（FE-01）：published 条目 + 分类 chips 计数。kind 分流单表口径。"""
+    conds = [AppEntry.tenant_id == TENANT, AppEntry.publish_status == "published"]
+    cat_rows = db.scalars(
+        select(AppCategory).where(AppCategory.tenant_id == TENANT).order_by(AppCategory.sort, AppCategory.id)
+    ).all()
+    cat_map = {int(c.id): c for c in cat_rows}
+    if category and category != "all":
+        cat = cat_map.get(int(category)) if str(category).isdigit() else db.scalar(
+            select(AppCategory).where(AppCategory.tenant_id == TENANT, AppCategory.code == category))
+        conds.append(AppEntry.category_id == (cat.id if cat else -1))
+    if kind and kind != "all":
+        conds.append(AppEntry.kind == kind)
+    if q:
+        conds.append(AppEntry.display_name.contains(q))
+    rows = db.scalars(
+        select(AppEntry).where(*conds).order_by(AppEntry.sort, AppEntry.id.desc())
+    ).all()
+    counts: Dict[str, int] = {}
+    for c in cat_rows:
+        counts[c.code] = 0
+    counts["none"] = 0
+    for e in db.scalars(select(AppEntry).where(
+            AppEntry.tenant_id == TENANT, AppEntry.publish_status == "published")).all():
+        key = cat_map[int(e.category_id)].code if int(e.category_id) in cat_map else UNCATEGORIZED_CODE
+        counts[key] = counts.get(key, 0) + 1
+    items = []
+    for e in rows:
+        out = _entry_out(db, e)
+        out["when"] = (e.published_at.strftime("%m-%d") if e.published_at else "")
+        items.append(out)
+    return {"items": items, "total": len(items), "category_counts": counts}

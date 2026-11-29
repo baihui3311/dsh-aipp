@@ -186,6 +186,7 @@ DDL_052_FILE = SCRIPT_DIR / "ddl" / "052_kb_permission_ddl.sql"
 DDL_055_FILE = SCRIPT_DIR / "ddl" / "055_runtime_queue_ddl.sql"
 DDL_056_FILE = SCRIPT_DIR / "ddl" / "056_work_item_ddl.sql"
 DDL_060_FILE = SCRIPT_DIR / "ddl" / "060_agent_task_write_ddl.sql"
+DDL_075_FILE = SCRIPT_DIR / "ddl" / "075_publisher_ddl.sql"
 SEED_056_FILE = SCRIPT_DIR / "seed" / "056_work_item_seed.sql"
 SEED_057_FILE = SCRIPT_DIR / "seed" / "057_work_item_menu_seed.sql"
 SEED_058_FILE = SCRIPT_DIR / "seed" / "058_menu_rename_tasks_seed.sql"
@@ -1610,6 +1611,7 @@ def main() -> int:
         ("DDL-055 运行时效果队列与状态恢复（sys_effect + chat_inflight_shadow + chat_batch_resume）", DDL_055_FILE),
         ("DDL-056 工作项与准入（work_item + admission_rule + admission_log）", DDL_056_FILE),
         ("DDL-060 对话注册定时任务单点闸（agent.task_write_enabled 扩列）", DDL_060_FILE),
+        ("DDL-075 发布台（app_entry 扩列 + publish_log/tool_call_log）", DDL_075_FILE),
         ("SEED-056 预警准入默认 observe 规则（影子决策，不自动执行）", SEED_056_FILE),
         ("SEED-057 工作项管理面菜单（dev-workitems 挂 task:manage，/dev/workitems）", SEED_057_FILE),
         ("SEED-058 菜单改名（dev-tasks 任务管理→任务运行记录，中英+i18n 同步）", SEED_058_FILE),

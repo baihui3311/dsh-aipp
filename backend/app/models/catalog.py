@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import Boolean, NVARCHAR
+from sqlalchemy import BigInteger, Boolean, NVARCHAR
 from sqlalchemy.dialects.mssql import DATETIME2
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -68,6 +68,11 @@ class AppEntry(Base):
     # 迭代 15（037 扩列）：应用条目维度对话框显示闸（企业应用态输入卡渲染；
     # 通用类-通用智能体条目不受此闸约束恒显示；与 sys_user 用户闸双闸相交）
     chat_input_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # ---- 075 发布台扩列（功能设计报告最终版 §六）----
+    kind: Mapped[str] = mapped_column(NVARCHAR(20), default="agent")   # agent/webapp/app/board
+    webapp_id: Mapped[Optional[int]] = mapped_column(BigInteger, default=None)  # 弱引用 webapp.id
+    source: Mapped[Optional[str]] = mapped_column(NVARCHAR(20), default=None)   # m10-legacy / dsh-session / ui
+    description: Mapped[Optional[str]] = mapped_column(NVARCHAR(500), default=None)
     created_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)
 

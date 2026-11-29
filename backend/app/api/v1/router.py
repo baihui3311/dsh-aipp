@@ -18,6 +18,7 @@ from app.api.v1 import (
     kb,
     memory,
     orgs,
+    publisher,
     sys_catalog,
     sysconfigs,
     webapps,
@@ -36,3 +37,4 @@ router.include_router(webapps.router)
 router.include_router(sys_catalog.router)
 router.include_router(i18n.router)
 router.include_router(memory.router)
+router.include_router(publisher.router)
