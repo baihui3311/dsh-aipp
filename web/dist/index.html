@@ -394,7 +394,24 @@ async function vKb(){
   document.getElementById('kb-body').innerHTML = `<div style="font-size:12px;font-weight:500;color:var(--label-3);letter-spacing:1px;margin-bottom:8px;">知识库列表</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">${(bases.items||[]).map(x=>`<div class="kpi" style="min-width:180px;"><div class="v" style="font-size:13.5px;">${esc(x.name)}</div><div class="k">id=${x.id} · ${x.status}</div></div>`).join('')}</div>
     <div style="font-size:13px;font-weight:600;color:var(--label);margin:14px 0 8px;">文档</div>${docsHtml}
-    <div class="small" style="margin-top:12px;">检索测试与 MCP kb_search 同链路；模型未就绪自动降级关键词。上传接口同步解析直灌。</div>`;
+    <div style="margin-top:14px;background:var(--bg);border-radius:16px;box-shadow:0 0 0 0.5px var(--line-2);padding:12px 14px;">
+      <div style="font-size:12.5px;font-weight:600;color:var(--label);margin-bottom:8px;">检索测试（与 MCP kb_search 同链路）</div>
+      <div style="display:flex;gap:8px;"><input class="search" style="flex:1;color:var(--label);" id="kb-q" placeholder="输入检索词…" value=""><button class="btn info" id="kb-search-btn" onclick="kbSearch(${b?.id||0})">检索</button></div>
+      <div id="kb-results" style="margin-top:8px;"></div>
+    </div>
+    <div class="small" style="margin-top:12px;">模型未就绪自动降级关键词检索（徽标「仅关键词」），不阻塞其他功能。</div>`;
+}
+async function kbSearch(baseId){
+  const q = document.getElementById('kb-q').value.trim();
+  if(!q) return;
+  const res = document.getElementById('kb-results');
+  res.innerHTML = '<span class="small">检索中…</span>';
+  try{
+    const r = await api('/kb/search', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({base_ids:[baseId], query:q, top_k:5})});
+    const items = (r.results||[]).map((x,i)=>`<div style="background:${i===0?'#EDF3FE':'#F5F6F7'};border-radius:12px;padding:8px 12px;font-size:12px;color:var(--label-2);margin-bottom:6px;"><b style="color:var(--label);font-weight:600;">top${i+1}</b> · ${esc(x.doc_name||x.file_name||'')} · <span class="code">${(x.score||0).toFixed(2)}</span> —— ${esc((x.content||x.text||'').slice(0,80))}…</div>`);
+    res.innerHTML = items.join('') || '<span class="small">无命中</span>';
+  }catch(e){ res.innerHTML = `<span class="small" style="color:var(--err)">${esc(e.message)}</span>`; }
 }
 async function kbUpload(){
   const inp = document.createElement('input'); inp.type='file';
