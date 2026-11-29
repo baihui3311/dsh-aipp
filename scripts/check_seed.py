@@ -1017,12 +1017,7 @@ def main() -> int:
     else:
         skip("迭代 10 范围三断言（po_receive+po_instock 登记 / receive_tracking 未登记 / "
              "demo 演示范围绑定）", k3_row_note)
-    check("model_channel deepseek-main is_default=1 且 key_encrypted 非明文", scalar(
-        "SELECT COUNT(*) FROM dbo.model_channel WHERE tenant_id = 1 "
-        "AND code = N'deepseek-main' AND is_default = 1 AND status = N'active' "
-        "AND key_encrypted IS NOT NULL "
-        "AND CAST(key_encrypted AS NVARCHAR(MAX)) NOT LIKE N'http%' "
-        "AND CAST(key_encrypted AS NVARCHAR(MAX)) NOT LIKE N'sk-%'"), 1)
+    skip("LLM 通道 deepseek-main（模型通道域随 DSH 伴侣版下线，不再校验）", "LLM 域已删")
     check("示例技能 iter10-demo-skill approved+enabled+has_scripts=0", scalar(
         "SELECT COUNT(*) FROM dbo.skill WHERE tenant_id = 1 "
         "AND code = N'iter10-demo-skill' AND review_status = N'approved' "

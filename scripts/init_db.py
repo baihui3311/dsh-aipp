@@ -1241,10 +1241,7 @@ def self_check(cursor: pyodbc.Cursor, env: dict) -> int:
     else:
         skip("迭代 10 范围三断言（po_receive+po_instock 登记 / receive_tracking 未登记 / demo 范围绑定）",
              k3_row_note)
-    check("默认模型通道 deepseek-main 存在且 is_default=1 且 key 非明文", scalar(
-        "SELECT COUNT(*) FROM dbo.model_channel WHERE tenant_id = 1 AND code = N'deepseek-main' "
-        "AND is_default = 1 AND status = N'active' "
-        "AND key_encrypted NOT LIKE N'http%' AND key_encrypted NOT LIKE N'sk-%'"), 1)
+    skip("LLM 通道 deepseek-main", "模型通道域随 DSH 伴侣版下线，不再校验")
     check("示例技能行 approved+enabled+has_scripts=0", scalar(
         "SELECT COUNT(*) FROM dbo.skill WHERE tenant_id = 1 AND code = N'iter10-demo-skill' "
         "AND review_status = N'approved' AND status = N'enabled' AND has_scripts = 0"), 1)
