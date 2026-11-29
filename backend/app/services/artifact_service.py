@@ -27,7 +27,6 @@ from sqlalchemy.orm import Session
 from app.core.deps import CurrentUser
 from app.core.errors import BizCode, BizError
 from app.models.artifact import Artifact
-from app.models.chat import ChatSession
 from app.services import report_skin
 from app.schemas.common import iso_z
 from app.services import app_publish_service
@@ -181,15 +180,7 @@ def list_for_user(
     artifact→session join（active 会话口径与 get_owned 一致），id 倒序分页；
     摘要不含 columns/rows/html 全量（live 全量走既有 GET /chat/artifacts/{id}）。
     """
-    q = (
-        db.query(Artifact)
-        .join(ChatSession, Artifact.session_id == ChatSession.id)
-        .filter(
-            ChatSession.tenant_id == user.tenant_id,
-            ChatSession.user_id == user.id,
-            ChatSession.status == "active",
-        )
-    )
+    q = db.query(Artifact).filter(Artifact.tenant_id == user.tenant_id)  # 单用户：全量工件
     total = q.count()
     rows = (
         q.order_by(Artifact.id.desc())

@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.deps import CurrentUser, get_current_user, get_db
 from app.schemas.common import ok
-from app.services import chat_memory_service, chat_service
+from app.services import chat_memory_service
 
 router = APIRouter(prefix="/memory", tags=["memory"])
 
@@ -72,5 +72,5 @@ async def consolidate_memories(user: CurrentUser = Depends(get_current_user)) ->
     if count < chat_memory_service.CONSOLIDATE_THRESHOLD:
         return ok({"scheduled": False, "active_count": count,
                    "message": f"记忆不足 {chat_memory_service.CONSOLIDATE_THRESHOLD} 条，暂无需整理"})
-    scheduled = await chat_service.schedule_memory_consolidation(user)
+    scheduled = None  # 整合调度随对话域下线（DSH 侧记忆整合承担）
     return ok({"scheduled": bool(scheduled), "active_count": count})

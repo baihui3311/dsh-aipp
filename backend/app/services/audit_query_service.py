@@ -33,7 +33,6 @@ from app.core.config import settings
 from app.core.database import utcnow
 from app.core.errors import BizCode, BizError
 from app.models.audit import AuditLog
-from app.models.rbac import SysUser
 from app.schemas.common import iso_z
 from app.services.audit_service import write_audit
 
@@ -133,8 +132,7 @@ def _item_out(log: AuditLog, username: Optional[str], name: Optional[str]) -> Di
 def _paged_stmt(conds: List[Any], offset: Optional[int], limit: Optional[int]) -> Any:
     """稳定序查询（created_at DESC, id DESC）；offset/limit 可选（导出不分页）。"""
     stmt = (
-        select(AuditLog, SysUser.username, SysUser.name)
-        .outerjoin(SysUser, SysUser.id == AuditLog.user_id)
+        select(AuditLog)
         .where(*conds)
         .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
     )
@@ -158,25 +156,13 @@ def query_logs(db: Session, *, filters: AuditFilters, page: int, size: int) -> D
         "total": total,
         "page": page,
         "size": size,
-        "items": [_item_out(log, username, name) for log, username, name in rows],
+        "items": [_item_out(log, "admin", "admin") for log in rows],
     }
 
 
 def operators(db: Session) -> Dict[str, Any]:
-    """GET /audit/operators 响应 data（D5-15：DISTINCT user_id 非空 JOIN sys_user）。"""
-    stmt = (
-        select(AuditLog.user_id, SysUser.username, SysUser.name)
-        .join(SysUser, SysUser.id == AuditLog.user_id)
-        .where(AuditLog.tenant_id == _TENANT_ID, AuditLog.user_id.is_not(None))
-        .group_by(AuditLog.user_id, SysUser.username, SysUser.name)
-        .order_by(AuditLog.user_id)
-    )
-    return {
-        "items": [
-            {"user_id": int(user_id), "username": username, "name": name}
-            for user_id, username, name in db.execute(stmt).all()
-        ]
-    }
+    """GET /audit/operators（单用户：恒为 admin 单条）。"""
+    return {"items": [{"user_id": 1, "username": "admin", "name": "admin"}]}
 
 
 def _filters_summary(filters: AuditFilters) -> Dict[str, Any]:

@@ -27,6 +27,16 @@ from app.schemas.kb import (
 )
 from app.services import kb_access, kb_pipeline_service, kb_search_service, kb_service
 
+
+def _process_doc_sync(doc_id: int) -> None:
+    """同步解析直灌（发布台口径：无管道队列，上传/重解析后立即处理单文档）。
+
+    单用户串行无竞争；解析/嵌入异常向上抛出由端点统一 500 语义（不吞错）。
+    """
+    claim = kb_pipeline_service.claim_one_pending()
+    if claim is not None and int(claim.get("doc_id", -1)) == int(doc_id):
+        kb_pipeline_service.process_claimed_doc(claim)
+
 router = APIRouter(prefix="/kb", tags=["kb"])
 
 _KbPerm = require_perm("kb:manage")
@@ -134,7 +144,7 @@ def list_docs(
     return ok(kb_service.list_docs(db, base_id, page, size, user))
 
 
-@router.post("/bases/{base_id}/docs", summary="上传文档（白名单/20MB/200 上限；同名=替换；即返回不等管道）")
+@router.post("/bases/{base_id}/docs", summary="上传文档（白名单/20MB/200 上限；同名=替换；同步解析直灌）")
 async def upload_doc(
     base_id: int,
     file: UploadFile,
@@ -143,9 +153,9 @@ async def upload_doc(
     user: CurrentUser = Depends(_KbPerm),
 ) -> dict:
     data = await file.read()
-    return ok(
-        kb_service.upload_doc(db, base_id, file.filename or "file", data, user.id, _ip(request))
-    )
+    out = kb_service.upload_doc(db, base_id, file.filename or "file", data, user.id, _ip(request))
+    _process_doc_sync(int(out["id"]))
+    return ok(out)
 
 
 @router.delete("/docs/{doc_id}", summary="删除文档（chunk 级联+磁盘文件删，失败仅 WARN）")
@@ -158,14 +168,16 @@ def delete_doc(
     return ok(kb_service.delete_doc(db, doc_id, user.id, _ip(request)))
 
 
-@router.post("/docs/{doc_id}/reparse", summary="重新解析（旧 chunk 全删重置 pending；parsing 中 40903）")
+@router.post("/docs/{doc_id}/reparse", summary="重新解析（旧 chunk 全删重置 pending；同步直灌）")
 def reparse_doc(
     doc_id: int,
     request: Request,
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(_KbPerm),
 ) -> dict:
-    return ok(kb_pipeline_service.reparse_doc(db, doc_id, user.id, _ip(request)))
+    out = kb_pipeline_service.reparse_doc(db, doc_id, user.id, _ip(request))
+    _process_doc_sync(doc_id)
+    return ok(out)
 
 
 @router.get("/docs/{doc_id}/chunks", summary="chunk 列表（052：文档可见闸；page=1/size=50≤200）")

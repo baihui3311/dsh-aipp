@@ -25,7 +25,6 @@ from app.core.database import utcnow
 from app.core.errors import BizCode, BizError
 from app.models.datasource import Datasource, DatasourceView
 from app.models.org import SysDept
-from app.models.rbac import SysUser
 from app.models.scope import UserDataScope
 from app.schemas.common import iso_z
 from app.services.audit_service import write_audit
@@ -91,11 +90,22 @@ def _get_ds_or_404(db: Session, ds_id: int) -> Datasource:
     return ds
 
 
-def _get_user_or_404(db: Session, user_id: int) -> SysUser:
-    user = db.get(SysUser, user_id)
-    if user is None or user.tenant_id != 1:
-        raise BizError(BizCode.NOT_FOUND, "用户不存在", 404)
-    return user
+class _FixedUser:
+    """单用户固定 admin 上下文（sys_user 表已退场）。"""
+
+    id = 1
+    tenant_id = 1
+    username = "admin"
+    name = "admin"
+    dept_id = None
+    company_id = None
+    group_id = None
+    status = "active"
+
+
+def _get_user_or_404(db: Session, user_id: int) -> "_FixedUser":
+    # 单用户口径：恒为 admin(1)；传入其他 id 一律按 admin 处理
+    return _FixedUser()
 
 
 # ---------------------------------------------------------------------------
@@ -364,11 +374,7 @@ def bind_scope_from_tool(db: Session, operator: Any, args: Dict[str, Any]) -> Di
     user_name = str(args.get("user_name") or "").strip()
     if not user_name:
         raise BizError(BizCode.PARAM_INVALID, "user_name 必填", 400)
-    target = (
-        db.query(SysUser)
-        .filter(SysUser.tenant_id == 1, SysUser.username == user_name)
-        .first()
-    )
+    target = None  # 单用户：用户名定位退场（admin 即唯一主体）
     if target is None:
         raise BizError(BizCode.NOT_FOUND, f"用户不存在：{user_name}", 404)
     payload = SimpleNamespace(

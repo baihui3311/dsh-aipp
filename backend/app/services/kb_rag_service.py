@@ -31,7 +31,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.deps import CurrentUser
 from app.services import kb_search_service, tool_service
-from app.services.llm_gateway import est_tokens
+from app.core.text_utils import est_tokens
 
 logger = logging.getLogger(__name__)
 

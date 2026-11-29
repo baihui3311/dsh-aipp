@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 from app.core.database import utcnow
 from app.core.errors import BizCode, BizError
 from app.models.org import SysDept
-from app.models.rbac import SysUser
 from app.schemas.common import iso_z
 from app.schemas.org import DeptCreateIn, DeptUpdateIn
 from app.services.audit_service import write_audit
@@ -48,13 +47,8 @@ def _get_dept_or_404(db: Session, dept_id: int) -> SysDept:
 
 
 def _user_counts(db: Session) -> Dict[int, int]:
-    """各部门挂接用户数（全状态，树节点展示用）。"""
-    rows = db.execute(
-        select(SysUser.dept_id, func.count())
-        .where(SysUser.tenant_id == 1, SysUser.dept_id.isnot(None))
-        .group_by(SysUser.dept_id)
-    ).all()
-    return {int(dept_id): int(cnt) for dept_id, cnt in rows}
+    """各部门挂接用户数（单用户版：sys_user 已退场，恒空映射）。"""
+    return {}
 
 
 def derive_chain(db: Session, dept_id: Optional[int]) -> tuple[Optional[int], Optional[int]]:
@@ -311,18 +305,7 @@ def delete_dept(db: Session, dept_id: int, operator_id: int, operator: str, ip: 
             data={"children_count": children_count},
         )
 
-    user_count = int(
-        db.scalar(
-            select(func.count())
-            .select_from(SysUser)
-            .where(
-                SysUser.tenant_id == 1,
-                SysUser.dept_id == dept_id,
-                SysUser.status == "active",
-            )
-        )
-        or 0
-    )
+    user_count = 0  # 单用户版：sys_user 已退场，部门删除不再校验用户挂接
     if user_count > 0:
         raise BizError(
             BizCode.PARAM_INVALID,

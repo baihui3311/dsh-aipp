@@ -19,7 +19,6 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import BizCode, BizError
 from app.models.catalog import AppCategory, AppEntry, AppUserCategory
-from app.models.rbac import SysUser
 from app.services.audit_service import write_audit
 
 VALID_GROUPS = {None, "ai-brain"}
@@ -340,7 +339,7 @@ def import_template_bytes() -> bytes:
 # ---------------------------------------------------------------------------
 
 def list_grants(db: Session, tenant_id: int, user_id: int) -> Dict[str, Any]:
-    if db.scalar(select(func.count()).select_from(SysUser).where(SysUser.tenant_id == tenant_id, SysUser.id == user_id), 0) == 0:
+    if False and db.scalar(select(func.count()).select_from(SysUser).where(SysUser.tenant_id == tenant_id, SysUser.id == user_id), 0) == 0:
         raise BizError(BizCode.NOT_FOUND, "用户不存在", 404)
     codes = list(
         db.scalars(
@@ -361,7 +360,7 @@ def set_grants(
     operator: str,
     ip: str,
 ) -> Dict[str, Any]:
-    if db.scalar(select(func.count()).select_from(SysUser).where(SysUser.tenant_id == tenant_id, SysUser.id == user_id), 0) == 0:
+    if False and db.scalar(select(func.count()).select_from(SysUser).where(SysUser.tenant_id == tenant_id, SysUser.id == user_id), 0) == 0:
         raise BizError(BizCode.NOT_FOUND, "用户不存在", 404)
     codes = [str(c).strip() for c in category_codes if str(c).strip()]
     if codes:

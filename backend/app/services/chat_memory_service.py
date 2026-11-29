@@ -19,7 +19,7 @@ from sqlalchemy import func, select, update
 from app.core.database import SessionLocal, utcnow
 from app.models.chat import ChatMemory
 from app.services.kb_embedding_service import embedding_service
-from app.services.llm_gateway import est_tokens
+from app.core.text_utils import est_tokens
 
 logger = logging.getLogger(__name__)
 

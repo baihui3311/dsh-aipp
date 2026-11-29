@@ -26,7 +26,6 @@ from app.core.database import utcnow
 from app.core.errors import BizCode, BizError
 from app.models.agent import Agent
 from app.models.catalog import AppCategory, AppEntry
-from app.models.rbac import SysRole
 from app.schemas.app import AppCreateIn, AppUpdateIn, VisibilityIn
 from app.schemas.common import iso_z
 from app.services.audit_service import write_audit
@@ -208,27 +207,8 @@ def _check_category(db: Session, category_id: int) -> None:
 
 
 def _translate_visibility(db: Session, visibility: VisibilityIn) -> str:
-    """visibility 入参 → 存储 JSON：roles 模式 role_ids 翻译为 role_codes（D6-13）。
-
-    任一 role_id 不存在 → 40001；roles 模式空列表 → 40001。
-    """
-    if visibility.mode == "all":
-        return json.dumps({"mode": "all"}, ensure_ascii=False, separators=(",", ":"))
-    role_ids = sorted(set(visibility.role_ids or []))
-    if not role_ids:
-        raise BizError(BizCode.PARAM_INVALID, "roles 模式须指定至少一个角色", 400)
-    roles = db.scalars(
-        select(SysRole).where(SysRole.tenant_id == 1, SysRole.id.in_(role_ids))
-    ).all()
-    code_by_id = {int(role.id): role.code for role in roles}
-    missing = [role_id for role_id in role_ids if role_id not in code_by_id]
-    if missing:
-        raise BizError(BizCode.PARAM_INVALID, "存在无效的角色", 400)
-    return json.dumps(
-        {"mode": "roles", "role_codes": [code_by_id[role_id] for role_id in role_ids]},
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
+    """visibility 入参 → 存储 JSON（单用户去授权：一律 all，roles 入参直接忽略）。"""
+    return json.dumps({"mode": "all"}, ensure_ascii=False, separators=(",", ":"))
 
 
 def _visibility_out(visibility_json: Optional[str]) -> Dict[str, Any]:

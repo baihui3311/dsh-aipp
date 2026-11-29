@@ -30,8 +30,6 @@ from app.core.database import utcnow
 from app.core.errors import BizCode, BizError
 from app.models.agent import Agent, AgentVersion
 from app.models.catalog import AppEntry
-from app.models.channel import ModelChannel
-from app.models.skill import AgentSkillBinding, Skill
 from app.models.webapp import AgentWebAppBinding, WebApp
 from app.schemas.agent import AgentCreateIn, AgentUpdateIn
 from app.schemas.common import iso_z
@@ -245,24 +243,15 @@ def _skill_refs(rows: List[Any]) -> List[Dict[str, Any]]:
 
 
 def _agent_skills(db: Session, agent_id: int) -> List[Dict[str, Any]]:
-    """单智能体已绑定技能（join skill 取 code/name）。"""
-    rows = db.execute(
-        select(Skill)
-        .join(AgentSkillBinding, AgentSkillBinding.skill_id == Skill.id)
-        .where(AgentSkillBinding.tenant_id == 1, AgentSkillBinding.agent_id == agent_id)
-    ).scalars().all()
-    return _skill_refs(list(rows))
+    """单智能体已绑定技能（技能域随对话下线，恒空列表）。"""
+    return []
 
 
 def _skills_map(db: Session, agent_ids: List[int]) -> Dict[int, List[Dict[str, Any]]]:
     """批量已绑定技能映射（列表页一次组查，同 entry_count 模式）。"""
     if not agent_ids:
         return {}
-    rows = db.execute(
-        select(AgentSkillBinding.agent_id, Skill)
-        .join(Skill, Skill.id == AgentSkillBinding.skill_id)
-        .where(AgentSkillBinding.tenant_id == 1, AgentSkillBinding.agent_id.in_(agent_ids))
-    ).all()
+    rows = ()
     grouped: Dict[int, List[Any]] = {}
     for agent_id, skill_row in rows:
         grouped.setdefault(int(agent_id), []).append(skill_row)
@@ -288,38 +277,15 @@ def _validate_skill_ids(db: Session, raw: List[int]) -> List[int]:
 
 
 def _bound_skill_ids(db: Session, agent_id: int) -> List[int]:
-    """当前绑定 skill_id 列表（升序，供 diff 与审计 before）。"""
-    rows = db.execute(
-        select(AgentSkillBinding.skill_id).where(
-            AgentSkillBinding.tenant_id == 1, AgentSkillBinding.agent_id == agent_id
-        )
-    ).all()
-    return sorted(int(r[0]) for r in rows)
+    """当前绑定 skill_id 列表（技能域随对话下线，恒空）。"""
+    return []
 
 
 def _replace_bindings(
     db: Session, agent: Agent, skill_ids: List[int], operator_id: int
 ) -> None:
-    """全量替换绑定（调用方保证与现值有差异；新增行记 created_by）。"""
-    current = _bound_skill_ids(db, agent.id)
-    keep = set(skill_ids)
-    if keep:
-        db.query(AgentSkillBinding).filter(
-            AgentSkillBinding.tenant_id == 1,
-            AgentSkillBinding.agent_id == agent.id,
-            AgentSkillBinding.skill_id.notin_(keep),
-        ).delete(synchronize_session=False)
-    else:
-        db.query(AgentSkillBinding).filter(
-            AgentSkillBinding.tenant_id == 1, AgentSkillBinding.agent_id == agent.id
-        ).delete(synchronize_session=False)
-    for sid in skill_ids:
-        if sid not in current:
-            db.add(
-                AgentSkillBinding(
-                    tenant_id=1, agent_id=agent.id, skill_id=sid, created_by=operator_id
-                )
-            )
+    """全量替换绑定（技能域随对话下线，恒 no-op）。"""
+    return
 
 
 def _validate_webapp_ids(db: Session, raw: List[int]) -> List[int]:
@@ -404,16 +370,8 @@ def _webapps_map(db: Session, agent_ids: List[int]) -> Dict[int, List[Dict[str, 
 
 
 def _validate_channel_code(db: Session, channel_code: Optional[str]) -> None:
-    """channel_code 存在性校验（迭代 10 / §7.11：不存在的 code → 40001；None=平台默认放行）。"""
-    if channel_code is None:
-        return
-    exists = db.scalar(
-        select(ModelChannel).where(
-            ModelChannel.tenant_id == 1, ModelChannel.code == channel_code
-        )
-    )
-    if exists is None:
-        raise BizError(BizCode.PARAM_INVALID, f"模型通道不存在：{channel_code}", 400)
+    """channel_code 校验（模型通道域随 LLM 网关下线，恒放行）。"""
+    return
 
 
 def _load_agent(db: Session, agent_id: int) -> Agent:

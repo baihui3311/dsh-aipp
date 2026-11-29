@@ -37,7 +37,6 @@ from app.core.errors import BizCode, BizError
 from app.models.agent import Agent
 from app.models.kb import AgentKbBinding, KbBase, KbChunk, KbDoc, KbGrant
 from app.models.org import SysDept
-from app.models.rbac import SysRole, SysUser
 from app.schemas.common import iso_z
 from app.schemas.kb import KB_ALLOWED_EXTS, KbBaseIn
 from app.services import kb_access
@@ -865,9 +864,7 @@ def get_base_access(db: Session, base_id: int) -> Dict[str, Any]:
 def _grants_out(db: Session, scope_type: str, scope_id: int) -> List[Dict[str, Any]]:
     """授权清单出参（subject_label 按 subject_type 回填显示名）。"""
     grants = db.execute(
-        select(KbGrant, SysRole.code, SysRole.name, SysUser.username, SysUser.name)
-        .join(SysRole, (SysRole.id == KbGrant.subject_id) & (KbGrant.subject_type == "role"), isouter=True)
-        .join(SysUser, (SysUser.id == KbGrant.subject_id) & (KbGrant.subject_type == "user"), isouter=True)
+        select(KbGrant)
         .where(
             KbGrant.tenant_id == 1,
             KbGrant.scope_type == scope_type,
@@ -877,12 +874,12 @@ def _grants_out(db: Session, scope_type: str, scope_id: int) -> List[Dict[str, A
     ).all()
     now = utcnow()
     items = []
-    for grant, role_code, role_name, username, user_name in grants:
+    for grant in grants:
         expired = grant.expire_at is not None and grant.expire_at <= now
         if grant.subject_type == "role":
-            subject_label = f"{role_name or ''}（{role_code or ''}）".strip("（）()")
+            subject_label = f"role:{grant.subject_id}"
         elif grant.subject_type == "user":
-            subject_label = f"{user_name or ''}（{username or ''}）".strip("（）()")
+            subject_label = f"admin:{grant.subject_id}"
         else:
             subject_label = f"org:{grant.subject_id}"  # P3 启用
         items.append(
@@ -919,15 +916,9 @@ def put_base_access(
         base.visibility_json = visibility_json
         changes["visibility_json"] = {"before": before_vis, "after": visibility_json}
     if owner_user_id is not None and int(owner_user_id) != before_owner:
-        exists = db.scalar(
-            select(func.count(SysUser.id)).where(
-                SysUser.tenant_id == 1, SysUser.id == owner_user_id
-            )
-        )
-        if not exists:
-            raise BizError(BizCode.PARAM_INVALID, "新拥有者不存在", 400)
-        base.owner_user_id = int(owner_user_id)
-        changes["owner_user_id"] = {"before": before_owner, "after": int(owner_user_id)}
+        # 单用户口径：拥有者恒为 admin(1)，外部传入非 1 值直接忽略
+        base.owner_user_id = 1
+        changes["owner_user_id"] = {"before": before_owner, "after": 1}
     base.updated_at = utcnow()
     write_audit(
         db,
@@ -970,15 +961,9 @@ def put_doc_access(
         changes["visibility_json"] = {"before": doc.visibility_json, "after": visibility_json}
         doc.visibility_json = visibility_json
     if owner_user_id is not None and int(owner_user_id) != int(doc.owner_user_id):
-        exists = db.scalar(
-            select(func.count(SysUser.id)).where(
-                SysUser.tenant_id == 1, SysUser.id == owner_user_id
-            )
-        )
-        if not exists:
-            raise BizError(BizCode.PARAM_INVALID, "新拥有者不存在", 400)
-        changes["owner_user_id"] = {"before": int(doc.owner_user_id), "after": int(owner_user_id)}
-        doc.owner_user_id = int(owner_user_id)
+        # 单用户口径：拥有者恒为 admin(1)
+        changes["owner_user_id"] = {"before": int(doc.owner_user_id), "after": 1}
+        doc.owner_user_id = 1
     doc.updated_at = utcnow()
     write_audit(
         db,

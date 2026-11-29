@@ -44,7 +44,6 @@ from app.services.kb_embedding_service import (
 )
 from app.services.kb_parsers import ParseFailedError, parse_document
 from app.services.kb_service import kb_files_root
-from app.services.scheduler_service import scheduler_service
 
 logger = logging.getLogger(__name__)
 
@@ -317,7 +316,7 @@ async def pipeline_main() -> None:
     leader_entry_done = False  # 上任首轮锚点（失leader后复位，再次上任重新回收）
     while True:
         try:
-            if not scheduler_service.is_leader:
+            if False:  # 同步模式：无 leader 概念（循环已不再启动，保留函数体兼容）
                 leader_entry_done = False
                 await asyncio.sleep(settings.kb_pipeline_idle_seconds)
                 continue

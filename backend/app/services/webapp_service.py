@@ -39,7 +39,6 @@ from app.core.deps import CurrentUser
 from app.core.errors import BizCode, BizError
 from app.models.agent import Agent
 from app.models.artifact import Artifact
-from app.models.chat import ChatSession
 from app.models.webapp import AgentWebAppBinding, WebApp, WebAppFile
 from app.schemas.common import iso_z
 from app.services import artifact_service
@@ -263,13 +262,11 @@ def publish_webapp(
     artifact = artifact_service.get_owned(db, user, artifact_id)
     if artifact.get("kind") != "report" or not artifact.get("html"):
         raise BizError(BizCode.PARAM_INVALID, "仅 HTML 报告产物可发布为网页小程序", 400)
-    # 血缘反查：artifact → session → agent_code（get_owned 已保证会话存在）
-    row_artifact = db.get(Artifact, artifact_id)
-    session = db.get(ChatSession, row_artifact.session_id) if row_artifact else None
+    # 发布台版：artifact/session 域已下线，血缘仅保留 artifact 引用位
     row = WebApp(
         title=(title or artifact.get("title") or "未命名网页").strip()[:200] or "未命名网页",
         description=(description or "").strip()[:500] or None,
-        source_agent_code=session.agent_code if session else None,
+        source_agent_code=None,
         source_artifact_id=artifact_id,
         html=artifact["html"],
         created_by=user.id,

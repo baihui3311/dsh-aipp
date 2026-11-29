@@ -48,8 +48,6 @@ from app.models.catalog import (
     AppQuickAction,
     AppUserCategory,
 )
-from app.models.skill import AgentSkillBinding, Skill
-from app.models.task import JobTask, TaskRun
 from app.models.webapp import AgentWebAppBinding, WebApp
 from app.schemas.catalog import (
     CatalogOut,
@@ -196,17 +194,7 @@ def _load_binding_maps(
     webapp_map: Dict[int, EntryWebappRef] = {}
     if not agent_ids:
         return skills_map, webapp_map
-    skill_rows = db.execute(
-        select(AgentSkillBinding.agent_id, Skill.code, Skill.name, Skill.description)
-        .join(Skill, Skill.id == AgentSkillBinding.skill_id)
-        .where(AgentSkillBinding.agent_id.in_(agent_ids))
-        .where(Skill.status == "enabled")
-        .order_by(AgentSkillBinding.agent_id, AgentSkillBinding.skill_id)
-    ).all()
-    for agent_id, code, name, description in skill_rows:
-        skills_map.setdefault(agent_id, []).append(
-            EntrySkillRef(code=code, name=name, description=description)
-        )
+    # 技能域随对话下线：skills 恒空（EntrySkillRef 不再产出）
     webapp_rows = db.execute(
         select(AgentWebAppBinding.agent_id, WebApp.id, WebApp.title)
         .join(WebApp, WebApp.id == AgentWebAppBinding.webapp_id)

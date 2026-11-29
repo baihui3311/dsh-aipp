@@ -31,7 +31,6 @@ from app.core.database import utcnow
 from app.core.deps import CurrentUser
 from app.core.errors import BizCode, BizError
 from app.models.kb import KbBase, KbDoc, KbGrant
-from app.models.rbac import SysRole
 
 logger = logging.getLogger(__name__)
 
@@ -142,12 +141,7 @@ def resolve_subjects(db: Session, user: CurrentUser) -> SubjectSet:
     org 主体语义（P3）：subject_id 命中用户 company_id 或 group_id（042 三级组织的
     公司/集团两层；部门级暂不参与，避免层级递归判定）。
     """
-    role_ids: List[int] = []
-    if _user_roles(user):
-        rows = db.execute(
-            select(SysRole.id).where(SysRole.tenant_id == 1, SysRole.code.in_(list(_user_roles(user))))
-        ).all()
-        role_ids = [int(r[0]) for r in rows]
+    role_ids: List[int] = []  # 单用户：无角色主体
     org_ids = [
         int(x) for x in (getattr(user, "company_id", None), getattr(user, "group_id", None))
         if x is not None

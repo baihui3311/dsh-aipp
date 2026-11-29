@@ -33,7 +33,6 @@ from app.core.database import utcnow
 from app.core.dpapi import DpapiError, protect, unprotect
 from app.core.errors import BizCode, BizError
 from app.models.datasource import Datasource, DatasourceGrant, DatasourceTableReg, DatasourceView
-from app.models.rbac import SysUser
 from app.models.template import SqlTemplate
 from app.schemas.common import iso_z
 from app.schemas.datasource import DatasourceIn, DatasourceUpdateIn
@@ -671,8 +670,7 @@ def list_grants(db: Session, ds_id: int) -> List[Dict[str, Any]]:
     """某数据源的授权清单（用户维度，管理面）。"""
     _get_ds_or_404(db, ds_id)
     rows = db.execute(
-        select(DatasourceGrant, SysUser.username, Datasource.name)
-        .join(SysUser, SysUser.id == DatasourceGrant.user_id)
+        select(DatasourceGrant, Datasource.name)
         .join(Datasource, Datasource.id == DatasourceGrant.datasource_id)
         .where(DatasourceGrant.datasource_id == ds_id)
         .order_by(DatasourceGrant.id)
@@ -681,12 +679,12 @@ def list_grants(db: Session, ds_id: int) -> List[Dict[str, Any]]:
         {
             "id": g.id,
             "user_id": g.user_id,
-            "username": username,
+            "username": f"admin:{g.user_id}",
             "datasource_id": g.datasource_id,
             "datasource_name": ds_name,
             "created_at": g.created_at.isoformat() if g.created_at else None,
         }
-        for g, username, ds_name in rows
+        for g, ds_name in rows
     ]
 
 
@@ -695,9 +693,7 @@ def bind_grant(
 ) -> Dict[str, Any]:
     """授权用户使用数据源（重复绑定 40901；审计 datasource_grant.bind）。"""
     ds = _get_ds_or_404(db, ds_id)
-    user = db.get(SysUser, user_id)
-    if user is None:
-        raise BizError(BizCode.NOT_FOUND, "用户不存在", 404)
+    user_id = 1  # 单用户口径：授权主体恒为 admin(1)
     exists = db.scalar(
         select(DatasourceGrant).where(
             DatasourceGrant.user_id == user_id,
@@ -751,13 +747,8 @@ def unbind_grant(
 
 
 def list_grant_users(db: Session) -> List[Dict[str, Any]]:
-    """授权候选用户清单（启用状态），供授权面板下拉（同 api 管理口径）。"""
-    rows = db.execute(
-        select(SysUser.id, SysUser.username, SysUser.name)
-        .where(SysUser.status == "active")
-        .order_by(SysUser.id)
-    ).all()
-    return [{"id": r[0], "username": r[1], "display_name": r[2]} for r in rows]
+    """授权候选用户清单（单用户口径：恒为 admin 单条）。"""
+    return [{"id": 1, "username": "admin", "display_name": "admin"}]
 
 
 def list_table_regs(db: Session, ds_id: int) -> List[Dict[str, Any]]:

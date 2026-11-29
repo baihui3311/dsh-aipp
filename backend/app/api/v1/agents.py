@@ -1,32 +1,27 @@
-"""智能体管理端点（迭代 6 / T02，契约 §7.2）。
+"""智能体管理端点（发布台版）。
 
-管理端点全部挂 require_perm("agent:manage")（无点 → 40301，demo 对管理面零可见双重之一）；
-读接口（列表/版本历史）同挂——A2① 直调矩阵口径（目录读走 /app-catalog，登录+可见性）。
-GET /agents/options 为对话智能体选择器（输入区「选择智能体」浮层），闸 agent:chat，
-仅 published 出候选——同 /experts/options、/skills/candidates 口径（非管理点）。
-路由顺序纪律：/options、/import 先于 /{agent_id} 类动态路由声明。
-红线：不做 DELETE（智能体仅下线）；general-agent offline → 40303。
+管理端点全部挂 require_perm("agent:manage")（单用户恒过，签名保留）；
+读接口（列表/版本历史）同挂。GET /agents/options 为宿主侧选择器（恒可用）。
+路由顺序纪律：/options 先于 /{agent_id} 类动态路由声明。
+红线沿用：不做 DELETE（智能体仅下线）；general-agent offline → 40303。
+manifest 导入/导出随 agent_manifest 域下线移除。
 """
 from __future__ import annotations
 
-import json
 from typing import Optional
-from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.core.deps import CurrentUser, get_db, require_perm
-from app.schemas.agent import AgentCreateIn, AgentManifestIn, AgentUpdateIn
+from app.schemas.agent import AgentCreateIn, AgentUpdateIn
 from app.schemas.common import ok
-from app.services import agent_manifest, agent_service, kb_service
+from app.services import agent_service, kb_service
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
 _AgentPerm = require_perm("agent:manage")
-# 对话智能体选择器（agent:chat；同 /experts/options 口径）
 _ChatPerm = require_perm("agent:chat")
-# 迭代 7：智能体视角绑定库只读接口挂 kb:manage（非 agent:manage，契约 §7.5 独立挂点）
 _KbPerm = require_perm("kb:manage")
 
 
@@ -47,7 +42,7 @@ def list_agents(
     return ok(agent_service.list_agents(db, keyword, status, page, size))
 
 
-@router.get("/options", summary="对话智能体选择器（仅 published；闸 agent:chat）")
+@router.get("/options", summary="对话智能体选择器（仅 published）")
 def list_agent_options(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(_ChatPerm),
@@ -55,7 +50,7 @@ def list_agent_options(
     return ok(agent_service.list_options(db))
 
 
-@router.post("", summary="新建智能体（code 40901；标记段自动注入；version=1 + v1 快照）")
+@router.post("", summary="新建智能体（code 40901；version=1 + v1 快照）")
 def create_agent(
     payload: AgentCreateIn,
     request: Request,
@@ -63,43 +58,6 @@ def create_agent(
     user: CurrentUser = Depends(_AgentPerm),
 ) -> dict:
     return ok(agent_service.create_agent(db, payload, user.id, _ip(request)))
-
-
-@router.post(
-    "/import",
-    summary="导入智能体定义包（manifest v1；走 create/update 原语义装配，ADK 对照 #129）",
-)
-def import_agent_manifest(
-    payload: AgentManifestIn,
-    request: Request,
-    db: Session = Depends(get_db),
-    user: CurrentUser = Depends(_AgentPerm),
-) -> dict:
-    return ok(agent_manifest.import_manifest(db, payload, user.id, _ip(request)))
-
-
-@router.get(
-    "/{agent_id}/export",
-    summary="导出智能体定义包（manifest v1 JSON 附件下载；落 agent.export 审计）",
-)
-def export_agent_manifest(
-    agent_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-    user: CurrentUser = Depends(_AgentPerm),
-) -> Response:
-    manifest, filename = agent_manifest.export_manifest(db, agent_id, user.id, _ip(request))
-    ascii_fallback = filename.encode("ascii", "ignore").decode() or "agent"
-    return Response(
-        content=json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"),
-        media_type="application/json",
-        headers={
-            "Content-Disposition": (
-                f'attachment; filename="{ascii_fallback}"; '
-                f"filename*=UTF-8''{quote(filename)}"
-            )
-        },
-    )
 
 
 @router.put("/{agent_id}", summary="编辑智能体（code 锁定 40001；内容变更 version+1 快照）")
@@ -144,7 +102,7 @@ def list_agent_versions(
 
 @router.get(
     "/{code}/knowledge-bases",
-    summary="智能体视角只读绑定库列表（迭代 7 / §7.5；挂 kb:manage 非 agent:manage）",
+    summary="智能体视角只读绑定库列表（挂 kb:manage）",
 )
 def list_agent_knowledge_bases(
     code: str,

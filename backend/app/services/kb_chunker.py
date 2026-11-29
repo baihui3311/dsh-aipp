@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any, Dict, List
 
 from app.core.config import settings
-from app.services.llm_gateway import est_tokens
+from app.core.text_utils import est_tokens
 
 __all__ = ["chunk_units"]
 
