@@ -1,0 +1,304 @@
+{
+  "wall": 103.07315900000685,
+  "report": {
+    "专家选项": {
+      "n": 194,
+      "ok": 19,
+      "http_err": 175,
+      "net_err": 0,
+      "p50": 2480.7,
+      "p95": 7889.2,
+      "p99": 13342.0,
+      "max": 13925.1
+    },
+    "业务预警列表": {
+      "n": 21,
+      "ok": 18,
+      "http_err": 3,
+      "net_err": 0,
+      "p50": 1631.5,
+      "p95": 7507.0,
+      "p99": 8454.4,
+      "max": 8454.4
+    },
+    "会话列表": {
+      "n": 186,
+      "ok": 16,
+      "http_err": 170,
+      "net_err": 0,
+      "p50": 2159.1,
+      "p95": 8356.7,
+      "p99": 10710.5,
+      "max": 14318.5
+    },
+    "会话软删清理": {
+      "n": 40,
+      "ok": 10,
+      "http_err": 30,
+      "net_err": 0,
+      "p50": 49.5,
+      "p95": 6308.5,
+      "p99": 7317.4,
+      "max": 7317.4
+    },
+    "定时任务列表": {
+      "n": 19,
+      "ok": 18,
+      "http_err": 1,
+      "net_err": 0,
+      "p50": 1875.5,
+      "p95": 7761.1,
+      "p99": 7761.1,
+      "max": 7761.1
+    },
+    "审计日志": {
+      "n": 23,
+      "ok": 22,
+      "http_err": 1,
+      "net_err": 0,
+      "p50": 2838.9,
+      "p95": 7104.8,
+      "p99": 11518.1,
+      "max": 11518.1
+    },
+    "工件清单": {
+      "n": 197,
+      "ok": 19,
+      "http_err": 178,
+      "net_err": 0,
+      "p50": 2604.1,
+      "p95": 7066.6,
+      "p99": 10287.7,
+      "max": 13028.6
+    },
+    "我的记忆": {
+      "n": 186,
+      "ok": 17,
+      "http_err": 169,
+      "net_err": 0,
+      "p50": 2147.0,
+      "p95": 6975.9,
+      "p99": 9211.8,
+      "max": 9320.2
+    },
+    "技能列表": {
+      "n": 24,
+      "ok": 22,
+      "http_err": 2,
+      "net_err": 0,
+      "p50": 1277.7,
+      "p95": 6298.0,
+      "p99": 13178.6,
+      "max": 13178.6
+    },
+    "智能体列表": {
+      "n": 19,
+      "ok": 18,
+      "http_err": 1,
+      "net_err": 0,
+      "p50": 1414.7,
+      "p95": 8511.3,
+      "p99": 8511.3,
+      "max": 8511.3
+    },
+    "桥接状态": {
+      "n": 197,
+      "ok": 12,
+      "http_err": 185,
+      "net_err": 0,
+      "p50": 2574.1,
+      "p95": 6983.2,
+      "p99": 9930.8,
+      "max": 13651.4
+    },
+    "登录": {
+      "n": 100,
+      "ok": 100,
+      "http_err": 0,
+      "net_err": 0,
+      "p50": 7061.1,
+      "p95": 11849.8,
+      "p99": 12009.6,
+      "max": 12009.6
+    },
+    "知识库列表": {
+      "n": 20,
+      "ok": 18,
+      "http_err": 2,
+      "net_err": 0,
+      "p50": 1914.4,
+      "p95": 6932.6,
+      "p99": 6932.6,
+      "max": 6932.6
+    },
+    "翻译包(免鉴权)": {
+      "n": 219,
+      "ok": 219,
+      "http_err": 0,
+      "net_err": 0,
+      "p50": 2273.5,
+      "p95": 9249.5,
+      "p99": 12910.3,
+      "max": 13529.0
+    },
+    "通道选项": {
+      "n": 195,
+      "ok": 11,
+      "http_err": 184,
+      "net_err": 0,
+      "p50": 2343.3,
+      "p95": 7295.8,
+      "p99": 10527.7,
+      "max": 13706.6
+    },
+    "附件实体上传": {
+      "n": 5,
+      "ok": 4,
+      "http_err": 1,
+      "net_err": 0,
+      "p50": 4043.2,
+      "p95": 12920.2,
+      "p99": 12920.2,
+      "max": 12920.2
+    },
+    "聊天SSE(general-agent)": {
+      "n": 110,
+      "ok": 50,
+      "http_err": 60,
+      "net_err": 0,
+      "p50": 56.6,
+      "p95": 11941.8,
+      "p99": 13144.5,
+      "max": 13616.2,
+      "ttft_p50": 7231.0,
+      "ttft_p95": 12690.0,
+      "avg_chunks": 10.7
+    }
+  },
+  "codes": {
+    "桥接状态": {
+      "200": 12,
+      "429": 185
+    },
+    "通道选项": {
+      "200": 11,
+      "429": 184
+    },
+    "工件清单": {
+      "200": 19,
+      "429": 178
+    },
+    "会话列表": {
+      "200": 16,
+      "429": 170
+    },
+    "专家选项": {
+      "200": 19,
+      "429": 175
+    },
+    "我的记忆": {
+      "200": 17,
+      "429": 169
+    },
+    "业务预警列表": {
+      "200": 18,
+      "429": 3
+    },
+    "智能体列表": {
+      "200": 18,
+      "429": 1
+    },
+    "审计日志": {
+      "200": 22,
+      "429": 1
+    },
+    "定时任务列表": {
+      "200": 18,
+      "429": 1
+    },
+    "技能列表": {
+      "200": 22,
+      "429": 2
+    },
+    "知识库列表": {
+      "200": 18,
+      "429": 2
+    },
+    "附件实体上传": {
+      "200": 4,
+      "429": 1
+    },
+    "会话软删清理": {
+      "429": 30,
+      "200": 10
+    }
+  },
+  "chat_errs": [
+    "vu98: RuntimeError: http 429",
+    "vu71: RuntimeError: http 429",
+    "vu35: RuntimeError: http 429",
+    "vu1: RuntimeError: http 429",
+    "vu87: RuntimeError: http 429",
+    "vu75: RuntimeError: http 429",
+    "vu3: RuntimeError: http 429",
+    "vu52: RuntimeError: http 429",
+    "vu83: RuntimeError: http 429",
+    "vu67: RuntimeError: http 429",
+    "vu42: RuntimeError: http 429",
+    "vu53: RuntimeError: http 429",
+    "vu92: RuntimeError: http 429",
+    "vu28: RuntimeError: http 429",
+    "vu58: RuntimeError: http 429",
+    "vu78: RuntimeError: http 429",
+    "vu65: RuntimeError: http 429",
+    "vu76: RuntimeError: http 429",
+    "vu33: RuntimeError: http 429",
+    "vu63: RuntimeError: http 429",
+    "vu56: RuntimeError: http 429",
+    "vu84: RuntimeError: http 429",
+    "vu6: RuntimeError: http 429",
+    "vu69: RuntimeError: http 429",
+    "vu29: RuntimeError: http 429",
+    "vu19: RuntimeError: http 429",
+    "vu68: RuntimeError: http 429",
+    "vu82: RuntimeError: http 429",
+    "vu31: RuntimeError: http 429",
+    "vu22: RuntimeError: http 429",
+    "vu24: RuntimeError: http 429",
+    "vu46: RuntimeError: http 429",
+    "vu81: RuntimeError: http 429",
+    "vu51: RuntimeError: http 429",
+    "vu73: RuntimeError: http 429",
+    "vu14: RuntimeError: http 429",
+    "vu25: RuntimeError: http 429",
+    "vu88: RuntimeError: http 429",
+    "vu48: RuntimeError: http 429",
+    "vu89: RuntimeError: http 429",
+    "vu5: RuntimeError: http 429",
+    "vu66: RuntimeError: http 429",
+    "vu47: RuntimeError: http 429",
+    "vu44: RuntimeError: http 429",
+    "vu11: RuntimeError: http 429",
+    "vu94: RuntimeError: http 429",
+    "vu95: RuntimeError: http 429",
+    "vu21: RuntimeError: http 429",
+    "vu49: RuntimeError: http 429",
+    "vu96: RuntimeError: http 429",
+    "vu45: RuntimeError: http 429",
+    "vu38: RuntimeError: http 429",
+    "vu39: RuntimeError: http 429",
+    "vu85: RuntimeError: http 429",
+    "vu7: RuntimeError: http 429",
+    "vu55: RuntimeError: http 429",
+    "vu36: RuntimeError: http 429",
+    "vu97: RuntimeError: http 429",
+    "vu72: RuntimeError: http 429",
+    "vu16: RuntimeError: http 429"
+  ],
+  "uploads": [
+    "D:\\M10Agent\\uploads\\202610\\a09a9389_压测探针_20.txt",
+    "D:\\M10Agent\\uploads\\202610\\f02b0af3_压测探针_80.txt",
+    "D:\\M10Agent\\uploads\\202610\\f4f6e1f1_压测探针_0.txt",
+    "D:\\M10Agent\\uploads\\202610\\ef8ef1e1_压测探针_40.txt"
+  ]
+}

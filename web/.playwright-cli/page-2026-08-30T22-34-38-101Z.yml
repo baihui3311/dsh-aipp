@@ -1,0 +1,311 @@
+- generic [ref=e3]:
+  - complementary [ref=e4]:
+    - generic [ref=e5]: M10 Agent
+    - generic [ref=e45]:
+      - button "企业应用" [ref=e46] [cursor=pointer]
+      - button "开发" [ref=e47] [cursor=pointer]
+    - navigation [ref=e6]:
+      - generic [ref=e48]:
+        - generic [ref=e49]: 业务分类
+        - generic [ref=e51] [cursor=pointer]:
+          - img [ref=e53]
+          - generic [ref=e56]: 采购类
+          - generic [ref=e57]: ▶
+        - generic [ref=e59] [cursor=pointer]:
+          - img [ref=e61]
+          - generic [ref=e64]: 计划类
+          - generic [ref=e65]: ▶
+        - generic [ref=e67] [cursor=pointer]:
+          - img [ref=e69]
+          - generic [ref=e71]: 生产类
+          - generic [ref=e72]: ▶
+        - generic [ref=e74] [cursor=pointer]:
+          - img [ref=e76]
+          - generic [ref=e79]: 质量类
+          - generic [ref=e80]: ▶
+        - generic [ref=e82] [cursor=pointer]:
+          - img [ref=e84]
+          - generic [ref=e87]: 仓储物流类
+          - generic [ref=e88]: ▶
+        - generic [ref=e90] [cursor=pointer]:
+          - img [ref=e92]
+          - generic [ref=e95]: 设备类
+          - generic [ref=e96]: ▶
+        - generic [ref=e98] [cursor=pointer]:
+          - img [ref=e100]
+          - generic [ref=e102]: 通用类
+          - generic [ref=e103]: ▶
+    - generic [ref=e8]:
+      - generic [ref=e105] [cursor=pointer]:
+        - generic [ref=e106]: 用户管理
+        - generic [ref=e107]: ▶
+      - generic [ref=e9]:
+        - generic [ref=e10]: 系
+        - generic [ref=e11]:
+          - generic [ref=e12]: 系统管理员
+          - generic [ref=e13]: 系统管理员
+        - generic [ref=e14]:
+          - button "帮助" [ref=e15] [cursor=pointer]:
+            - img [ref=e16]
+          - button "设置" [ref=e19] [cursor=pointer]:
+            - img [ref=e20]
+          - button "退出登录" [ref=e23] [cursor=pointer]:
+            - img [ref=e24]
+  - main [ref=e26]:
+    - generic [ref=e27]:
+      - generic [ref=e28]:
+        - generic [ref=e29]: 安全审计
+        - generic [ref=e108]: 全部敏感操作留痕 · 共 1861 条
+      - generic [ref=e31]:
+        - generic [ref=e32]:
+          - button "全部" [ref=e33] [cursor=pointer]
+          - button "登录日志" [active] [ref=e34] [cursor=pointer]
+        - generic [ref=e35]:
+          - combobox [ref=e36]:
+            - option "全部操作者" [selected]
+            - option "系统管理员（admin）"
+            - option "演示用户（demo）"
+          - textbox [ref=e38]
+          - generic [ref=e39]: 至
+          - textbox [ref=e40]
+          - textbox "对象关键字" [ref=e41]
+          - button "查询" [ref=e42] [cursor=pointer]
+          - button "导出 CSV" [ref=e43] [cursor=pointer]
+        - table [ref=e110]:
+          - rowgroup [ref=e111]:
+            - row "时间 操作者 动作 对象 IP 结果 详情" [ref=e372]:
+              - columnheader "时间" [ref=e113]
+              - columnheader "操作者" [ref=e114]
+              - columnheader "动作" [ref=e115]
+              - columnheader "对象" [ref=e116]
+              - columnheader "IP" [ref=e117]
+              - columnheader "结果" [ref=e373]
+              - columnheader "详情" [ref=e118]
+          - rowgroup [ref=e119]:
+            - 'row "2026-08-31 06:23:30 系统管理员（admin） 登录成功auth.login user:1 127.0.0.1 登录成功 {\"username\": \"admin\"} 展开" [ref=e374]':
+              - cell "2026-08-31 06:23:30" [ref=e375]
+              - cell "系统管理员（admin）" [ref=e376]
+              - cell "登录成功auth.login" [ref=e377]
+              - cell "user:1" [ref=e378]
+              - cell "127.0.0.1" [ref=e379]
+              - cell "登录成功" [ref=e380]
+              - 'cell "{\"username\": \"admin\"} 展开" [ref=e381]':
+                - generic [ref=e382]:
+                  - generic [ref=e383]: "{\"username\": \"admin\"}"
+                  - button "展开" [ref=e384] [cursor=pointer]
+            - row "2026-08-31 06:23:10 系统管理员（admin） auth.change_pwdauth.change_pwd user:1 127.0.0.1 — —" [ref=e385]:
+              - cell "2026-08-31 06:23:10" [ref=e386]
+              - cell "系统管理员（admin）" [ref=e387]
+              - cell "auth.change_pwdauth.change_pwd" [ref=e388]
+              - cell "user:1" [ref=e389]
+              - cell "127.0.0.1" [ref=e390]
+              - cell "—" [ref=e391]
+              - cell "—" [ref=e392]:
+                - generic [ref=e394]: —
+            - 'row "2026-08-31 06:22:24 系统管理员（admin） 登录成功auth.login user:1 127.0.0.1 登录成功 {\"username\": \"admin\"} 展开" [ref=e395]':
+              - cell "2026-08-31 06:22:24" [ref=e396]
+              - cell "系统管理员（admin）" [ref=e397]
+              - cell "登录成功auth.login" [ref=e398]
+              - cell "user:1" [ref=e399]
+              - cell "127.0.0.1" [ref=e400]
+              - cell "登录成功" [ref=e401]
+              - 'cell "{\"username\": \"admin\"} 展开" [ref=e402]':
+                - generic [ref=e403]:
+                  - generic [ref=e404]: "{\"username\": \"admin\"}"
+                  - button "展开" [ref=e405] [cursor=pointer]
+            - 'row "2026-08-31 06:20:04 系统管理员（admin） 登录成功auth.login user:1 127.0.0.1 登录成功 {\"username\": \"admin\"} 展开" [ref=e406]':
+              - cell "2026-08-31 06:20:04" [ref=e407]
+              - cell "系统管理员（admin）" [ref=e408]
+              - cell "登录成功auth.login" [ref=e409]
+              - cell "user:1" [ref=e410]
+              - cell "127.0.0.1" [ref=e411]
+              - cell "登录成功" [ref=e412]
+              - 'cell "{\"username\": \"admin\"} 展开" [ref=e413]':
+                - generic [ref=e414]:
+                  - generic [ref=e415]: "{\"username\": \"admin\"}"
+                  - button "展开" [ref=e416] [cursor=pointer]
+            - 'row "2026-08-31 06:17:29 系统管理员（admin） 登录成功auth.login user:1 127.0.0.1 登录成功 {\"username\": \"admin\"} 展开" [ref=e417]':
+              - cell "2026-08-31 06:17:29" [ref=e418]
+              - cell "系统管理员（admin）" [ref=e419]
+              - cell "登录成功auth.login" [ref=e420]
+              - cell "user:1" [ref=e421]
+              - cell "127.0.0.1" [ref=e422]
+              - cell "登录成功" [ref=e423]
+              - 'cell "{\"username\": \"admin\"} 展开" [ref=e424]':
+                - generic [ref=e425]:
+                  - generic [ref=e426]: "{\"username\": \"admin\"}"
+                  - button "展开" [ref=e427] [cursor=pointer]
+            - 'row "2026-08-31 06:17:09 （未登录） 登录失败auth.login_failed username:admin 127.0.0.1 失败·密码错误 {\"reason\": \"bad_credentials\"} 展开" [ref=e428]':
+              - cell "2026-08-31 06:17:09" [ref=e429]
+              - cell "（未登录）" [ref=e430]
+              - cell "登录失败auth.login_failed" [ref=e431]
+              - cell "username:admin" [ref=e432]
+              - cell "127.0.0.1" [ref=e433]
+              - cell "失败·密码错误" [ref=e434]
+              - 'cell "{\"reason\": \"bad_credentials\"} 展开" [ref=e435]':
+                - generic [ref=e436]:
+                  - generic [ref=e437]: "{\"reason\": \"bad_credentials\"}"
+                  - button "展开" [ref=e438] [cursor=pointer]
+            - 'row "2026-08-31 06:17:00 演示用户（demo） 登录成功auth.login user:2 127.0.0.1 登录成功 {\"username\": \"demo\"} 展开" [ref=e439]':
+              - cell "2026-08-31 06:17:00" [ref=e440]
+              - cell "演示用户（demo）" [ref=e441]
+              - cell "登录成功auth.login" [ref=e442]
+              - cell "user:2" [ref=e443]
+              - cell "127.0.0.1" [ref=e444]
+              - cell "登录成功" [ref=e445]
+              - 'cell "{\"username\": \"demo\"} 展开" [ref=e446]':
+                - generic [ref=e447]:
+                  - generic [ref=e448]: "{\"username\": \"demo\"}"
+                  - button "展开" [ref=e449] [cursor=pointer]
+            - 'row "2026-08-31 06:17:00 系统管理员（admin） 登录成功auth.login user:1 127.0.0.1 登录成功 {\"username\": \"admin\"} 展开" [ref=e450]':
+              - cell "2026-08-31 06:17:00" [ref=e451]
+              - cell "系统管理员（admin）" [ref=e452]
+              - cell "登录成功auth.login" [ref=e453]
+              - cell "user:1" [ref=e454]
+              - cell "127.0.0.1" [ref=e455]
+              - cell "登录成功" [ref=e456]
+              - 'cell "{\"username\": \"admin\"} 展开" [ref=e457]':
+                - generic [ref=e458]:
+                  - generic [ref=e459]: "{\"username\": \"admin\"}"
+                  - button "展开" [ref=e460] [cursor=pointer]
+            - 'row "2026-08-31 06:15:14 演示用户（demo） 登录失败auth.login_failed username:demo testclient 失败·密码错误 {\"reason\": \"bad_credentials\"} 展开" [ref=e461]':
+              - cell "2026-08-31 06:15:14" [ref=e462]
+              - cell "演示用户（demo）" [ref=e463]
+              - cell "登录失败auth.login_failed" [ref=e464]
+              - cell "username:demo" [ref=e465]
+              - cell "testclient" [ref=e466]
+              - cell "失败·密码错误" [ref=e467]
+              - 'cell "{\"reason\": \"bad_credentials\"} 展开" [ref=e468]':
+                - generic [ref=e469]:
+                  - generic [ref=e470]: "{\"reason\": \"bad_credentials\"}"
+                  - button "展开" [ref=e471] [cursor=pointer]
+            - 'row "2026-08-31 06:15:14 演示用户（demo） 登录失败auth.login_failed username:demo testclient 失败·密码错误 {\"reason\": \"bad_credentials\"} 展开" [ref=e472]':
+              - cell "2026-08-31 06:15:14" [ref=e473]
+              - cell "演示用户（demo）" [ref=e474]
+              - cell "登录失败auth.login_failed" [ref=e475]
+              - cell "username:demo" [ref=e476]
+              - cell "testclient" [ref=e477]
+              - cell "失败·密码错误" [ref=e478]
+              - 'cell "{\"reason\": \"bad_credentials\"} 展开" [ref=e479]':
+                - generic [ref=e480]:
+                  - generic [ref=e481]: "{\"reason\": \"bad_credentials\"}"
+                  - button "展开" [ref=e482] [cursor=pointer]
+            - 'row "2026-08-31 06:15:13 演示用户（demo） 登录失败auth.login_failed username:demo testclient 失败·密码错误 {\"reason\": \"bad_credentials\"} 展开" [ref=e483]':
+              - cell "2026-08-31 06:15:13" [ref=e484]
+              - cell "演示用户（demo）" [ref=e485]
+              - cell "登录失败auth.login_failed" [ref=e486]
+              - cell "username:demo" [ref=e487]
+              - cell "testclient" [ref=e488]
+              - cell "失败·密码错误" [ref=e489]
+              - 'cell "{\"reason\": \"bad_credentials\"} 展开" [ref=e490]':
+                - generic [ref=e491]:
+                  - generic [ref=e492]: "{\"reason\": \"bad_credentials\"}"
+                  - button "展开" [ref=e493] [cursor=pointer]
+            - 'row "2026-08-31 06:14:51 演示用户（demo） 登录成功auth.login user:2 testclient 登录成功 {\"username\": \"demo\"} 展开" [ref=e494]':
+              - cell "2026-08-31 06:14:51" [ref=e495]
+              - cell "演示用户（demo）" [ref=e496]
+              - cell "登录成功auth.login" [ref=e497]
+              - cell "user:2" [ref=e498]
+              - cell "testclient" [ref=e499]
+              - cell "登录成功" [ref=e500]
+              - 'cell "{\"username\": \"demo\"} 展开" [ref=e501]':
+                - generic [ref=e502]:
+                  - generic [ref=e503]: "{\"username\": \"demo\"}"
+                  - button "展开" [ref=e504] [cursor=pointer]
+            - 'row "2026-08-31 06:14:51 （未登录） 登录失败auth.login_failed username:a testclient 失败·密码错误 {\"reason\": \"bad_credentials\"} 展开" [ref=e505]':
+              - cell "2026-08-31 06:14:51" [ref=e506]
+              - cell "（未登录）" [ref=e507]
+              - cell "登录失败auth.login_failed" [ref=e508]
+              - cell "username:a" [ref=e509]
+              - cell "testclient" [ref=e510]
+              - cell "失败·密码错误" [ref=e511]
+              - 'cell "{\"reason\": \"bad_credentials\"} 展开" [ref=e512]':
+                - generic [ref=e513]:
+                  - generic [ref=e514]: "{\"reason\": \"bad_credentials\"}"
+                  - button "展开" [ref=e515] [cursor=pointer]
+            - 'row "2026-08-31 06:14:51 （未登录） 登录失败auth.login_failed username:管理员 testclient 失败·密码错误 {\"reason\": \"bad_credentials\"} 展开" [ref=e516]':
+              - cell "2026-08-31 06:14:51" [ref=e517]
+              - cell "（未登录）" [ref=e518]
+              - cell "登录失败auth.login_failed" [ref=e519]
+              - cell "username:管理员" [ref=e520]
+              - cell "testclient" [ref=e521]
+              - cell "失败·密码错误" [ref=e522]
+              - 'cell "{\"reason\": \"bad_credentials\"} 展开" [ref=e523]':
+                - generic [ref=e524]:
+                  - generic [ref=e525]: "{\"reason\": \"bad_credentials\"}"
+                  - button "展开" [ref=e526] [cursor=pointer]
+            - 'row "2026-08-31 06:14:51 （未登录） 登录失败auth.login_failed username:admin! testclient 失败·密码错误 {\"reason\": \"bad_credentials\"} 展开" [ref=e527]':
+              - cell "2026-08-31 06:14:51" [ref=e528]
+              - cell "（未登录）" [ref=e529]
+              - cell "登录失败auth.login_failed" [ref=e530]
+              - cell "username:admin!" [ref=e531]
+              - cell "testclient" [ref=e532]
+              - cell "失败·密码错误" [ref=e533]
+              - 'cell "{\"reason\": \"bad_credentials\"} 展开" [ref=e534]':
+                - generic [ref=e535]:
+                  - generic [ref=e536]: "{\"reason\": \"bad_credentials\"}"
+                  - button "展开" [ref=e537] [cursor=pointer]
+            - 'row "2026-08-31 06:14:51 （未登录） 登录失败auth.login_failed username:ad min testclient 失败·密码错误 {\"reason\": \"bad_credentials\"} 展开" [ref=e538]':
+              - cell "2026-08-31 06:14:51" [ref=e539]
+              - cell "（未登录）" [ref=e540]
+              - cell "登录失败auth.login_failed" [ref=e541]
+              - cell "username:ad min" [ref=e542]
+              - cell "testclient" [ref=e543]
+              - cell "失败·密码错误" [ref=e544]
+              - 'cell "{\"reason\": \"bad_credentials\"} 展开" [ref=e545]':
+                - generic [ref=e546]:
+                  - generic [ref=e547]: "{\"reason\": \"bad_credentials\"}"
+                  - button "展开" [ref=e548] [cursor=pointer]
+            - 'row "2026-08-31 06:14:51 （未登录） 登录失败auth.login_failed username:admin testclient 失败·密码错误 {\"reason\": \"bad_credentials\"} 展开" [ref=e549]':
+              - cell "2026-08-31 06:14:51" [ref=e550]
+              - cell "（未登录）" [ref=e551]
+              - cell "登录失败auth.login_failed" [ref=e552]
+              - cell "username:admin" [ref=e553]
+              - cell "testclient" [ref=e554]
+              - cell "失败·密码错误" [ref=e555]
+              - 'cell "{\"reason\": \"bad_credentials\"} 展开" [ref=e556]':
+                - generic [ref=e557]:
+                  - generic [ref=e558]: "{\"reason\": \"bad_credentials\"}"
+                  - button "展开" [ref=e559] [cursor=pointer]
+            - row "2026-08-31 06:14:47 系统管理员（admin） 注销auth.logout user:1 testclient 注销 —" [ref=e560]:
+              - cell "2026-08-31 06:14:47" [ref=e561]
+              - cell "系统管理员（admin）" [ref=e562]
+              - cell "注销auth.logout" [ref=e563]
+              - cell "user:1" [ref=e564]
+              - cell "testclient" [ref=e565]
+              - cell "注销" [ref=e566]
+              - cell "—" [ref=e567]:
+                - generic [ref=e569]: —
+            - 'row "2026-08-31 06:14:47 系统管理员（admin） 登录成功auth.login user:1 testclient 登录成功 {\"username\": \"admin\"} 展开" [ref=e570]':
+              - cell "2026-08-31 06:14:47" [ref=e571]
+              - cell "系统管理员（admin）" [ref=e572]
+              - cell "登录成功auth.login" [ref=e573]
+              - cell "user:1" [ref=e574]
+              - cell "testclient" [ref=e575]
+              - cell "登录成功" [ref=e576]
+              - 'cell "{\"username\": \"admin\"} 展开" [ref=e577]':
+                - generic [ref=e578]:
+                  - generic [ref=e579]: "{\"username\": \"admin\"}"
+                  - button "展开" [ref=e580] [cursor=pointer]
+            - 'row "2026-08-31 06:14:46 演示用户（demo） 登录成功auth.login user:2 testclient 登录成功 {\"username\": \"demo\"} 展开" [ref=e581]':
+              - cell "2026-08-31 06:14:46" [ref=e582]
+              - cell "演示用户（demo）" [ref=e583]
+              - cell "登录成功auth.login" [ref=e584]
+              - cell "user:2" [ref=e585]
+              - cell "testclient" [ref=e586]
+              - cell "登录成功" [ref=e587]
+              - 'cell "{\"username\": \"demo\"} 展开" [ref=e588]':
+                - generic [ref=e589]:
+                  - generic [ref=e590]: "{\"username\": \"demo\"}"
+                  - button "展开" [ref=e591] [cursor=pointer]
+        - generic [ref=e317]:
+          - generic [ref=e318]:
+            - button "上一页" [disabled] [ref=e319]
+            - generic [ref=e320]: 第 1 / 94 页
+            - button "下一页" [ref=e321] [cursor=pointer]
+          - generic [ref=e322]:
+            - text: 每页
+            - combobox "每页 条" [ref=e323]:
+              - option "20" [selected]
+              - option "50"
+            - text: 条

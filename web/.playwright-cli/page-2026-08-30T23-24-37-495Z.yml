@@ -1,0 +1,100 @@
+- generic [ref=e3]:
+  - complementary [ref=e4]:
+    - generic [ref=e5]: M10 Agent
+    - generic [ref=e45]:
+      - button "企业应用" [ref=e46] [cursor=pointer]
+      - button "开发" [ref=e47] [cursor=pointer]
+    - navigation [ref=e6]:
+      - generic [ref=e48]:
+        - generic [ref=e49]: 业务分类
+        - generic [ref=e51] [cursor=pointer]:
+          - img [ref=e53]
+          - generic [ref=e56]: 采购类
+          - generic [ref=e57]: ▶
+        - generic [ref=e59] [cursor=pointer]:
+          - img [ref=e61]
+          - generic [ref=e64]: 计划类
+          - generic [ref=e65]: ▶
+        - generic [ref=e67] [cursor=pointer]:
+          - img [ref=e69]
+          - generic [ref=e71]: 生产类
+          - generic [ref=e72]: ▶
+        - generic [ref=e74] [cursor=pointer]:
+          - img [ref=e76]
+          - generic [ref=e79]: 质量类
+          - generic [ref=e80]: ▶
+        - generic [ref=e82] [cursor=pointer]:
+          - img [ref=e84]
+          - generic [ref=e87]: 仓储物流类
+          - generic [ref=e88]: ▶
+        - generic [ref=e90] [cursor=pointer]:
+          - img [ref=e92]
+          - generic [ref=e95]: 设备类
+          - generic [ref=e96]: ▶
+        - generic [ref=e98] [cursor=pointer]:
+          - img [ref=e100]
+          - generic [ref=e102]: 通用类
+          - generic [ref=e103]: ▶
+    - generic [ref=e8]:
+      - generic [ref=e105] [cursor=pointer]:
+        - generic [ref=e106]: 用户管理
+        - generic [ref=e107]: ▶
+      - generic [ref=e9]:
+        - generic [ref=e10]: 系
+        - generic [ref=e11]:
+          - generic [ref=e12]: 系统管理员
+          - generic [ref=e13]: 系统管理员
+        - generic [ref=e14]:
+          - button "帮助" [ref=e15] [cursor=pointer]:
+            - img [ref=e16]
+          - button "设置" [ref=e19] [cursor=pointer]:
+            - img [ref=e20]
+          - button "退出登录" [ref=e23] [cursor=pointer]:
+            - img [ref=e24]
+  - main [ref=e26]:
+    - generic [ref=e1272]:
+      - generic [ref=e1273]:
+        - generic [ref=e1274]: 用户列表
+        - generic [ref=e1275]: 共 1 个用户
+        - button "新建用户" [ref=e1276] [cursor=pointer]
+      - generic [ref=e1278]:
+        - generic [ref=e1279]:
+          - textbox "搜索用户名或姓名" [ref=e1280]: t05.test
+          - combobox [ref=e1281]:
+            - option "全部状态" [selected]
+            - option "启用"
+            - option "停用"
+          - button "查询" [ref=e1282] [cursor=pointer]
+        - table [ref=e1284]:
+          - rowgroup [ref=e1285]:
+            - row "用户名 姓名 角色 状态 最近登录 创建时间 操作" [ref=e1286]:
+              - columnheader "用户名" [ref=e1287]
+              - columnheader "姓名" [ref=e1288]
+              - columnheader "角色" [ref=e1289]
+              - columnheader "状态" [ref=e1290]
+              - columnheader "最近登录" [ref=e1291]
+              - columnheader "创建时间" [ref=e1292]
+              - columnheader "操作" [ref=e1293]
+          - rowgroup [ref=e1294]:
+            - row "t05.test T05测试用户改 业务用户 停用 从未登录 2026-08-31 07:21:17 编辑 重置密码 启用" [ref=e1399]:
+              - cell "t05.test" [ref=e1359]
+              - cell "T05测试用户改" [ref=e1393]
+              - cell "业务用户" [ref=e1361]
+              - cell "停用" [ref=e1400]
+              - cell "从未登录" [ref=e1363]
+              - cell "2026-08-31 07:21:17" [ref=e1364]
+              - cell "编辑 重置密码 启用" [ref=e1401]:
+                - button "编辑" [ref=e1366] [cursor=pointer]
+                - button "重置密码" [active] [ref=e1367] [cursor=pointer]
+                - button "启用" [ref=e1402] [cursor=pointer]
+      - generic [ref=e1405]:
+        - generic [ref=e1406]: 重置密码
+        - generic [ref=e1407]: 为用户 T05测试用户改（t05.test） 设置新密码
+        - generic [ref=e1408]:
+          - generic [ref=e1409]: 新密码
+          - textbox [ref=e1410]
+          - generic [ref=e1411]: 当前策略：至少 8 位，需包含大写字母、小写字母、数字
+        - generic [ref=e1412]: 重置后该用户所有会话将失效，下次登录须修改密码。
+        - generic [ref=e1413]:
+          - button "取消" [ref=e1414] [cursor=pointer]
+          - button "确认" [ref=e1415] [cursor=pointer]

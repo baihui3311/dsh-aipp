@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>插件能力分析：DSH 插件系统能做什么 · 2026-11-29</title>
+<style>
+  :root{
+    --ds:#4176E6; --ds-400:#7AAAFF; --ds-50:#EDF3FE; --ds-100:#E4EDFD;
+    --ink:#0F1115; --ink-2:#61666B; --ink-3:#81858C; --cap:#ADB2B8;
+    --bg:#fff; --platform:#F5F6F7; --sidebar:#F9FAFB;
+    --line-2:rgba(0,0,0,.1); --line-3:rgba(0,0,0,.12); --line-4:rgba(0,0,0,.16);
+    --ok:#15803d; --ok-bg:#E6FAED; --warn:#DD8629; --warn-bg:#FEF5E7; --err:#DC2626; --err-bg:#FEF2F2;
+    --font:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+    --code:'SF Mono','JetBrains Mono','Fira Code',Consolas,'PingFang SC','Microsoft YaHei',monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:var(--font);color:#1f2937;background:#eef0f4;line-height:1.65;font-size:14px;}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px 80px;}
+  header{background:linear-gradient(135deg,#0F1115,#28324a 55%,#4176E6);color:#fff;padding:44px 24px 36px;}
+  header h1{font-size:26px;font-weight:700;}
+  header .sub{margin-top:10px;font-size:14px;opacity:.9;}
+  header .meta{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;}
+  header .tag{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.32);border-radius:999px;padding:3px 14px;font-size:12.5px;}
+  section{margin-top:46px;}
+  h2{font-size:20px;font-weight:700;padding-left:12px;border-left:4px solid var(--ds);margin-bottom:16px;color:var(--ink);}
+  h3{font-size:15.5px;font-weight:700;margin:22px 0 10px;color:#28324a;}
+  p{margin:8px 0;color:#4b5563;}
+  ul,ol{margin:8px 0 8px 22px;color:#4b5563;}
+  li{margin:5px 0;}
+  .small{font-size:12.5px;color:#6b7280;}
+  table.doc{width:100%;border-collapse:collapse;background:#fff;border:0.5px solid var(--line-2);border-radius:12px;overflow:hidden;font-size:13px;margin:12px 0;}
+  table.doc th{background:var(--platform);text-align:left;padding:8px 12px;font-weight:600;color:var(--ink);border-bottom:0.5px solid var(--line-2);white-space:nowrap;}
+  table.doc td{padding:8px 12px;border-bottom:0.5px solid rgba(0,0,0,.05);color:#4b5563;vertical-align:top;}
+  table.doc tr:last-child td{border-bottom:none;}
+  code{font-family:var(--code);background:var(--platform);border-radius:4px;padding:1px 5px;font-size:12px;color:var(--ink);}
+  .pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:500;white-space:nowrap;}
+  .pA{background:var(--ds-100);color:#1e40af;}
+  .pB{background:var(--ok-bg);color:var(--ok);}
+  .pC{background:var(--warn-bg);color:var(--warn);}
+  .pD{background:#F5F6F7;color:var(--ink-3);}
+  .callout{border-radius:16px;padding:13px 17px;margin:14px 0;font-size:13.5px;border:0.5px solid;}
+  .co-info{background:var(--ds-50);border-color:rgba(65,118,230,.25);color:#1e3a8a;}
+  .co-dec{background:var(--warn-bg);border-color:rgba(221,134,41,.35);color:#7c4a03;}
+  .co-risk{background:var(--err-bg);border-color:rgba(220,38,38,.25);color:#8a1f1f;}
+  .callout b.hd{display:block;margin-bottom:6px;}
+  .codeblock{font-family:var(--code);background:#0F1115;color:#e2e8f0;border-radius:12px;padding:14px 16px;font-size:12px;line-height:1.7;overflow-x:auto;margin:12px 0;white-space:pre;}
+  .codeblock .c{color:#7d8590;} .codeblock .k{color:#7AAAFF;} .codeblock .g{color:#86efac;}
+  .flowline{display:flex;gap:0;flex-wrap:wrap;margin:12px 0;}
+  .fstep{flex:1;min-width:150px;background:#fff;border:0.5px solid var(--line-2);border-radius:16px;padding:10px 12px;font-size:12px;position:relative;margin-right:30px;color:#4b5563;}
+  .fstep:last-child{margin-right:0;}
+  .fstep::after{content:"›";position:absolute;right:-24px;top:50%;transform:translateY(-50%);font-size:22px;color:#d1d5db;}
+  .fstep:last-child::after{display:none;}
+  .fstep b{display:block;font-size:12.5px;margin-bottom:3px;color:var(--ink);}
+  .arch{background:#fff;border:0.5px solid var(--line-2);border-radius:16px;padding:24px 20px;margin:14px 0;}
+  .tier{display:flex;gap:10px;margin:8px 0;flex-wrap:wrap;align-items:stretch;}
+  .tier .lbl{width:130px;flex:none;font-size:12px;font-weight:600;color:var(--ink-3);padding-top:9px;}
+  .box{border-radius:12px;padding:8px 12px;font-size:12.5px;flex:1;min-width:140px;text-align:center;border:0.5px solid;}
+  .b-core{background:var(--ds-50);border-color:rgba(65,118,230,.3);color:#1e3a8a;}
+  .b-ext{background:#fff;border-color:var(--line-3);color:var(--ink-2);}
+  .b-mine{background:var(--ok-bg);border-color:rgba(34,197,94,.3);color:var(--ok);}
+  footer{margin-top:60px;padding-top:18px;border-top:0.5px solid var(--line-2);font-size:12.5px;color:#6b7280;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>插件能力分析：DSH 插件系统能做什么</h1>
+    <div class="sub">对 M10 单用户发布台的全部可用扩展面盘点 —— 16 项能力逐项核实自 deepseek-harness 仓库源码与文档</div>
+    <div class="meta">
+      <span class="tag">日期 <b>2026-11-29</b></span>
+      <span class="tag">版本 <b>v1</b></span>
+      <span class="tag">取证 <b>D:\deepseek-harness（packages/**/README + docs/**）</b></span>
+      <span class="tag">前置 <b>功能/界面设计报告（同日）</b></span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ============ 1 ============ -->
+<section>
+  <h2>一、结论先行</h2>
+  <p>此前设计只用了 DSH 插件体系的最基础一条路（mcp-client 挂 15 个工具）。本次逐项核实后：DSH 插件体系还有 <b>7 类可直接增值的能力</b>，其中 3 项直接影响既有设计决策：</p>
+  <ol>
+    <li><b>presets 可整体注入「MCP 条目 + 人设提示词 + 工具面」</b>——发布台每个「智能体」发布物可以直接对应一个 DSH 预设，卡片「在 DSH 中打开」= 以该预设开会话，工具与提示词一次到位（替代 v1 的「复制提示词」降级路线，升级拍板②）</li>
+    <li><b>tools/pre-execute 钩子瀑布（allow/deny/ask）</b>——M10 的 guard_check 可以从「MCP 面内的一个工具」升级为「宿主侧所有工具执行前的闸」；同时确认了 DSH 所有工具默认逐次确认（fail-closed ask），UX 口径要写进文档</li>
+    <li><b>schedule 是 DSH 原生能力</b>（cron/daily/weekly + Automation tasks 页）——M10 删除调度模块的决策被彻底支撑，定时周报类场景由 DSH 编排、M10 只出数据与产物</li>
+  </ol>
+  <p>另有两处<b>红线/约束</b>直接写进实现规范：MCP 条目的 <code>env</code> 不接 credentials 且宿主会剔除密钥类环境变量（口令绝不能放 patch 里）；<code>present</code> 工具校验会话 cwd（report_export 落盘路径必须对齐）。</p>
+</section>
+
+<!-- ============ 2 ============ -->
+<section>
+  <h2>二、DSH 插件体系一张图</h2>
+  <div class="arch">
+    <div class="tier"><div class="lbl">安装层</div>
+      <div class="box b-ext">npm / git(#commit&path) / 本地 file:·link:</div>
+      <div class="box b-ext">Plugins 页 / 插件市场（JSON index，Discover）</div>
+      <div class="box b-ext">dsh plugin --profile &lt;name&gt; add &lt;pkg&gt;</div>
+    </div>
+    <div class="tier"><div class="lbl">bundle 层</div>
+      <div class="box b-core">package.json 声明 dsh.bundle.patch（patch 文档）</div>
+      <div class="box b-core">cordis.patch.yml：- insert: 行列表（id/name/disabled/config，!!js 条件，last-write-wins 整行替换）</div>
+      <div class="box b-core">engines.dsh SemVer 兼容门禁</div>
+    </div>
+    <div class="tier"><div class="lbl">profile 层</div>
+      <div class="box b-ext">launcher 按 profile 叠加多个 bundle patch + 用户 profile patch → 运行树</div>
+    </div>
+    <div class="tier"><div class="lbl">能力面（插件可挂）</div>
+      <div class="box b-mine">MCP 工具/资源</div><div class="box b-mine">presets</div><div class="box b-mine">tools/commands</div>
+      <div class="box b-mine">hooks 监听</div><div class="box b-mine">settings 卡</div><div class="box b-mine">systemPrompt 段</div>
+      <div class="box b-mine">subagent/workflow</div><div class="box b-mine">schedule</div><div class="box b-ext">client 半件（自定义设置页/Chat 节点/slots）</div>
+    </div>
+  </div>
+  <p class="small">patch 行示例（实测 packages/bundle/base/cordis.patch.yml）：</p>
+  <div class="codeblock"><span class="c"># - insert: 行列表；按 id 寻址，后写整行覆盖（config 不合并）</span>- <span class="k">insert</span>:
+    - <span class="k">id</span>: m10-mcp          <span class="c"># 行标识</span>
+      <span class="k">name</span>: <span class="g">'@deepseek-ai/dsh-mcp-client'</span>
+      <span class="k">config</span>:
+        serverName: m10
+        transport: stdio
+        command: <span class="g">'D:\M10\.venv\Scripts\python.exe'</span>
+        args: [<span class="g">'-X','utf8','-m','app.mcp_stdio'</span>]
+        toolCallTimeoutMs: <span class="g">300000</span>
+    - <span class="k">id</span>: m10-glue
+      <span class="k">name</span>: m10-glue           <span class="c"># 自有 TS 包：命令/钩子/设置卡</span>
+      <span class="k">disabled</span>: <span class="g">!!js "!ctx.get('profileContext')"</span>   <span class="c"># !!js 条件可用</span></div>
+</section>
+
+<!-- ============ 3 总表 ============ -->
+<section>
+  <h2>三、16 项能力盘点总表（分级：A 已在路线 / B 建议纳入 / C 中期可选 / D 不适用）</h2>
+  <table class="doc">
+    <tr><th style="width:50px">级</th><th style="width:170px">能力</th><th>DSH 事实（出处）</th><th>对发布台的价值</th></tr>
+    <tr><td><span class="pill pA">A</span></td><td>MCP client 挂载</td><td>@deepseek-ai/dsh-mcp-client：stdio/streamable-http，工具名 mcp__&lt;server&gt;__&lt;tool&gt;，timeout/instructions/重连可配（mcp/mcp-client/README）</td><td>15 个工具的挂载通道（既有设计，不变）</td></tr>
+    <tr><td><span class="pill pA">A</span></td><td>bundle + 分发</td><td>dsh.bundle.patch + cordis.patch.yml + engines.dsh；安装 npm/git/本地（bundle/README、plugin-manager README L44）</td><td>dsh-plugin-m10 包形态与安装链（既有设计，不变）</td></tr>
+    <tr><td><span class="pill pA">A</span></td><td>present 交付</td><td>deliverables/tool-present：files ≤8、校验会话 cwd、记绝对路径不复制、workspace-changes 每 turn 变更摘要（capability-seams.md L643）</td><td>report_export 产物交付通道；<b>新增 cwd 对齐约束</b></td></tr>
+    <tr><td><span class="pill pA">A</span></td><td>插件市场</td><td>JSON index（format:1，source npm|git）；Discover 页 + plugin_market 只读工具；更新=移除+重装（plugin-market.md、plugin-manager README L52/L100）</td><td>个人版 P3 分发方式；免 market 手动 add 也可用</td></tr>
+    <tr><td><span class="pill pB">B</span></td><td><b>presets 预设</b></td><td>@deepseek-ai/dsh-agent-preset 行：config{id, plugins:[任意插件行], order}；可注 persona 提示词、工具集、MCP 条目、compaction、subagent；Web 设置页/新会话选择器消费（agent-preset README、bundle/web-app/presets/standard.patch.yml）</td><td><b>智能体卡 → DSH 预设直通车</b>：app_publish(agent) 同步注册 preset，开会话即带工具+人设（升级拍板②）</td></tr>
+    <tr><td><span class="pill pB">B</span></td><td><b>glue 插件（TS）</b></td><td>ctx.tools.register、ctx.commands（slash）、ctx.systemPrompt.section()、agent.inject()、ConversationNodeDefinition 等（architecture.md L142-163、extension-cookbook L104-132）</td><td>/m10 命令（列发布物/发布引导）、system prompt 注入发布台使用说明与话术</td></tr>
+    <tr><td><span class="pill pB">B</span></td><td><b>settings 卡</b></td><td>Config zod schema：<code>.volatile()</code> 字段自动成 Web 表单、<code>role('secret')</code> 隐藏值、HMR 热生效；浏览器半件经 dsh.client（adding-a-settings-card.md L57-72）</td><td>M10 连接设置卡：服务地址/超时/工具组开关；密钥类用 secret 角色</td></tr>
+    <tr><td><span class="pill pB">B</span></td><td><b>schedule 定时</b></td><td>Host 工具 schedule_create/list/update/delete；六种选择器（after/at/every≥60s/daily IANA/weekly ISO/cron 五字段）；到期恢复冷 Session、重启补错过的；Automation tasks 页（schedule/README、docs/user/guide/schedule.md）</td><td>定时周报/巡检场景由 DSH 编排（M10 已删调度，闭环补齐）</td></tr>
+    <tr><td><span class="pill pB">B</span></td><td><b>tools/pre-execute 钩子</b></td><td>全部工具统一经 tools/pre-execute → ctx.approval；监听器可 allow/deny/<b>ask</b> 瀑布（extension-cookbook L106、web-styling 无关；capability-seams）</td><td>guard_check 升级为宿主侧前置闸（可选第二道）；同时是权限 UX 的事实来源</td></tr>
+    <tr><td><span class="pill pB">B</span></td><td>mcp-resources</td><td>三共享工具 list_mcp_resources / list_mcp_resource_templates / read_mcp_resource，需显式 server 名；server instructions ≤32KB 进系统提示（mcp-resources/README、mcp-client L62）</td><td>知识库文档作为资源暴露（DSH 直接 read KB 文档原文）</td></tr>
+    <tr><td><span class="pill pC">C</span></td><td>subagent / 后台任务</td><td>ctx.subagents.startActivation({provider,label,request,delivery})；后端 spawn/fork/acp/codex/claude-code/dsh-sdk；ctx.jobs + job_output/list/kill（subagent/README L61）</td><td>批量任务（多分类并行生成周报）的中期方案</td></tr>
+    <tr><td><span class="pill pC">C</span></td><td>workflow 编排</td><td>workflow 工具提交 meta+JS script（agent()/parallel()/pipeline()/phase()）；无 member 注册 API；插件可 ctx.workflowEngine.start() 程序化起 run（workflow/tool-workflow README）</td><td>结构化多步编排；与 subagent 配合做批处理</td></tr>
+    <tr><td><span class="pill pC">C</span></td><td>browser-use</td><td>provider 注册服务（Playwright MCP / chrome-devtools-mcp / stagehand）；可 launch 或 attach 已登录浏览器（experimental/browser-use-playwright-mcp）</td><td>对已发布 webapp 做自测/截图回归（attach 运行页真实操作）</td></tr>
+    <tr><td><span class="pill pC">C</span></td><td>compaction 自定义</td><td>继承基类实现自动/按需/显式区间三操作即成为该组合唯一压缩后端（compaction/README）</td><td>ERP 领域摘要压缩（远期）</td></tr>
+    <tr><td><span class="pill pC">C</span></td><td>hooks 桥（claude/codex）</td><td>dsh-hooks-claude-code / -codex：把既有 hooks.json 命令钩子映射到扩展点（PreToolUse 可 block、注入上下文、force continue）</td><td>用户若已有 Claude Code/Codex hooks 可平移；M10 自身用原生监听器即可</td></tr>
+    <tr><td><span class="pill pD">D</span></td><td>plugin preview</td><td>第三方插件<b>无 preview 接口</b>（仅内置 bundle 的 640×300 SVG）；插件 Web UI 只能走 dsh.client 半件（自定义设置页/Chat 节点/slots），无通用 iframe 面板（adding-a-plugin-preview.md L5）</td><td><b>印证发布台独立 Web UI 的决策</b>：不做 DSH 内嵌画廊面板</td></tr>
+    <tr><td><span class="pill pD">D</span></td><td>web-app / sdk-app / acp-app 形态</td><td>宿主应用层 bundle（浏览器 GUI/SDK/ACP），供 dsh --profile 组装（bundle/README）</td><td>非插件作者形态，不适用</td></tr>
+    <tr><td><span class="pill pD">D</span></td><td>file chips API</td><td>仓库内无对应注册接口（16 点核查）</td><td>产物交付统一走 present</td></tr>
+    <tr><td><span class="pill pD">D</span></td><td>按工具名持久免确认清单</td><td>不存在；批准均为一次性，免确认只能靠会话 Full access 预设（plugin-manager README L31）</td><td>UX 文档明确：常用组合建议 Full access 预设 + guard_check 闸</td></tr>
+  </table>
+</section>
+
+<!-- ============ 4 B级详析 ============ -->
+<section>
+  <h2>四、B 级能力逐项落地方案</h2>
+
+  <h3>B1 · presets：智能体发布物 → DSH 预设直通车</h3>
+  <ul>
+    <li><b>机制</b>：preset 是一个 cordis 行（<code>@deepseek-ai/dsh-agent-preset</code>），<code>config.plugins</code> 里可以放任意插件行——包括一个完整的 m10 mcp-client 条目；再配 persona 提示词。Web 端「新会话」选择器直接消费</li>
+    <li><b>落地</b>：发布台 <code>app_publish(kind=agent)</code> 时，除写 agent/app_entry 外，同步生成一份 preset patch（<code>presets/&lt;agent-code&gt;.patch.yml</code>：人设=welcome_prompt+启动提示词，plugins=[m10-mcp 行 + 工具面限定]）；glue 插件负责把该文件挂进 profile</li>
+    <li><b>体验</b>：画廊卡片「在 DSH 中打开」→ 以该 preset 新开会话 → 智能体的人设、提示词、工具面、M10 数据能力一次就位。<b>拍板②按此升级：preset 直通车为主路线，复制提示词保留为无宿主时的降级</b></li>
+    <li><b>成本/风险</b>：glue 侧约 +1 天；风险是 preset patch 属 profile 层修改（写用户 cordis.patch.yml），dev preview 变动需 engines 门禁兜底</li>
+  </ul>
+
+  <h3>B2 · glue 插件：命令 + 提示词段</h3>
+  <ul>
+    <li><code>/m10</code> 命令族：<code>/m10 list</code>（列发布物，读 gallery API）、<code>/m10 publish-help</code>（吐发布话术模板）、<code>/m10 open &lt;name&gt;</code>（返回运行页 URL）</li>
+    <li><code>ctx.systemPrompt.section()</code> 注入一段「发布台使用说明」：何时用 ds_query/doc_read、发布用 app_publish、分类用 list_categories 匹配——让 DSH 开箱即会发布（≤32KB 指令预算内，约 1~2KB）</li>
+    <li>成本约 +1 天；风险低（纯宿主侧，不碰服务层）</li>
+  </ul>
+
+  <h3>B3 · settings 卡：连接与开关的官方 UI</h3>
+  <ul>
+    <li>zod Config：<code>m10BaseUrl</code>（默认 http://127.0.0.1:8000）、<code>toolCallTimeoutMs</code>、<code>enabledTools</code>（组开关）、<code>exportsHint</code>——<code>.volatile()</code> 自动渲染表单、HMR 热生效</li>
+    <li>密钥类（若将来 M10 提供轻量 API Key）用 <code>role('secret')</code></li>
+    <li>成本约 +0.5 天</li>
+  </ul>
+
+  <h3>B4 · schedule：定时无人值守（M10 删调度的闭环）</h3>
+  <ul>
+    <li>典型任务：「每周一 09:00 出库存周报」= DSH schedule weekly/cron 触发 → 冷 Session 恢复 → 调 mcp__m10__ds_query 取数 → 生成 → report_export → present 固定目录 →（可选）app_update 覆盖发布画廊</li>
+    <li>重启补最近一次错过的——比 M10 原 job_task 更稳；Automation tasks 页给用户可视管理</li>
+    <li>成本：零新代码（纯既有能力组合），只需场景文档 + 验证</li>
+  </ul>
+
+  <h3>B5 · tools/pre-execute 钩子：宿主侧写闸（可选）</h3>
+  <ul>
+    <li>glue 监听 tools/pre-execute：对涉及写操作的工具调用（starwood_api Save、ds_query 非只读语句）按 command_policy 规则返回 deny/ask——闸前移到宿主，覆盖非 M10 工具组合场景</li>
+    <li>与 MCP 面内 guard_check 的关系：<b>钩子为主闸（推荐），工具为显式自查</b>；两者读同一规则来源（M10 sys_config）</li>
+    <li>成本约 +1 天；风险：deny 误拦影响所有工具 → 规则先只覆盖写类工具，灰度放开</li>
+  </ul>
+
+  <h3>B6 · mcp-resources：知识库资源面</h3>
+  <ul>
+    <li>薄壳增加 resources 实现（kb_document → resource URI <code>m10://kb/&lt;doc_id&gt;</code>），DSH 侧 read_mcp_resource 直接读原文，不占工具调用语义</li>
+    <li>server instructions 写清资源命名与检索建议（≤32KB）</li>
+    <li>成本约 +0.5 天；与 kb_search 互补（search 找块、resources 读全文）</li>
+  </ul>
+</section>
+
+<!-- ============ 5 场景 ============ -->
+<section>
+  <h2>五、能力组合：四个端到端场景</h2>
+  <h3>场景 1 · 会话发布闭环（A 级，主链路）</h3>
+  <div class="flowline">
+    <div class="fstep"><b>1 DSH 会话</b>「生成库存周报，发布到计划类」</div>
+    <div class="fstep"><b>2 取数</b>mcp__m10__ds_query / doc_read</div>
+    <div class="fstep"><b>3 匹配发布</b>list_categories → app_publish</div>
+    <div class="fstep"><b>4 画廊</b>卡片出现 · 可运行</div>
+    <div class="fstep"><b>5 交付</b>report_export → present（cwd 对齐）</div>
+  </div>
+  <h3>场景 2 · 智能体卡直通会话（B1 presets）</h3>
+  <div class="flowline">
+    <div class="fstep"><b>1 发布智能体</b>app_publish(agent) 同步注册 preset</div>
+    <div class="fstep"><b>2 卡片动作</b>「在 DSH 中打开」</div>
+    <div class="fstep"><b>3 preset 开会话</b>人设+提示词+M10 工具面一次就位</div>
+    <div class="fstep"><b>4 干活</b>ds_query/doc_read/report_export 直接可用</div>
+  </div>
+  <h3>场景 3 · 定时周报（B4 schedule）</h3>
+  <div class="flowline">
+    <div class="fstep"><b>1 建定时</b>会话说「每周一 9 点出库存周报」→ schedule_create</div>
+    <div class="fstep"><b>2 到期触发</b>cron → 恢复冷 Session</div>
+    <div class="fstep"><b>3 执行</b>ds_query → 生成 → report_export</div>
+    <div class="fstep"><b>4 交付+发布</b>present 固定目录 · app_update 覆盖画廊</div>
+    <div class="fstep"><b>5 容错</b>重启补错过的最近一次</div>
+  </div>
+  <h3>场景 4 · 批量生成（C1 subagent/workflow，中期）</h3>
+  <div class="flowline">
+    <div class="fstep"><b>1 编排</b>workflow script：parallel() × 6 分类</div>
+    <div class="fstep"><b>2 并行子代理</b>agent() 各取数生成</div>
+    <div class="fstep"><b>3 汇总发布</b>逐个 app_publish 到对应分类</div>
+  </div>
+</section>
+
+<!-- ============ 6 修订 ============ -->
+<section>
+  <h2>六、对既有设计的修订（4 处）</h2>
+  <table class="doc">
+    <tr><th style="width:60px">#</th><th style="width:280px">原设计</th><th>修订（依据）</th></tr>
+    <tr><td>1</td><td>拍板②：智能体卡 P1 复制提示词 / P2 glue 拉起</td><td><b>升级为 B1 preset 直通车</b>（presets 可注入 MCP 条目+人设）；复制提示词降级为无宿主场景。工期 +1 天并入 P2</td></tr>
+    <tr><td>2</td><td>report_export 产物「落盘固定目录交 present」</td><td><b>增加 cwd 约束</b>：present 校验会话 cwd——薄壳落盘目录默认取 DSH 会话 cwd（stdin 握手可带）或 M10 侧目录+返回绝对路径由用户打开；两口径实现取一，P2 定稿</td></tr>
+    <tr><td>3</td><td>cordis.patch.yml env 曾拟注入 M10 连接参数</td><td><b>红线</b>：MCP env 不接 credentials，且宿主合并前会剔除 KEY/PASSWORD/SECRET/TOKEN 类变量——patch 里只放非敏感项（路径/开关/地址）；口令永走 M10 侧 DPAPI（现设计已正确，明文固化）</td></tr>
+    <tr><td>4</td><td>工具确认交互未提及</td><td><b>UX 文档新增</b>：DSH 所有工具默认逐次确认（fail-closed ask，无持久白名单）；推荐口径=会话 Full access 预设 + guard_check/钩子闸兜底；permissions 章节写进部署文档</td></tr>
+  </table>
+  <div class="callout co-dec"><b class="hd">顺带确认的两个既有决策（不改）</b>①发布台独立 Web UI 正确——DSH 第三方插件无 preview/通用面板接口；②数据源口令 DPAPI 在 M10 侧加密正确——DSH credentials（~/.credentials.yaml）与 MCP env 不互通，放宿主侧反而泄密。</div>
+</section>
+
+<!-- ============ 7 路线 ============ -->
+<section>
+  <h2>七、路线图整合（叠加到 M1~M3 / P1~P3 之上）</h2>
+  <table class="doc">
+    <tr><th style="width:80px">期</th><th>内容</th><th style="width:110px">增量</th></tr>
+    <tr><td>M1~M2（不变）</td><td>stdio 薄壳 + 15 工具 + bundle 挂载实测（含 present cwd 口径落地）</td><td>—</td></tr>
+    <tr><td>P1~P2（不变）</td><td>单用户化 + 画廊 + publish_service + 发布管理页；DSH 发布闭环实测</td><td>—</td></tr>
+    <tr><td><b>G1</b>（新，并入 P2）</td><td>glue 插件：/m10 命令族 + systemPrompt 段 + settings 卡（B2/B3）</td><td>+1.5 天</td></tr>
+    <tr><td><b>G2</b>（新，并入 P2）</td><td>presets 直通车：agent 发布物自动注册 preset（B1，拍板②主路线）</td><td>+1 天</td></tr>
+    <tr><td><b>G3</b>（新，并入 P3）</td><td>guard_check 前置钩子（B5，先写类工具灰度）+ mcp-resources 知识库资源（B6）</td><td>+1.5 天</td></tr>
+    <tr><td><b>G4</b>（新，P3 后可选）</td><td>schedule 周报场景文档与验证（B4，零代码）+ browser-use 自测探索（C2）+ workflow 批量（C1）</td><td>+1~2 天</td></tr>
+    <tr><td>D 级</td><td>不排期：plugin preview / web-app 形态 / file chips / 持久免确认清单（不存在或非插件形态）</td><td>—</td></tr>
+  </table>
+  <p class="small">G1+G2 与 P2 并行开发（宿主侧 vs 服务侧互不阻塞）；总计工期影响约 +4~6 天，M10 侧发布台主体工期不变。</p>
+</section>
+
+<!-- ============ 8 风险 ============ -->
+<section>
+  <h2>八、风险与边界</h2>
+  <table class="doc">
+    <tr><th style="width:260px">风险</th><th>对策</th></tr>
+    <tr><td>dev preview 宿主 API 变动（preset/glue/settings 均属宿主面）</td><td>engines.dsh 门禁 + glue 薄壳隔离 + 每个能力独立可关（disabled 行一键摘除）；升级走「移除+重装」口径</td></tr>
+    <tr><td>preset patch 写用户 profile 的权限与回滚</td><td>只追加带 m10- 前缀 id 的行（last-write-wins 便于覆盖），卸载时按前缀清理；不碰用户已有行</td></tr>
+    <tr><td>钩子误拦（tools/pre-execute deny）</td><td>先只对写类工具生效 + 日志可查 + 设置卡一键停用钩子</td></tr>
+    <tr><td>32KB instructions / 资源清单膨胀</td><td>systemPrompt 段控制在 1~2KB；resources 按 kb_base 分组懒列</td></tr>
+    <tr><td>schedule 冷 Session 恢复依赖宿主稳定性</td><td>关键周报双保险：schedule 主跑 + 失败后 app_update 前置校验产物存在性（MCP 工具侧断言）</td></tr>
+    <tr><td>确认交互导致工具链中断感</td><td>文档引导 Full access 预设（个人单机可接受）+ 闸兜底；不伪造免确认</td></tr>
+  </table>
+</section>
+
+<footer>
+  插件能力分析（DSH 插件系统能做什么）· 2026-11-29 · 16 点全部实测自 D:\deepseek-harness（packages/**/README.md、docs/architecture.md、docs/cookbook/**、docs/user/guide/**）· 配套同日功能/界面设计报告 · B 级 6 项建议纳入，拍板后 G1~G4 排期
+</footer>
+
+</div>
+</body>
+</html>

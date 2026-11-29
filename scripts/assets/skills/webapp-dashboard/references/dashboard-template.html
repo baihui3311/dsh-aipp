@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M10 数据大屏</title>
+<!-- 018 大屏壳模板：占位与 m10-live 内联段原样保留；渲染逻辑按业务改写 -->
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a1628; color: #d8e6f5; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; min-height: 100vh; }
+  .hd { padding: 18px 28px; border-bottom: 1px solid #1d3250; display: flex; align-items: baseline; gap: 14px; }
+  .hd h1 { font-size: 22px; color: #fff; letter-spacing: 2px; }
+  .hd .meta { font-size: 12px; color: #5a7ba6; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 16px 28px; }
+  .kpi { background: #101f38; border: 1px solid #1d3250; border-radius: 8px; padding: 14px 18px; }
+  .kpi .label { font-size: 12px; color: #5a7ba6; }
+  .kpi .value { font-size: 28px; font-weight: 700; color: #4da3ff; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .charts { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; padding: 0 28px 16px; }
+  .panel { background: #101f38; border: 1px solid #1d3250; border-radius: 8px; padding: 12px; min-height: 320px; }
+  .panel h2 { font-size: 14px; color: #8fb3d9; margin-bottom: 8px; }
+  .panel h2 .tip { font-size: 11px; color: #5a7ba6; font-weight: 400; margin-left: 6px; }
+  .chart { width: 100%; height: 280px; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid #1d3250; }
+  th { color: #5a7ba6; font-weight: 500; }
+  .waiting { display: flex; align-items: center; justify-content: center; height: 280px; color: #5a7ba6; font-size: 14px; }
+  .warn { color: #e6a23c; font-size: 12px; padding: 0 28px 10px; display: none; }
+  /* 钻取模态框（标准件，不可修改） */
+  .drill-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 900; }
+  .drill-modal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 80%; max-width: 900px; max-height: 80vh; background: #101f38; border: 1px solid #1d3250; border-radius: 10px; z-index: 901; overflow: hidden; flex-direction: column; }
+  .drill-modal.show { display: flex; }
+  .drill-mask.show { display: block; }
+  .drill-hd { padding: 12px 18px; border-bottom: 1px solid #1d3250; display: flex; align-items: center; justify-content: space-between; }
+  .drill-hd h3 { font-size: 14px; color: #8fb3d9; font-weight: 600; }
+  .drill-hd h3 em { font-style: normal; color: #4da3ff; }
+  .drill-close { background: none; border: none; color: #5a7ba6; font-size: 20px; cursor: pointer; padding: 4px 8px; }
+  .drill-close:hover { color: #fff; }
+  .drill-bd { flex: 1; overflow-y: auto; padding: 12px 18px; }
+  .drill-bd table { font-size: 12px; }
+  .drill-bd th { color: #5a7ba6; font-weight: 500; position: sticky; top: 0; background: #101f38; z-index: 1; }
+  .drill-bd td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .drill-bd .hint { color: #5a7ba6; font-size: 11px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+  <div class="hd">
+    <h1>M10 数据大屏</h1>
+    <span class="meta" id="m10-meta">等待数据…</span>
+  </div>
+  <div class="warn" id="m10-warn">已达采集行数上限，仅展示部分数据</div>
+  <div class="grid">
+    <div class="kpi"><div class="label">记录总数</div><div class="value" id="m10-kpi-total">—</div></div>
+    <div class="kpi"><div class="label">来源视图</div><div class="value" id="m10-kpi-view" style="font-size:16px">—</div></div>
+    <div class="kpi"><div class="label">数据更新时间</div><div class="value" id="m10-kpi-updated" style="font-size:16px">—</div></div>
+    <div class="kpi"><div class="label">列数</div><div class="value" id="m10-kpi-cols">—</div></div>
+  </div>
+  <div class="charts">
+    <div class="panel"><h2>明细分布<span class="tip">点击钻取</span></h2><div class="chart" id="m10-chart-bar"></div></div>
+    <div class="panel">
+      <h2>数据明细</h2>
+      <div class="waiting" id="m10-table-waiting">等待数据…</div>
+      <table id="m10-table" style="display:none"><thead></thead><tbody></tbody></table>
+    </div>
+  </div>
+
+  <!-- 钻取模态框（标准件，不可修改） -->
+  <div class="drill-mask" id="drill-mask"></div>
+  <div class="drill-modal" id="drill-modal">
+    <div class="drill-hd">
+      <h3 id="drill-title">钻取</h3>
+      <button class="drill-close" id="drill-close">&times;</button>
+    </div>
+    <div class="drill-bd" id="drill-body"></div>
+  </div>
+
+  <!--M10:DATA-->
+  <script>
+  window.M10_LIVE_FILES = window.M10_LIVE_FILES || ['data.js'];
+  </script>
+  <script>
+  /* m10-live 标准件（file:// 热刷新）：占位段原样保留，在线由父页面整块替换为数据注入 */
+  (function () {
+    'use strict';
+    if (window.location.protocol !== 'file:') return; // 在线托管时零行为（刷新归父页面轮询）
+    var files = window.M10_LIVE_FILES || ['data.js'];
+    var seen = {};
+    function inject(name) {
+      var s = document.createElement('script');
+      s.src = name + '?_=' + Date.now();
+      s.onload = function () {
+        var payload = window.M10_DATA_FILES && window.M10_DATA_FILES[name];
+        if (!payload || !payload.meta) return;
+        var stamp = String(payload.meta.updatedAt || '');
+        if (seen[name] !== undefined && seen[name] !== stamp) scheduleReload();
+        seen[name] = stamp;
+      };
+      document.body.appendChild(s);
+    }
+    var reloadScheduled = false;
+    function scheduleReload() {
+      if (reloadScheduled) return;
+      reloadScheduled = true;
+      var go = function () { window.location.reload(); };
+      if (document.hidden) {
+        document.addEventListener('visibilitychange', function onVis() {
+          if (!document.hidden) { document.removeEventListener('visibilitychange', onVis); go(); }
+        });
+      } else if (window.requestIdleCallback) {
+        window.requestIdleCallback(go, { timeout: 3000 });
+      } else {
+        window.setTimeout(go, 1000);
+      }
+    }
+    function tick() { files.forEach(inject); }
+    tick();
+    window.setInterval(tick, 30000);
+  })();
+  </script>
+  <script>
+  /* 渲染层（按业务改写这里；数据契约见技能文档，列名对齐采集视图） */
+  (function () {
+    'use strict';
+    var chart = null;
+    var charts = window.__m10_charts = {};
+    function readData() { return window.M10_DATA_FILES && window.M10_DATA_FILES['data.js']; }
+    function render() {
+      var data = readData();
+      if (!data || !data.meta) return; // 首次采集前未就绪：保持空态
+      var cols = (data.columns || []).map(function (c) { return c.name; });
+      document.getElementById('m10-kpi-total').textContent = String(data.row_count);
+      document.getElementById('m10-kpi-cols').textContent = String(cols.length);
+      document.getElementById('m10-kpi-view').textContent = data.meta.view || '—';
+      document.getElementById('m10-kpi-updated').textContent = (data.meta.updatedAt || '').replace('T', ' ').slice(0, 16);
+      document.getElementById('m10-meta').textContent = '更新于 ' + (data.meta.updatedAt || '');
+      document.getElementById('m10-warn').style.display = data.meta.truncated ? 'block' : 'none';
+      // 表格
+      var thead = document.querySelector('#m10-table thead');
+      var tbody = document.querySelector('#m10-table tbody');
+      thead.innerHTML = '<tr>' + cols.map(function (n) { return '<th>' + n + '</th>'; }).join('') + '</tr>';
+      tbody.innerHTML = (data.rows || []).map(function (r) {
+        return '<tr>' + r.map(function (v) { return '<td>' + v + '</td>'; }).join('') + '</tr>';
+      }).join('');
+      document.getElementById('m10-table').style.display = '';
+      document.getElementById('m10-table-waiting').style.display = 'none';
+      // 图表：首列=类目，第二数值列=度量（业务可替换）
+      var catIdx = 0, valIdx = cols.length > 1 ? 1 : 0;
+      var names = (data.rows || []).map(function (r) { return String(r[catIdx]); });
+      var values = (data.rows || []).map(function (r) { return Number(r[valIdx]) || 0; });
+      chart = chart || echarts.init(document.getElementById('m10-chart-bar'));
+      charts['m10-chart-bar'] = chart;
+      chart.setOption({
+        tooltip: { trigger: 'axis' },
+        grid: { left: 50, right: 20, top: 20, bottom: 60 },
+        xAxis: { type: 'category', data: names, axisLabel: { color: '#5a7ba6', rotate: 30, interval: 0 }, axisLine: { lineStyle: { color: '#1d3250' } } },
+        yAxis: { type: 'value', axisLabel: { color: '#5a7ba6' }, splitLine: { lineStyle: { color: '#1d3250' } } },
+        series: [{ type: 'bar', data: values, itemStyle: { color: '#4da3ff' }, barMaxWidth: 28 }],
+      });
+    }
+    window.addEventListener('resize', function () { if (chart) chart.resize(); });
+    // 数据注入时机早于本段（占位在前），直接渲染；file:// 模式监听注入完成后再补渲染
+    render();
+    if (window.bindDrills) window.bindDrills(charts);
+    window.setInterval(function () {
+      if (!readData()) render();
+      if (document.getElementById('m10-kpi-total').textContent === '—') render();
+    }, 5000);
+  })();
+  </script>
+  <script>
+  /* 钻取配置（LLM 按业务声明，至少 2 项） */
+  var DRILL_CONFIG = [
+    // 示例：
+    // { chartId: 'm10-chart-bar', dataFile: 'data.js', filterField: '首列名',
+    //   titleTemplate: '{name} · 明细', hint: '相关数据明细',
+    //   columns: [{ key: '列名1', label: '表头1', cls: 't' }, { key: '列名2', fmt: 'money', label: '表头2', cls: 'n' }] }
+  ];
+
+  /* 钻取引擎（标准件，不可修改） */
+  (function () {
+    'use strict';
+    function DF(name) {
+      var p = window.M10_DATA_FILES && window.M10_DATA_FILES[name];
+      return p && p.meta ? p : null;
+    }
+    function colIdx(payload, name) {
+      var cols = payload.columns || [];
+      for (var i = 0; i < cols.length; i++) { if (cols[i].name === name) return i; }
+      return -1;
+    }
+    function rowsOf(payload) { return payload.rows || []; }
+    function gi(payload, row, name) { var i = colIdx(payload, name); return i >= 0 ? row[i] : null; }
+    function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+    function fmt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+    function pad2(n) { return n < 10 ? '0' + n : String(n); }
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function openDrill(title, html) {
+      document.getElementById('drill-title').innerHTML = title;
+      document.getElementById('drill-body').innerHTML = html;
+      document.getElementById('drill-mask').classList.add('show');
+      document.getElementById('drill-modal').classList.add('show');
+    }
+    function closeDrill() {
+      document.getElementById('drill-mask').classList.remove('show');
+      document.getElementById('drill-modal').classList.remove('show');
+    }
+    document.getElementById('drill-close').onclick = closeDrill;
+    document.getElementById('drill-mask').onclick = closeDrill;
+
+    function drillRows(payload, filterFn, cols) {
+      if (!payload) return '<tr><td colspan="' + cols.length + '" style="text-align:center;color:#5a7ba6">无数据</td></tr>';
+      var filtered = rowsOf(payload).filter(filterFn);
+      if (!filtered.length) return '<tr><td colspan="' + cols.length + '" style="text-align:center;color:#5a7ba6">无匹配数据</td></tr>';
+      return filtered.map(function (r) {
+        return '<tr>' + cols.map(function (c) {
+          var v = gi(payload, r, c.key);
+          var cls = c.cls || '';
+          if (c.fmt === 'money') v = v != null ? fmt(num(v)) : '—';
+          else if (c.fmt === 'period') v = num(gi(payload, r, 'year')) + '-' + pad2(num(gi(payload, r, 'period_no')));
+          else v = esc(v);
+          return '<td class="' + cls + '">' + v + '</td>';
+        }).join('') + '</tr>';
+      }).join('');
+    }
+
+    var drillsBound = false;
+    function bindDrills(charts) {
+      if (drillsBound || !DRILL_CONFIG.length) return;
+      drillsBound = true;
+      DRILL_CONFIG.forEach(function (cfg) {
+        var chartObj = charts[cfg.chartId];
+        if (!chartObj) return;
+        chartObj.on('click', function (p) {
+          var name = String(p.name || '');
+          var payload = DF(cfg.dataFile);
+          var rows = drillRows(payload, function (r) {
+            return String(gi(payload, r, cfg.filterField) || '') === name;
+          }, cfg.columns);
+          var title = cfg.titleTemplate.replace('{name}', esc(name));
+          var hint = cfg.hint ? '<p class="hint">' + esc(cfg.hint) + '</p>' : '';
+          var thead = '<tr>' + cfg.columns.map(function (c) { return '<th>' + esc(c.label) + '</th>'; }).join('') + '</tr>';
+          openDrill(title, hint + '<table><thead>' + thead + '</thead><tbody>' + rows + '</tbody></table>');
+        });
+      });
+    }
+    window.bindDrills = bindDrills;
+  })();
+  </script>
+</body>
+</html>

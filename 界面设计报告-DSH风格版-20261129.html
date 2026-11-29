@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>界面设计报告（DSH 风格版）：M10 单用户发布台 · 2026-11-29</title>
+<style>
+/* ================= DSH 设计系统复刻（来源 packages/client/ui-theme/src/styles/*.css 与 docs/ui-radius.md） ================= */
+:root{
+  /* 静态/别名 token（浅色） */
+  --bg:#ffffff; --platform:#F5F6F7; --sidebar:#F9FAFB;
+  --nav-hover:#F1F3F5; --nav-active:#EBEEF2; --nav-accent:#E4EDFD;
+  --label:#0F1115; --label-2:#61666B; --label-3:#81858C; --caption:#ADB2B8;
+  --ds:#4176E6; --ds-400:#7AAAFF; --ds-50:#EDF3FE; --ds-100:#E4EDFD; --ds-200:#D3E2FF;
+  --line-1:rgba(0,0,0,.04); --line-2:rgba(0,0,0,.1); --line-3:rgba(0,0,0,.12); --line-4:rgba(0,0,0,.16);
+  --ok:#22C55E; --ok-t:#15803d; --ok-bg:#E6FAED;
+  --warn:#F59E0B; --warn-t:#DD8629; --warn-bg:#FEF5E7;
+  --err:#DC2626; --err-t:#DC2626; --err-bg:#FEF2F2;
+  --idle:#D4D4D4; --hover-a:rgba(38,49,72,.06); --hover-b:rgba(38,49,72,.1);
+  --toast:#353638;
+  /* 圆角阶梯 */
+  --r-xs:4px; --r-sm:8px; --r-md:12px; --r-lg:16px; --r-xl:20px; --r-panel:28px;
+  /* 字体 */
+  --font:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
+  --brand-font:'Montserrat',var(--font);
+  --code:'SF Mono','JetBrains Mono','Fira Code',Consolas,'PingFang SC','Microsoft YaHei',monospace;
+}
+.dark{
+  --bg:#151517; --platform:#232324; --sidebar:#1B1B1C;
+  --nav-hover:#2C2C2E; --nav-active:#43454A; --nav-accent:#353638;
+  --label:#F9FAFB; --label-2:#CFD3D6; --label-3:#ADB2B8; --caption:#81858C;
+  --ds:#7AAAFF; --ds-400:#7AAAFF; --ds-50:#2C2C2E; --ds-100:#353638; --ds-200:#3d3f41;
+  --line-1:rgba(255,255,255,.06); --line-2:rgba(255,255,255,.12); --line-3:rgba(255,255,255,.16); --line-4:rgba(255,255,255,.2);
+  --ok:#22C55E; --ok-t:#4EC981; --ok-bg:rgba(34,197,94,.12);
+  --warn:#F59E0B; --warn-t:#F7B04C; --warn-bg:rgba(245,158,11,.12);
+  --err:#F4444C; --err-t:#F4444C; --err-bg:rgba(244,68,76,.12);
+  --idle:#545557; --hover-a:rgba(255,255,255,.08); --hover-b:rgba(255,255,255,.14);
+  --toast:#43454A;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:var(--font);color:var(--ink,#1f2937);background:#eef0f4;line-height:1.6;font-size:14px;}
+.wrap{max-width:1220px;margin:0 auto;padding:0 24px 80px;}
+header{background:linear-gradient(135deg,#0F1115,#28324a 55%,#4176E6);color:#fff;padding:44px 24px 36px;}
+header h1{font-size:25px;font-weight:700;}
+header .sub{margin-top:10px;font-size:14px;opacity:.9;}
+header .meta{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;}
+header .tag{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.32);border-radius:999px;padding:3px 14px;font-size:12.5px;}
+section{margin-top:46px;}
+h2{font-size:20px;font-weight:700;padding-left:12px;border-left:4px solid var(--ds);margin-bottom:16px;color:#0F1115;}
+h3{font-size:15.5px;font-weight:700;margin:20px 0 10px;color:#28324a;}
+p{margin:8px 0;color:#4b5563;}
+ul,ol{margin:8px 0 8px 22px;color:#4b5563;}
+li{margin:4px 0;}
+.small{font-size:12.5px;color:#6b7280;}
+table.doc{width:100%;border-collapse:collapse;background:#fff;border:1px solid rgba(0,0,0,.1);border-radius:12px;overflow:hidden;font-size:13px;margin:12px 0;}
+table.doc th{background:#F5F6F7;text-align:left;padding:8px 12px;font-weight:600;color:#0F1115;border-bottom:1px solid rgba(0,0,0,.1);white-space:nowrap;}
+table.doc td{padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.05);color:#4b5563;vertical-align:top;}
+table.doc tr:last-child td{border-bottom:none;}
+code{font-family:var(--code);background:#F5F6F7;border-radius:4px;padding:1px 5px;font-size:12px;color:#0F1115;}
+.pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;corner-shape:round;padding:1px 9px;font-size:11.5px;font-weight:500;white-space:nowrap;}
+.pill .dot{width:6px;height:6px;border-radius:50%;corner-shape:round;}
+.st-ok{background:var(--ok-bg);color:var(--ok-t);} .st-warn{background:var(--warn-bg);color:var(--warn-t);} .st-err{background:var(--err-bg);color:var(--err-t);} .st-idle{background:#F5F6F7;color:var(--label-2);}
+.t-neutral{background:#F5F6F7;color:var(--label-2);}
+.callout{border-radius:16px;padding:13px 17px;margin:14px 0;font-size:13.5px;border:0.5px solid;}
+.co-info{background:#EDF3FE;border-color:rgba(65,118,230,.25);color:#1e3a8a;}
+.co-dec{background:#FEF5E7;border-color:rgba(221,134,41,.35);color:#7c4a03;}
+.browser{background:#dfe3ea;border-radius:18px;padding:10px;margin:16px 0;box-shadow:0 12px 32px rgba(15,17,21,.10);}
+.browser-bar{display:flex;align-items:center;gap:8px;padding:6px 12px;}
+.bdot{width:10px;height:10px;border-radius:50%;corner-shape:round;}
+.addr{flex:1;background:#fff;border-radius:999px;corner-shape:round;font-size:12px;color:#81858C;padding:3px 14px;font-family:var(--code);}
+
+/* ---------- 应用框架 ---------- */
+.app{position:relative;display:flex;height:620px;background:var(--bg);border-radius:12px;overflow:hidden;border:0.5px solid var(--line-3);}
+.side{width:224px;flex:none;background:var(--sidebar);border-right:0.5px solid var(--line-2);display:flex;flex-direction:column;padding:14px 10px 10px;}
+.side-logo{display:flex;align-items:center;gap:9px;padding:2px 10px 14px;}
+.side-logo .mark{width:26px;height:26px;border-radius:8px;corner-shape:superellipse(1.5);background:linear-gradient(135deg,#4176E6,#7AAAFF);display:flex;align-items:center;justify-content:center;color:#fff;font-family:var(--brand-font);font-weight:500;font-size:11px;}
+.side-logo b{font-size:14.5px;color:var(--label);font-weight:600;}
+.side-logo .en{font-family:var(--brand-font);font-size:10px;color:var(--caption);letter-spacing:1px;}
+.side-new{margin:0 6px 12px;background:var(--label);color:var(--bg);border-radius:12px;corner-shape:superellipse(1.5);padding:8px 12px;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;cursor:pointer;}
+.side-new:hover{background:#43454A;}
+.dark .side-new{background:#F9FAFB;color:#151517;}
+.side-new svg{width:14px;height:14px;}
+.nav-cap{font-size:11px;color:var(--caption);letter-spacing:1.5px;padding:12px 10px 5px;font-weight:500;}
+.nav-item{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:12px;corner-shape:superellipse(1.5);font-size:13.5px;color:var(--label-2);cursor:pointer;margin-bottom:1px;font-weight:500;}
+.nav-item:hover{background:var(--nav-hover);}
+.nav-item.active{background:var(--nav-active);color:var(--label);}
+.nav-item svg{width:16px;height:16px;flex:none;}
+.nav-item.active svg{color:var(--ds);}
+.nav-foot{margin-top:auto;display:flex;align-items:center;gap:8px;padding:10px;font-size:11px;color:var(--caption);}
+.nav-foot .okdot{width:7px;height:7px;border-radius:50%;corner-shape:round;background:var(--ok);}
+.main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--platform);}
+.phead{height:50px;flex:none;background:var(--bg);border-bottom:0.5px solid var(--line-2);display:flex;align-items:center;gap:12px;padding:0 22px;}
+.phead b{font-size:15px;font-weight:600;color:var(--label);}
+.phead .sub{font-size:12.5px;color:var(--label-3);}
+.phead .acts{margin-left:auto;display:flex;gap:8px;align-items:center;}
+.edbadge{font-size:11.5px;font-weight:500;color:var(--ds);background:var(--ds-50);border-radius:999px;corner-shape:round;padding:2px 10px;}
+.avatar{width:26px;height:26px;border-radius:50%;corner-shape:round;background:var(--nav-active);display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;color:var(--label-2);}
+.cbody{flex:1;overflow:auto;padding:20px 24px;}
+
+/* ---------- 按钮 ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 16px;border-radius:12px;corner-shape:superellipse(1.5);font-size:13px;font-weight:500;cursor:pointer;border:0;background:transparent;color:var(--label-2);}
+.btn.pri{background:var(--label);color:var(--bg);}
+.btn.pri:hover{background:#43454A;}
+.btn.info{background:var(--ds);color:#fff;}
+.btn.outl{border:0.5px solid var(--line-3);background:var(--bg);color:var(--label-2);}
+.btn.ghost{background:transparent;}
+.btn.ghost:hover{background:var(--hover-a);}
+.btn.danger{color:var(--err-t);}
+.btn.sm{height:28px;padding:0 12px;font-size:12.5px;border-radius:8px;corner-shape:superellipse(1.5);}
+.btn:hover{filter:brightness(.98);}
+
+/* ---------- 卡片 ---------- */
+.card{background:var(--bg);border:0;border-radius:20px;corner-shape:superellipse(1.5);box-shadow:0 0 0 0.5px var(--line-4),0 3px 8px 0 rgba(0,0,0,.03),0 0 16px 0 rgba(0,0,0,.02);}
+.pcard{border-radius:20px;corner-shape:superellipse(1.5);background:var(--bg);box-shadow:0 0 0 0.5px var(--line-4),0 3px 8px 0 rgba(0,0,0,.03),0 0 16px 0 rgba(0,0,0,.02);overflow:hidden;transition:box-shadow .15s;}
+.pcard:hover{box-shadow:0 0 0 0.5px var(--line-4),0 4px 16px 0 rgba(0,0,0,.03),0 0 24px 0 rgba(0,0,0,.03);}
+.pcard .top{height:62px;display:flex;align-items:center;padding:0 14px;gap:11px;}
+.tile{width:40px;height:40px;border-radius:10px;corner-shape:superellipse(1.5);background:#F5F6F7;border:0.5px solid var(--line-2);display:flex;align-items:center;justify-content:center;flex:none;}
+.dark .tile{background:#232324;}
+.tile svg{width:20px;height:20px;}
+.pcard .tt{font-size:13.5px;font-weight:600;color:var(--label);}
+.pcard .ds{font-size:11.5px;color:var(--label-3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:148px;}
+.pcard .body{padding:8px 13px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+.pcard .foot{display:flex;align-items:center;gap:6px;padding:9px 12px 11px;margin-top:9px;border-top:0.5px solid var(--line-1);}
+.pcard .when{font-size:11px;color:var(--caption);margin-right:auto;font-family:var(--code);}
+.mbtn{height:26px;padding:0 11px;border-radius:8px;corner-shape:superellipse(1.5);font-size:11.5px;font-weight:500;display:inline-flex;align-items:center;cursor:pointer;}
+.mbtn.pri{background:var(--label);color:var(--bg);}
+.mbtn.gh{color:var(--label-2);}
+.mbtn.gh:hover{background:var(--hover-a);}
+.src{font-size:10.5px;color:var(--label-3);background:#F5F6F7;border-radius:4px;corner-shape:superellipse(1.5);padding:1px 6px;}
+.dark .src{background:#232324;}
+.dots{color:var(--label-3);letter-spacing:2px;font-weight:700;cursor:pointer;padding:0 4px;}
+.pcard.disabled{opacity:.5;}
+
+/* ---------- chips / segmented ---------- */
+.chip{height:28px;padding:0 13px;border-radius:8px;corner-shape:superellipse(1.5);font-size:12.5px;font-weight:500;color:var(--label-2);display:inline-flex;align-items:center;gap:5px;cursor:pointer;}
+.chip:hover{background:var(--hover-a);}
+.chip.on{background:var(--nav-active);color:var(--label);}
+.chip .n{font-size:11px;color:var(--caption);font-weight:400;}
+.seg{display:inline-flex;background:var(--platform);border-radius:12px;corner-shape:superellipse(1.5);padding:3px;gap:2px;}
+.seg .s{height:28px;padding:0 13px;border-radius:9px;corner-shape:superellipse(1.5);font-size:12.5px;font-weight:500;color:var(--label-2);display:inline-flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap;}
+.seg .s.on{background:var(--bg);color:var(--label);box-shadow:0 2px 4px 0 rgba(0,0,0,.05);}
+.search{height:32px;border-radius:12px;corner-shape:superellipse(1.5);border:0.5px solid var(--line-2);background:var(--bg);padding:0 13px;font-size:13px;color:var(--label-3);min-width:200px;font-family:var(--font);}
+
+/* ---------- 表格 ---------- */
+.tblcard{background:var(--bg);border-radius:16px;corner-shape:superellipse(1.5);box-shadow:0 0 0 0.5px var(--line-2);overflow:hidden;}
+table.tbl{width:100%;border-collapse:collapse;font-size:12.5px;}
+table.tbl th{background:transparent;text-align:left;padding:9px 14px;font-weight:500;color:var(--caption);font-size:11.5px;border-bottom:0.5px solid var(--line-2);white-space:nowrap;}
+table.tbl td{padding:9px 14px;border-bottom:0.5px solid var(--line-1);color:var(--label-2);}
+table.tbl tr:last-child td{border-bottom:none;}
+table.tbl tr:hover td{background:var(--hover-a);}
+.rowact{display:flex;gap:4px;}
+.pager{display:flex;align-items:center;gap:5px;margin-top:10px;font-size:12px;color:var(--label-3);}
+.pg{height:26px;min-width:26px;border-radius:8px;corner-shape:superellipse(1.5);border:0.5px solid var(--line-3);display:inline-flex;align-items:center;justify-content:center;padding:0 8px;background:var(--bg);color:var(--label-2);}
+.pg.on{background:var(--label);border-color:var(--label);color:var(--bg);}
+
+/* ---------- 抽屉 / 弹窗 / 菜单 ---------- */
+.mask{position:absolute;inset:0;background:rgba(0,0,0,.24);z-index:5;}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:404px;background:var(--bg);z-index:6;border-radius:28px 0 0 28px;corner-shape:superellipse(1.5);box-shadow:0 0 1px 0 rgba(0,0,0,.2),0 0 4px 0 rgba(0,0,0,.02),0 12px 32px 0 rgba(0,0,0,.08);display:flex;flex-direction:column;}
+.dhead{padding:16px 20px;border-bottom:0.5px solid var(--line-2);display:flex;align-items:center;gap:10px;}
+.dhead b{font-size:14.5px;color:var(--label);font-weight:600;}
+.dclose{margin-left:auto;color:var(--label-3);cursor:pointer;}
+.dbody{flex:1;overflow:auto;padding:16px 20px;}
+.dfoot{padding:12px 20px;border-top:0.5px solid var(--line-2);display:flex;gap:8px;}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:470px;background:var(--bg);z-index:6;border-radius:28px;corner-shape:superellipse(1.5);box-shadow:0 0 1px 0 rgba(0,0,0,.2),0 12px 32px 0 rgba(0,0,0,.08);}
+.mhead{padding:15px 20px;border-bottom:0.5px solid var(--line-2);font-weight:600;font-size:14.5px;color:var(--label);display:flex;}
+.menu{position:absolute;z-index:8;width:150px;background:rgba(248,249,250,.58);backdrop-filter:blur(40px) saturate(150%);border-radius:16px;corner-shape:superellipse(1.5);padding:4px;box-shadow:0 0 0 0.5px var(--line-1),0 3px 8px 0 rgba(0,0,0,.03),0 0 16px 0 rgba(0,0,0,.02);}
+.dark .menu{background:rgba(67,69,74,.45);}
+.menu .mi{height:32px;border-radius:12px;corner-shape:superellipse(1.5);display:flex;align-items:center;padding:0 11px;font-size:12.5px;color:var(--label-2);cursor:pointer;font-weight:500;}
+.menu .mi:hover{background:var(--hover-a);}
+.menu .mi.dg{color:var(--err-t);}
+.menu .msep{height:0.5px;background:var(--line-2);margin:4px 6px;}
+
+/* ---------- 表单 ---------- */
+.field{margin-bottom:12px;}
+.field label{display:block;font-size:12px;font-weight:500;color:var(--label-2);margin-bottom:5px;}
+.field input,.field select,.field textarea{width:100%;height:32px;border:0.5px solid var(--line-2);border-radius:12px;corner-shape:superellipse(1.5);padding:0 12px;font-size:13px;color:var(--label);background:var(--bg);font-family:var(--font);}
+.field textarea{height:auto;padding:9px 12px;}
+.field .hint{font-size:11.5px;color:var(--label-3);margin-top:4px;}
+.frow{display:flex;gap:12px;} .frow .field{flex:1;}
+.switch{width:34px;height:20px;border-radius:999px;corner-shape:round;background:var(--idle);position:relative;display:inline-block;flex:none;}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;corner-shape:round;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.15);}
+.switch.on{background:var(--ds);} .switch.on::after{left:auto;right:2px;}
+
+/* ---------- 杂项 ---------- */
+.kpi{background:var(--bg);border-radius:20px;corner-shape:superellipse(1.5);border:0.5px solid var(--line-4);padding:13px 16px;}
+.kpi .v{font-size:19px;font-weight:700;color:var(--label);}
+.kpi .k{font-size:11.5px;color:var(--label-3);margin-top:2px;}
+.toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:var(--toast);color:var(--bg);font-size:12.5px;font-weight:500;border-radius:12px;corner-shape:superellipse(1.5);padding:9px 18px;z-index:9;box-shadow:0 4px 12px 0 rgba(0,0,0,.2);}
+.empty-box{text-align:center;padding:48px 18px;color:var(--label-3);font-size:13px;}
+.empty-box .etile{width:56px;height:56px;margin:0 auto 12px;border-radius:16px;corner-shape:superellipse(1.5);background:#F5F6F7;border:0.5px solid var(--line-2);display:flex;align-items:center;justify-content:center;}
+.spinner{width:13px;height:13px;border:2px solid var(--line-3);border-top-color:var(--ds);border-radius:50%;corner-shape:round;display:inline-block;animation:spin 1s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.flowline{display:flex;gap:0;flex-wrap:wrap;margin:12px 0;}
+.fstep{flex:1;min-width:148px;background:#fff;border:0.5px solid rgba(0,0,0,.1);border-radius:16px;corner-shape:superellipse(1.5);padding:10px 12px;font-size:12px;position:relative;margin-right:30px;color:#4b5563;}
+.fstep:last-child{margin-right:0;}
+.fstep::after{content:"›";position:absolute;right:-24px;top:50%;transform:translateY(-50%);font-size:22px;color:#d1d5db;}
+.fstep:last-child::after{display:none;}
+.fstep b{display:block;font-size:12.5px;margin-bottom:3px;color:#0F1115;}
+footer{margin-top:60px;padding-top:18px;border-top:0.5px solid rgba(0,0,0,.1);font-size:12.5px;color:#6b7280;}
+.mt0{margin-top:0;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>界面设计报告（DSH 风格版）：M10 单用户发布台</h1>
+    <div class="sub">全部 13 屏按 DSH 宿主设计系统重绘 —— token 与组件规则直接取自 deepseek-harness 仓库源码</div>
+    <div class="meta">
+      <span class="tag">日期 <b>2026-11-29</b></span>
+      <span class="tag">版本 <b>v2 · 替代同日 v1 视觉稿（信息架构与交互不变，视觉全部重绘）</b></span>
+      <span class="tag">风格来源 <b>packages/client/ui-theme/src/styles/ + docs/ui-radius.md + web-styling.md</b></span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ============ 1 风格提取 ============ -->
+<section>
+  <h2>一、DSH 风格提取（本次重绘的依据，全部取自仓库源码实测）</h2>
+  <table class="doc">
+    <tr><th style="width:190px">风格维度</th><th>DSH 口径（源码值）</th><th style="width:300px">发布台采用</th></tr>
+    <tr><td>主按钮</td><td><code>--dsw-alias-brand-primary = neutral-bluish-1000（#0F1115 近黑）</code>，hover bluish-750（#43454A）；暗色下反转为近白底黑字</td><td>「去 DSH 发布」「保存」「打开」等主动作一律黑底白字——这是 DSH 最具辨识度的元素</td></tr>
+    <tr><td>信息/品牌蓝</td><td><code>deepseek-500 = rgb(65,118,230) = #4176E6</code>：链接（w500 无下划线，hover 点状下划线）、info 按钮、业务态</td><td>链接、选中图标、MCP/DSH 相关强调色；深色主题用 deepseek-400 #7AAAFF</td></tr>
+    <tr><td>中性色阶</td><td>蓝灰系 neutral-bluish：文字 primary #0F1115 / secondary #61666B / tertiary #81858C / caption #ADB2B8；底 白 / 平台 #F5F6F7 / 侧栏 #F9FAFB</td><td>全部照搬（弃用此前 v1 的暖灰与深蓝侧栏）</td></tr>
+    <tr><td>边框</td><td>中性一律 <b>0.5px 发丝线</b>（l1 .04 / l2 .1 / l3 .12 / l4 .16 透明度黑），画在 box-shadow 描边层不占布局；状态色边框才用 1px</td><td>卡片 border:0 + elevation 描边层；表格行 0.5px 分隔；输入框 0.5px l2</td></tr>
+    <tr><td>圆角阶梯</td><td>xs4 / sm8（紧凑控件）/ md12（按钮、输入、导航行）/ lg16（菜单外圈、代码块、分组内容）/ xl20（独立内容卡、设置卡）/ panel28（对话框、主编排面）；配合 <code>corner-shape: superellipse(1.5)</code> 超椭圆</td><td>按组件角色对号入座：内容卡 R20、表格卡 R16、按钮/输入/导航行 R12、小按钮 R8、抽屉/弹窗 R28；支持超椭圆的引擎自动平滑</td></tr>
+    <tr><td>阴影/Elevation</td><td>描边+柔光三件套：panel = stroke + 0 3px 8px .03 + 0 0 16px .02；prominent 更重；soft 供输入面；菜单面 <code>rgba(248,249,250,.58)+blur(40px)saturate(150%)</code></td><td>卡片=panel、弹窗/抽屉=prominent(lv3)、搜索框=soft；卡片下拉菜单用真实毛玻璃材质</td></tr>
+    <tr><td>图标瓦片</td><td>卡片内 40px 图标瓦片 <b>R10、中性底 #F5F6F7 + 发丝描边、双主题同色</b>（ui-radius.md 明文）</td><td>发布物类型图标放中性瓦片上，类型色只给 glyph，瓦片不染色（修正 v1 的彩色瓦片做法）</td></tr>
+    <tr><td>字体</td><td>系统栈（PingFang SC/微软雅黑），正文默认 14px，强调 w500（Figma 510→500），markdown h1 21px/700；品牌字 Montserrat 仅 wordmark；代码 SF Mono/JetBrains/Consolas</td><td>正文 14px、强调 500/600；「M10」wordmark 用 Montserrat 风格；条目 ID/时间戳用代码字体</td></tr>
+    <tr><td>状态色</td><td>success #22C55E（tertiary #E6FAED）/ warn #F59E0B（label #DD8629，tertiary #FEF5E7）/ error #EC1319（50 #FEF2F2）/ idle #D4D4D4</td><td>状态胶囊一律 tertiary 底 + 深字，中性胶囊用于类型</td></tr>
+    <tr><td>浮层规则</td><td>遮罩 rgba(0,0,0,.24) <b>无模糊</b>；对话框 R28；菜单外圈 R16 内边距 4px、条目 R12 高 32</td><td>照搬（v1 的 12px 弹窗圆角与带模糊遮罩均为非 DSH 做法，已修正）</td></tr>
+    <tr><td>暗色主题</td><td>bg #151517、分层 875/850/800、侧栏 #1B1B1C、主按钮反白、边框换白系透明度</td><td>完整支持（本报告附画廊暗色样张）；实现走 <code>.dark</code> 变量域切换</td></tr>
+  </table>
+  <div class="callout co-info">信息架构、交互逻辑、数据映射与 <a href="界面设计报告-单用户发布台DSH伴侣版-20261129.html" style="color:#4176E6;font-weight:500;">v1 报告</a>完全一致（S01~S13 屏号不变）；本版只做视觉系统替换与组件规则对齐。</div>
+</section>
+
+<!-- ============ S01 ============ -->
+<section>
+  <h2>S01 · 发布画廊（首页 /）—— 浅色</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">http://127.0.0.1:8000/</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b><div class="en">PUBLISHER</div></span></div>
+        <div class="side-new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>去 DSH 发布</div>
+        <div class="nav-cap">发 布</div>
+        <div class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>发布画廊</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h16M4 18h10"/></svg>发布管理</div>
+        <div class="nav-cap">数据与配置</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h7v5H4zM13 5h7v5h-7zM4 14h7v5H4zM13 14h7v5h-7z"/></svg>分类与菜单</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>数据源</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M2.5 12h19M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>视图与模板</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19V6a2 2 0 012-2h13v13H6a2 2 0 00-2 2zm0 0a2 2 0 002 2h13"/></svg>知识库</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 7V4M15 7V4M7 7h10v4a5 5 0 01-10 0zM12 16v4M8 20h8"/></svg>星空接入</div>
+        <div class="nav-cap">系 统</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h14v17l-7-4-7 4z"/></svg>日志</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>系统信息</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0 · SQLite WAL</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>发布画廊</b><span class="sub">由 DSH 会话生成，一键发布到这里</span><div class="acts"><span class="edbadge">DSH 伴侣版 · 单用户</span><span class="avatar">A</span></div></div>
+        <div class="cbody">
+          <div style="display:flex;gap:14px;align-items:flex-start;margin-bottom:16px;">
+            <div style="flex:1;display:flex;gap:6px;flex-wrap:wrap;">
+              <span class="chip on">全部 <span class="n">10</span></span><span class="chip">采购类 <span class="n">2</span></span><span class="chip">计划类 <span class="n">1</span></span><span class="chip">生产类 <span class="n">2</span></span><span class="chip">库存类 <span class="n">1</span></span><span class="chip">销售类 <span class="n">2</span></span><span class="chip">质量类 <span class="n">1</span></span><span class="chip">未分类 <span class="n">1</span></span>
+            </div>
+            <input class="search" placeholder="搜索发布物…">
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+            <div class="seg"><span class="s on">全部类型</span><span class="s">智能体</span><span class="s">小程序</span><span class="s">应用</span><span class="s">数据大屏</span></div>
+            <span style="font-size:12px;color:var(--label-3);margin-left:auto;">10 个发布物 · 最近发布 11-28</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:14px;">
+            <div class="pcard">
+              <div class="top"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4176E6" stroke-width="1.7"><rect x="4" y="7" width="16" height="12" rx="3"/><circle cx="9" cy="13" r="1.3" fill="#4176E6" stroke="none"/><circle cx="15" cy="13" r="1.3" fill="#4176E6" stroke="none"/><path d="M12 7V4M8 4h8"/></svg></span><span><div class="tt">采购订单分析</div><div class="ds">按供应商/物料透视订单与交期</div></span></div>
+              <div class="body"><span class="pill t-neutral"><span class="dot" style="background:#4176E6"></span>智能体</span><span class="src">采购类</span></div>
+              <div class="foot"><span class="when">11-28</span><span class="mbtn pri">在 DSH 打开</span><span class="mbtn gh">详情</span><span class="dots">⋯</span></div>
+            </div>
+            <div class="pcard">
+              <div class="top"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0D9488" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9h18"/></svg></span><span><div class="tt">库存周报</div><div class="ds">安全库存达成与呆滞料预警</div></span></div>
+              <div class="body"><span class="pill t-neutral"><span class="dot" style="background:#0D9488"></span>小程序</span><span class="src">计划类</span></div>
+              <div class="foot"><span class="when">11-26</span><span class="mbtn pri">打开</span><span class="mbtn gh">详情</span><span class="dots">⋯</span></div>
+            </div>
+            <div class="pcard">
+              <div class="top"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></span><span><div class="tt">供应商对账单</div><div class="ds">对账明细核对与差异高亮</div></span></div>
+              <div class="body"><span class="pill t-neutral"><span class="dot" style="background:#7C3AED"></span>应用</span><span class="src">采购类</span></div>
+              <div class="foot"><span class="when">11-27</span><span class="mbtn pri">打开</span><span class="mbtn gh">详情</span><span class="dots">⋯</span></div>
+            </div>
+            <div class="pcard" style="position:relative;">
+              <div class="top"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#DD8629" stroke-width="1.7"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span><span><div class="tt">销售趋势大屏</div><div class="ds">月度销售额/毛利率趋势与排行</div></span></div>
+              <div class="body"><span class="pill t-neutral"><span class="dot" style="background:#DD8629"></span>数据大屏</span><span class="src">销售类</span></div>
+              <div class="foot"><span class="when">11-22</span><span class="mbtn pri">打开</span><span class="mbtn gh">详情</span><span class="dots">⋯</span></div>
+              <!-- 卡片菜单（DSH 菜单材质：毛玻璃 R16/内距4/条目R12） -->
+              <div class="menu" style="top:96px;right:14px;">
+                <div class="mi">编辑信息</div>
+                <div class="mi">改分类</div>
+                <div class="mi">预览快照</div>
+                <div class="msep"></div>
+                <div class="mi dg">停用</div>
+                <div class="mi dg">删除</div>
+              </div>
+            </div>
+            <div class="pcard disabled">
+              <div class="top"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#81858C" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></span><span><div class="tt">BOM 缺件预警</div><div class="ds">齐套分析与缺件明细</div></span></div>
+              <div class="body"><span class="pill st-idle"><span class="dot" style="background:#D4D4D4"></span>已停用</span><span class="src">生产类</span></div>
+              <div class="foot"><span class="when">11-24</span><span class="mbtn gh">重新启用</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <table class="doc">
+    <tr><th style="width:130px">DSH 风格要点</th><td>侧栏浅底 #F9FAFB + R12 导航行（active #EBEEF2、图标转 DeepSeek 蓝）+ 侧栏顶部黑底「去 DSH 发布」主按钮（对应 DSH 的 New chat 按钮）；卡片 R20 + elevation 描边柔光；40px R10 中性图标瓦片；类型胶囊中性化（彩色小圆点区分）；类型筛选改 SegmentedControl（R12 外圈/R9 段）；⋯ 菜单为真实 DSH 材质（58% 半透明 + blur40 + R16/4px/R12）</td></tr>
+    <tr><th>交互（沿用 v1）</th><td>webapp/app/board 点卡片进运行页；agent「在 DSH 打开」复制提示词；筛选叠加、停用置灰、菜单五操作；数据 <code>GET /api/v1/gallery</code></td></tr>
+  </table>
+</section>
+
+<!-- ============ S01 dark ============ -->
+<section>
+  <h2>S01-D · 发布画廊 —— 暗色主题（同一布局，token 域切换）</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">主题：Dark（跟随 DSH 宿主设置）</span></div>
+    <div class="app dark">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b><div class="en">PUBLISHER</div></span></div>
+        <div class="side-new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>去 DSH 发布</div>
+        <div class="nav-cap">发 布</div>
+        <div class="nav-item active">发布画廊</div>
+        <div class="nav-item">发布管理</div>
+        <div class="nav-cap">数据与配置</div>
+        <div class="nav-item">分类与菜单</div>
+        <div class="nav-item">数据源</div>
+        <div class="nav-item">视图与模板</div>
+        <div class="nav-item">知识库</div>
+        <div class="nav-item">星空接入</div>
+        <div class="nav-cap">系 统</div>
+        <div class="nav-item">日志</div>
+        <div class="nav-item">系统信息</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0 · SQLite WAL</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>发布画廊</b><span class="sub">由 DSH 会话生成，一键发布到这里</span><div class="acts"><span class="edbadge">DSH 伴侣版 · 单用户</span><span class="avatar">A</span></div></div>
+        <div class="cbody">
+          <div style="display:flex;gap:14px;margin-bottom:16px;">
+            <div style="flex:1;display:flex;gap:6px;flex-wrap:wrap;">
+              <span class="chip on">全部 <span class="n">10</span></span><span class="chip">采购类 <span class="n">2</span></span><span class="chip">计划类 <span class="n">1</span></span><span class="chip">生产类 <span class="n">2</span></span><span class="chip">销售类 <span class="n">2</span></span><span class="chip">未分类 <span class="n">1</span></span>
+            </div>
+            <input class="search" placeholder="搜索发布物…">
+          </div>
+          <div style="display:flex;gap:10px;margin-bottom:14px;">
+            <div class="seg"><span class="s on">全部类型</span><span class="s">智能体</span><span class="s">小程序</span><span class="s">应用</span><span class="s">数据大屏</span></div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:14px;">
+            <div class="pcard">
+              <div class="top"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7AAAFF" stroke-width="1.7"><rect x="4" y="7" width="16" height="12" rx="3"/><circle cx="9" cy="13" r="1.3" fill="#7AAAFF" stroke="none"/><circle cx="15" cy="13" r="1.3" fill="#7AAAFF" stroke="none"/></svg></span><span><div class="tt" style="color:var(--label)">采购订单分析</div><div class="ds">按供应商/物料透视订单与交期</div></span></div>
+              <div class="body"><span class="pill t-neutral"><span class="dot" style="background:#7AAAFF"></span>智能体</span><span class="src">采购类</span></div>
+              <div class="foot"><span class="when">11-28</span><span class="mbtn pri" style="background:#F9FAFB;color:#151517;">在 DSH 打开</span><span class="mbtn gh">详情</span><span class="dots">⋯</span></div>
+            </div>
+            <div class="pcard">
+              <div class="top"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2DD4BF" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9h18"/></svg></span><span><div class="tt" style="color:var(--label)">库存周报</div><div class="ds">安全库存达成与呆滞料预警</div></span></div>
+              <div class="body"><span class="pill t-neutral"><span class="dot" style="background:#2DD4BF"></span>小程序</span><span class="src">计划类</span></div>
+              <div class="foot"><span class="when">11-26</span><span class="mbtn pri" style="background:#F9FAFB;color:#151517;">打开</span><span class="mbtn gh">详情</span><span class="dots">⋯</span></div>
+            </div>
+            <div class="pcard">
+              <div class="top"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></span><span><div class="tt" style="color:var(--label)">供应商对账单</div><div class="ds">对账明细核对与差异高亮</div></span></div>
+              <div class="body"><span class="pill t-neutral"><span class="dot" style="background:#A78BFA"></span>应用</span><span class="src">采购类</span></div>
+              <div class="foot"><span class="when">11-27</span><span class="mbtn pri" style="background:#F9FAFB;color:#151517;">打开</span><span class="mbtn gh">详情</span><span class="dots">⋯</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="small">暗色仅切 token 域：bg #151517 / 卡层 #232324 / 侧栏 #1B1B1C / 主按钮反白（近白底黑字）/ 边框换白系透明度 / 信息蓝升为 deepseek-400 #7AAAFF——与 DSH 宿主暗色完全同构。主题跟随宿主偏好，发布台不单独设置入口。</p>
+</section>
+
+<!-- ============ S02 ============ -->
+<section>
+  <h2>S02 · 智能体详情抽屉 + 复制反馈 Toast</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">抽屉 R28（暴露角）· 遮罩 rgba(0,0,0,.24) 无模糊 · prominent 阴影</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b></span></div>
+        <div class="side-new">去 DSH 发布</div>
+        <div class="nav-cap">发 布</div>
+        <div class="nav-item active">发布画廊</div>
+        <div class="nav-item">发布管理</div>
+        <div class="nav-cap">数据与配置</div>
+        <div class="nav-item">数据源</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>发布画廊</b><div class="acts"><span class="edbadge">DSH 伴侣版</span><span class="avatar">A</span></div></div>
+        <div class="cbody" style="filter:blur(1px);opacity:.7;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:14px;">
+            <div class="pcard"><div class="top"><span class="tile"></span><span><div class="tt">采购订单分析</div></span></div></div>
+            <div class="pcard"><div class="top"><span class="tile"></span><span><div class="tt">库存周报</div></span></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="mask"></div>
+      <div class="drawer">
+        <div class="dhead"><span class="tile" style="width:32px;height:32px;border-radius:8px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4176E6" stroke-width="1.7"><rect x="4" y="7" width="16" height="12" rx="3"/><circle cx="9" cy="13" r="1.2" fill="#4176E6" stroke="none"/><circle cx="15" cy="13" r="1.2" fill="#4176E6" stroke="none"/></svg></span><b>采购订单分析</b><span class="pill t-neutral"><span class="dot" style="background:#4176E6"></span>智能体</span><span class="dclose">✕</span></div>
+        <div class="dbody">
+          <p style="font-size:13px;color:var(--label-2);">按供应商 / 物料维度透视采购订单金额与交期达成率，支持追问与导出。</p>
+          <div style="font-size:12px;font-weight:500;color:var(--label-2);margin:14px 0 6px;">启动提示词（点击复制）</div>
+          <div style="background:var(--ds-50);border-radius:12px;corner-shape:superellipse(1.5);padding:9px 12px;font-size:12px;color:var(--label-2);margin-bottom:7px;border:0.5px solid var(--line-1);">分析本月采购订单：按供应商汇总金额、TOP10 物料、交期达成率，异常高亮。</div>
+          <div style="background:var(--platform);border-radius:12px;corner-shape:superellipse(1.5);padding:9px 12px;font-size:12px;color:var(--label-2);">对比近三个月交期达成率变化，给出改善建议清单。</div>
+          <div style="font-size:12px;font-weight:500;color:var(--label-2);margin:14px 0 6px;">建议工具面</div>
+          <div style="display:flex;gap:6px;"><span class="chip" style="height:24px;font-size:11.5px;">ds_query</span><span class="chip" style="height:24px;font-size:11.5px;">doc_read</span><span class="chip" style="height:24px;font-size:11.5px;">report_export</span></div>
+          <div style="font-size:12px;font-weight:500;color:var(--label-2);margin:14px 0 6px;">元数据</div>
+          <div class="tblcard"><table class="tbl">
+            <tr><td style="width:88px;color:var(--label-3)">分类</td><td>采购类</td></tr>
+            <tr><td style="color:var(--label-3)">发布时间</td><td style="font-family:var(--code);font-size:12px;">2026-11-28 14:32</td></tr>
+            <tr><td style="color:var(--label-3)">来源</td><td><span class="src">DSH 会话</span></td></tr>
+            <tr><td style="color:var(--label-3)">版本</td><td>v3（app_update × 2）</td></tr>
+            <tr><td style="color:var(--label-3)">条目 ID</td><td style="font-family:var(--code);font-size:12px;">entry_1024</td></tr>
+          </table></div>
+        </div>
+        <div class="dfoot">
+          <span class="btn info" style="flex:1;">在 DSH 中打开</span>
+          <span class="btn outl">编辑</span><span class="btn ghost danger">停用</span>
+        </div>
+      </div>
+      <div class="toast">已复制启动提示词 · 粘贴到 DSH 会话即可开始</div>
+    </div>
+  </div>
+  <table class="doc">
+    <tr><th style="width:130px">DSH 风格要点</th><td>抽屉 R28（暴露角）/ prominent 阴影 / 遮罩 0.24 无模糊；主动作改 DeepSeek 蓝信息按钮（区别于页面级黑主按钮）；提示词预设用 deepseek-50 气泡底（对应用户气泡材质）；Toast 深底 #353638 白字 R12（DSH toast token）</td></tr>
+  </table>
+</section>
+
+<!-- ============ S03 ============ -->
+<section>
+  <h2>S03 · 运行页（webapp 快照 iframe）</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">http://127.0.0.1:8000/webapp/31</span></div>
+    <div class="app" style="flex-direction:column;">
+      <div style="height:46px;flex:none;background:var(--bg);border-bottom:0.5px solid var(--line-2);display:flex;align-items:center;gap:10px;padding:0 16px;">
+        <span class="btn sm ghost">← 画廊</span>
+        <b style="font-size:13.5px;color:var(--label);">库存周报</b>
+        <span class="pill t-neutral"><span class="dot" style="background:#0D9488"></span>小程序</span>
+        <span class="src">计划类</span>
+        <span style="font-size:11px;color:var(--caption);font-family:var(--code);">发布于 11-26 · v2</span>
+        <span style="margin-left:auto;display:flex;gap:6px;"><span class="btn sm ghost">刷新</span><span class="btn sm outl">新窗口打开</span><span class="btn sm pri">在 DSH 中改进</span></span>
+      </div>
+      <div style="flex:1;background:var(--platform);display:flex;align-items:stretch;">
+        <div style="flex:1;background:#ffffff;margin:14px;border-radius:16px;corner-shape:superellipse(1.5);border:0.5px solid rgba(0,0,0,.1);padding:22px 26px;overflow:auto;color:#1f2937;">
+          <div style="display:flex;align-items:center;gap:10px;"><b style="font-size:16px;">库存周报 · 第 48 周</b><span class="pill st-ok">数据截至 11-27</span></div>
+          <div style="display:flex;gap:12px;margin:16px 0;">
+            <div style="flex:1;background:#F9FAFB;border:0.5px solid rgba(0,0,0,.08);border-radius:16px;padding:12px 14px;"><div style="font-size:19px;font-weight:700;">92.4%</div><div style="font-size:11.5px;color:#61666B;">安全库存达成率 ↑1.2</div></div>
+            <div style="flex:1;background:#F9FAFB;border:0.5px solid rgba(0,0,0,.08);border-radius:16px;padding:12px 14px;"><div style="font-size:19px;font-weight:700;color:#DD8629;">37</div><div style="font-size:11.5px;color:#61666B;">呆滞料 SKU（&gt;90 天）↓4</div></div>
+            <div style="flex:1;background:#F9FAFB;border:0.5px solid rgba(0,0,0,.08);border-radius:16px;padding:12px 14px;"><div style="font-size:19px;font-weight:700;">6.8 周</div><div style="font-size:11.5px;color:#61666B;">平均库存周转 ↓0.3</div></div>
+            <div style="flex:1;background:#F9FAFB;border:0.5px solid rgba(0,0,0,.08);border-radius:16px;padding:12px 14px;"><div style="font-size:19px;font-weight:700;color:#DC2626;">5</div><div style="font-size:11.5px;color:#61666B;">缺料风险产线</div></div>
+          </div>
+          <table class="doc" style="margin-top:4px;">
+            <tr><th>物料组</th><th>达成率</th><th>呆滞金额</th><th>较上周</th></tr>
+            <tr><td>原材料</td><td>94.1%</td><td>¥182,400</td><td><span class="pill st-ok">↓ 3.2%</span></td></tr>
+            <tr><td>半成品</td><td>91.0%</td><td>¥96,770</td><td><span class="pill st-warn">↑ 1.1%</span></td></tr>
+            <tr><td>成品</td><td>90.2%</td><td>¥241,005</td><td><span class="pill st-ok">↓ 0.8%</span></td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  <table class="doc">
+    <tr><th style="width:130px">DSH 风格要点</th><td>顶条白底发丝线（对应 DSH 会话头缝）；快照容器 R16（代码块/预览卡同阶）+ 0.5px 描边；「在 DSH 中改进」用黑主小按钮；快照内示例为 DSH 风格报告（R16 KPI 卡 + 状态胶囊）——DSH 生成的 HTML 产物建议直接沿用本报告 token，保证宿主内外观一致</td></tr>
+  </table>
+</section>
+
+<!-- ============ S04/S05 ============ -->
+<section>
+  <h2>S04 · 发布管理 + S05 · 编辑弹窗</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">http://127.0.0.1:8000/publish</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b></span></div>
+        <div class="side-new">去 DSH 发布</div>
+        <div class="nav-cap">发 布</div>
+        <div class="nav-item">发布画廊</div>
+        <div class="nav-item active">发布管理</div>
+        <div class="nav-cap">数据与配置</div>
+        <div class="nav-item">数据源</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>发布管理</b><span class="sub">人工兜底：改分类 / 下架 / 删除</span><div class="acts"><span class="btn sm ghost">查看发布日志</span><span class="edbadge">DSH 伴侣版</span><span class="avatar">A</span></div></div>
+        <div class="cbody">
+          <div style="display:flex;gap:8px;margin-bottom:14px;align-items:center;">
+            <div class="seg"><span class="s on">全部类型</span><span class="s">智能体</span><span class="s">小程序</span><span class="s">应用</span><span class="s">大屏</span></div>
+            <select class="search" style="min-width:110px;"><option>全部分类</option></select>
+            <select class="search" style="min-width:100px;"><option>全部状态</option></select>
+            <input class="search" placeholder="搜索…" style="min-width:140px;">
+            <span style="margin-left:auto;display:flex;gap:8px;"><span class="btn sm outl danger">删除所选</span><span class="btn sm outl">停用所选</span></span>
+          </div>
+          <div class="tblcard">
+            <table class="tbl">
+              <tr><th style="width:26px"><input type="checkbox"></th><th>发布物</th><th>类型</th><th>分类</th><th>状态</th><th>来源</th><th>版本</th><th>发布时间</th><th style="width:168px">操作</th></tr>
+              <tr><td><input type="checkbox"></td><td><b style="color:var(--label);font-weight:600;">采购订单分析</b><div style="font-family:var(--code);font-size:11px;color:var(--caption);">entry_1024</div></td><td><span class="pill t-neutral"><span class="dot" style="background:#4176E6"></span>智能体</span></td><td>采购类</td><td><span class="pill st-ok">已发布</span></td><td><span class="src">DSH</span></td><td style="font-family:var(--code);font-size:12px;">v3</td><td style="font-family:var(--code);font-size:12px;">11-28 14:32</td><td><div class="rowact"><span class="btn sm ghost">预览</span><span class="btn sm ghost">编辑</span><span class="btn sm ghost">停用</span><span class="btn sm ghost danger">删除</span></div></td></tr>
+              <tr><td><input type="checkbox"></td><td><b style="color:var(--label);font-weight:600;">库存周报</b><div style="font-family:var(--code);font-size:11px;color:var(--caption);">entry_31 / webapp_31</div></td><td><span class="pill t-neutral"><span class="dot" style="background:#0D9488"></span>小程序</span></td><td>计划类</td><td><span class="pill st-ok">已发布</span></td><td><span class="src">DSH</span></td><td style="font-family:var(--code);font-size:12px;">v2</td><td style="font-family:var(--code);font-size:12px;">11-26 09:10</td><td><div class="rowact"><span class="btn sm ghost">预览</span><span class="btn sm ghost">编辑</span><span class="btn sm ghost">停用</span><span class="btn sm ghost danger">删除</span></div></td></tr>
+              <tr><td><input type="checkbox"></td><td><b style="color:var(--label);font-weight:600;">BOM 缺件预警</b><div style="font-family:var(--code);font-size:11px;color:var(--caption);">entry_28</div></td><td><span class="pill t-neutral"><span class="dot" style="background:#7C3AED"></span>应用</span></td><td>生产类</td><td><span class="pill st-idle">已停用</span></td><td><span class="src">DSH</span></td><td style="font-family:var(--code);font-size:12px;">v1</td><td style="font-family:var(--code);font-size:12px;">11-24 17:45</td><td><div class="rowact"><span class="btn sm ghost">预览</span><span class="btn sm ghost">编辑</span><span class="btn sm ghost">启用</span><span class="btn sm ghost danger">删除</span></div></td></tr>
+              <tr><td><input type="checkbox"></td><td><b style="color:var(--label);font-weight:600;">客服话术生成器</b><div style="font-family:var(--code);font-size:11px;color:var(--caption);">entry_19</div></td><td><span class="pill t-neutral"><span class="dot" style="background:#4176E6"></span>智能体</span></td><td><span class="pill st-warn">未分类</span></td><td><span class="pill st-ok">已发布</span></td><td><span class="src">DSH</span></td><td style="font-family:var(--code);font-size:12px;">v1</td><td style="font-family:var(--code);font-size:12px;">11-19 11:02</td><td><div class="rowact"><span class="btn sm ghost">预览</span><span class="btn sm ghost">编辑</span><span class="btn sm ghost">停用</span><span class="btn sm ghost danger">删除</span></div></td></tr>
+            </table>
+          </div>
+          <div class="pager">共 10 条 · 每页 20<span style="flex:1"></span><span class="pg">‹</span><span class="pg on">1</span><span class="pg">›</span></div>
+        </div>
+      </div>
+      <div class="mask" style="opacity:.5;background:rgba(0,0,0,.24);"></div>
+      <div class="modal">
+        <div class="mhead">编辑发布物 · 库存周报<span class="dclose">✕</span></div>
+        <div style="padding:16px 20px;">
+          <div class="field"><label>名称</label><input value="库存周报"></div>
+          <div class="field"><label>描述</label><input value="每周安全库存达成与呆滞料预警汇总页"></div>
+          <div class="frow">
+            <div class="field"><label>分类</label><select><option>计划类</option><option>未分类</option></select></div>
+            <div class="field"><label>排序权重</label><input value="10"></div>
+          </div>
+          <div class="field"><label>图标</label><div style="display:flex;gap:8px;align-items:center;"><span class="tile" style="width:32px;height:32px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0D9488" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2.5"/></svg></span><span class="tile" style="width:32px;height:32px;opacity:.4;"></span><span class="tile" style="width:32px;height:32px;opacity:.4;"></span><span class="btn sm outl">上传 SVG</span></div></div>
+          <div class="field"><label>状态</label><div style="display:flex;align-items:center;gap:8px;"><span class="switch on"></span><span class="small" style="color:var(--label-2);">已发布（画廊与菜单可见）</span></div></div>
+          <div class="callout co-info" style="margin:4px 0 0;font-size:12px;">更新内容（HTML/提示词）请在 DSH 会话中对 <code>entry_31</code> 说「重新发布」；发布即固化快照。</div>
+        </div>
+        <div class="dfoot" style="justify-content:flex-end;"><span class="btn ghost">取消</span><span class="btn pri">保存</span></div>
+      </div>
+    </div>
+  </div>
+  <table class="doc">
+    <tr><th style="width:130px">DSH 风格要点</th><td>工具条换 SegmentedControl + 白底下拉（R12 发丝线）；表格裹 R16 卡 + 0.5px 行分隔 + hover rgba(38,49,72,.06)；行操作全部 ghost 小按钮（非描边钮）；弹窗 R28 + prominent 阴影 + 保存为黑主按钮；ID/版本/时间戳统一代码字体；未分类黄胶囊（warn tertiary）</td></tr>
+  </table>
+</section>
+
+<!-- ============ S06 ============ -->
+<section>
+  <h2>S06 · 分类与菜单管理</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">http://127.0.0.1:8000/taxonomy</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b></span></div>
+        <div class="side-new">去 DSH 发布</div>
+        <div class="nav-cap">数据与配置</div>
+        <div class="nav-item active">分类与菜单</div>
+        <div class="nav-item">数据源</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>分类与菜单</b><div class="acts"><span class="btn sm pri">新建分类</span><span class="edbadge">DSH 伴侣版</span></div></div>
+        <div class="cbody" style="display:flex;gap:16px;">
+          <div class="card" style="width:330px;flex:none;padding:14px;">
+            <div style="font-size:12px;font-weight:500;color:var(--label-3);letter-spacing:1px;padding:0 4px 8px;">发布分类</div>
+            <div class="nav-item" style="margin-bottom:2px;"><span class="dots" style="letter-spacing:0;">⠿</span><span style="width:8px;height:8px;border-radius:50%;corner-shape:round;background:#4176E6;"></span>采购类<span style="margin-left:auto;font-size:11px;color:var(--caption);">2</span></div>
+            <div class="nav-item"><span class="dots" style="letter-spacing:0;">⠿</span><span style="width:8px;height:8px;border-radius:50%;corner-shape:round;background:#0D9488;"></span>计划类<span style="margin-left:auto;font-size:11px;color:var(--caption);">1</span></div>
+            <div class="nav-item"><span class="dots" style="letter-spacing:0;">⠿</span><span style="width:8px;height:8px;border-radius:50%;corner-shape:round;background:#7C3AED;"></span>生产类<span style="margin-left:auto;font-size:11px;color:var(--caption);">2</span></div>
+            <div class="nav-item"><span class="dots" style="letter-spacing:0;">⠿</span><span style="width:8px;height:8px;border-radius:50%;corner-shape:round;background:#DD8629;"></span>库存类<span style="margin-left:auto;font-size:11px;color:var(--caption);">1</span></div>
+            <div class="nav-item"><span class="dots" style="letter-spacing:0;">⠿</span><span style="width:8px;height:8px;border-radius:50%;corner-shape:round;background:#0891B2;"></span>销售类<span style="margin-left:auto;font-size:11px;color:var(--caption);">2</span></div>
+            <div class="nav-item" style="color:var(--label-3);"><span class="dots" style="letter-spacing:0;opacity:.3;">⠿</span>未分类（保留）<span style="margin-left:auto;font-size:11px;color:var(--caption);">1</span></div>
+            <div style="border-top:0.5px solid var(--line-2);margin-top:10px;padding-top:10px;font-size:11.5px;color:var(--label-3);">删除分类时其下条目自动落入「未分类」，不丢数据。</div>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:16px;">
+            <div>
+              <div style="font-size:13px;font-weight:600;color:var(--label);margin-bottom:8px;">「采购类」条目排序 <span style="font-weight:400;color:var(--label-3);font-size:12px;">· 拖拽调整画廊顺序</span></div>
+              <div class="tblcard"><table class="tbl">
+                <tr><td style="width:30px;color:var(--label-3);">⠿</td><td><b style="color:var(--label);font-weight:600;">采购订单分析</b> <span class="pill t-neutral" style="margin-left:6px;"><span class="dot" style="background:#4176E6"></span>智能体</span></td><td style="width:90px;font-family:var(--code);font-size:12px;">权重 10</td></tr>
+                <tr><td style="color:var(--label-3);">⠿</td><td><b style="color:var(--label);font-weight:600;">供应商对账单</b> <span class="pill t-neutral" style="margin-left:6px;"><span class="dot" style="background:#7C3AED"></span>应用</span></td><td style="font-family:var(--code);font-size:12px;">权重 20</td></tr>
+              </table></div>
+            </div>
+            <div>
+              <div style="font-size:13px;font-weight:600;color:var(--label);margin-bottom:8px;">菜单树（应用面板）<span style="font-weight:400;color:var(--label-3);font-size:12px;">· 分类是否在菜单展示</span></div>
+              <div class="tblcard"><table class="tbl">
+                <tr><th>菜单节点</th><th style="width:70px">可见</th><th style="width:70px">排序</th></tr>
+                <tr><td>采购类（2 个条目）</td><td><span class="switch on"></span></td><td style="font-family:var(--code);font-size:12px;">1</td></tr>
+                <tr><td>计划类（1 个条目）</td><td><span class="switch on"></span></td><td style="font-family:var(--code);font-size:12px;">2</td></tr>
+                <tr><td>质量类（1 个条目）</td><td><span class="switch"></span></td><td style="font-family:var(--code);font-size:12px;">6</td></tr>
+              </table></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <table class="doc"><tr><th style="width:130px">DSH 风格要点</th><td>分类列表改用 DSH 导航行材质（R12 行 hover/拖柄）；两块内容区均 R16 表格卡；开关 on 态 DeepSeek 蓝（thumb 白 + 投影，对齐 --dsw-alias-switch-thumb）；分类色点保留类型识别</td></tr></table>
+</section>
+
+<!-- ============ S07/S08 ============ -->
+<section>
+  <h2>S07 · 数据源 + S08 · 编辑抽屉</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">http://127.0.0.1:8000/datasources</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b></span></div>
+        <div class="side-new">去 DSH 发布</div>
+        <div class="nav-cap">数据与配置</div>
+        <div class="nav-item">分类与菜单</div>
+        <div class="nav-item active">数据源</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>数据源</b><span class="sub">口令 DPAPI（本机当前用户）加密存储</span><div class="acts"><span class="btn sm pri">新建数据源</span><span class="edbadge">DSH 伴侣版</span></div></div>
+        <div class="cbody">
+          <div class="tblcard">
+            <table class="tbl">
+              <tr><th>名称</th><th>类型</th><th>服务器 / 库</th><th>连接状态</th><th>最近测试</th><th style="width:186px">操作</th></tr>
+              <tr><td><b style="color:var(--label);font-weight:600;">ERP 生产库（只读）</b><div style="font-size:11px;color:var(--caption);">被 3 个发布物引用</div></td><td><span class="pill t-neutral"><span class="dot" style="background:#4176E6"></span>SQL Server</span></td><td style="font-family:var(--code);font-size:12px;">192.168.10.21,1433 / M10CloudBH</td><td><span class="pill st-ok">连通</span></td><td style="font-family:var(--code);font-size:12px;">11-28 16:02 · 128ms</td><td><div class="rowact"><span class="btn sm info">测试连接</span><span class="btn sm ghost">编辑</span><span class="btn sm ghost">视图</span><span class="btn sm ghost danger">删除</span></div></td></tr>
+              <tr><td><b style="color:var(--label);font-weight:600;">金蝶云星空 kdsvc</b></td><td><span class="pill t-neutral"><span class="dot" style="background:#0891B2"></span>星空 API</span></td><td style="font-family:var(--code);font-size:12px;">erp.example.com/k3cloud</td><td><span class="pill st-ok">连通</span></td><td style="font-family:var(--code);font-size:12px;">11-28 15:40 · 465ms</td><td><div class="rowact"><span class="btn sm info">测试连接</span><span class="btn sm ghost">编辑</span><span class="btn sm ghost">视图</span><span class="btn sm ghost danger">删除</span></div></td></tr>
+              <tr><td><b style="color:var(--label);font-weight:600;">车间 MES（MySQL）</b></td><td><span class="pill t-neutral"><span class="dot" style="background:#7C3AED"></span>MySQL</span></td><td style="font-family:var(--code);font-size:12px;">192.168.10.35:3306 / mes</td><td><span class="pill st-err">失败 · 超时</span></td><td style="font-family:var(--code);font-size:12px;">11-28 16:02</td><td><div class="rowact"><span class="btn sm info">测试连接</span><span class="btn sm ghost">编辑</span><span class="btn sm ghost">视图</span><span class="btn sm ghost danger">删除</span></div></td></tr>
+            </table>
+          </div>
+          <div class="callout co-info" style="font-size:12.5px;margin-top:14px;">单用户口径：数据源不再区分使用人授权；行级过滤保留但默认全放行。DPAPI 解密失败（更换 Windows 账户）时密码区提示「需重录口令」。</div>
+        </div>
+      </div>
+      <div class="mask"></div>
+      <div class="drawer">
+        <div class="dhead"><b>编辑数据源 · ERP 生产库</b><span class="dclose">✕</span></div>
+        <div class="dbody">
+          <div class="field"><label>名称</label><input value="ERP 生产库（只读）"></div>
+          <div class="field"><label>类型</label><div class="seg" style="width:100%;"><span class="s on" style="flex:1;justify-content:center;">SQL Server</span><span class="s" style="flex:1;justify-content:center;">MySQL</span><span class="s" style="flex:1;justify-content:center;">PostgreSQL</span></div></div>
+          <div class="frow">
+            <div class="field"><label>服务器</label><input value="192.168.10.21,1433" style="font-family:var(--code);font-size:12px;"></div>
+            <div class="field"><label>数据库</label><input value="M10CloudBH" style="font-family:var(--code);font-size:12px;"></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label>用户</label><input value="readonly_user"></div>
+            <div class="field"><label>密码</label><input type="password" value="********"><div class="hint">DPAPI 加密 · 换 Windows 账户需重录</div></div>
+          </div>
+          <div class="field"><label>测试结果</label><div style="display:flex;align-items:center;gap:8px;"><span class="pill st-ok">连通 · 128ms</span><span class="small">11-28 16:02 · ODBC Driver 18</span></div></div>
+        </div>
+        <div class="dfoot"><span class="btn info" style="flex:1;">测试连接</span><span class="btn pri">保存</span><span class="btn ghost">取消</span></div>
+      </div>
+    </div>
+  </div>
+  <table class="doc"><tr><th style="width:130px">DSH 风格要点</th><td>类型选择器用通栏 SegmentedControl；「测试连接」为信息蓝按钮（动作色区别保存的黑主按钮）；状态胶囊绿/红 tertiary；连接串与延迟用代码字体；测试进行中按钮内嵌 spinner（DSH loading 态）</td></tr></table>
+</section>
+
+<!-- ============ S09 ============ -->
+<section>
+  <h2>S09 · 视图与模板</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">http://127.0.0.1:8000/datasources/views</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b></span></div>
+        <div class="side-new">去 DSH 发布</div>
+        <div class="nav-cap">数据与配置</div>
+        <div class="nav-item active">视图与模板</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>视图与模板</b><span class="sub">模板执行过五道关：语法 / 权限 / 行级 / 白名单 / 审计</span><div class="acts"><span class="btn sm outl">新建模板</span><span class="btn sm pri">新建视图</span><span class="edbadge">DSH 伴侣版</span></div></div>
+        <div class="cbody">
+          <div class="tblcard">
+            <table class="tbl">
+              <tr><th>名称</th><th>数据源</th><th>定义摘要</th><th>五道关</th><th>最近执行</th><th style="width:132px">操作</th></tr>
+              <tr><td style="font-family:var(--code);font-size:12px;color:var(--label);">v_po_supplier_month</td><td>ERP 生产库</td><td class="small" style="max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">SELECT 供应商, SUM(金额)… GROUP BY 月</td><td><span class="pill st-ok">5/5</span></td><td style="font-family:var(--code);font-size:12px;">11-28 · 214ms</td><td><div class="rowact"><span class="btn sm ghost">预览</span><span class="btn sm ghost">编辑</span></div></td></tr>
+              <tr><td style="font-family:var(--code);font-size:12px;color:var(--label);">t_inv_weekly <span class="pill t-neutral" style="margin-left:4px;">模板</span></td><td>ERP 生产库</td><td class="small" style="max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">WHERE 周次={{week}}</td><td><span class="pill st-warn">4/5 · 行级待配</span></td><td style="font-family:var(--code);font-size:12px;">11-27 · 189ms</td><td><div class="rowact"><span class="btn sm ghost">预览</span><span class="btn sm ghost">编辑</span></div></td></tr>
+              <tr><td style="font-family:var(--code);font-size:12px;color:var(--label);">v_mes_output</td><td>车间 MES</td><td class="small" style="max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">SELECT 产线, 产量…</td><td><span class="pill st-err">数据源不通</span></td><td class="small">—</td><td><div class="rowact"><span class="btn sm ghost">预览</span><span class="btn sm ghost">编辑</span></div></td></tr>
+            </table>
+          </div>
+          <div class="callout co-info" style="font-size:12.5px;margin-top:14px;">MCP <code>ds_views</code> 只放行此处注册的视图与模板；裸 SQL 走 <code>ds_query</code> 并过 <code>guard_check</code> 写闸。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="small">对象名与 SQL 摘要使用代码字体（DSH code token）；五道关状态用状态胶囊（绿/黄/红 tertiary）。</p>
+</section>
+
+<!-- ============ S10 ============ -->
+<section>
+  <h2>S10 · 知识库</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">http://127.0.0.1:8000/kb</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b></span></div>
+        <div class="side-new">去 DSH 发布</div>
+        <div class="nav-cap">数据与配置</div>
+        <div class="nav-item active">知识库</div>
+        <div class="nav-item">星空接入</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>知识库 · ERP 操作手册</b><span class="sub">上传同步解析直灌 · 与 MCP kb_search 同链路</span><div class="acts"><span class="btn sm pri">上传文档</span><span class="edbadge">DSH 伴侣版</span></div></div>
+        <div class="cbody" style="display:flex;gap:16px;">
+          <div style="width:236px;flex:none;display:flex;flex-direction:column;gap:10px;">
+            <span class="btn outl" style="width:100%;">+ 新建知识库</span>
+            <div class="card" style="padding:12px 14px;border:0.5px solid var(--ds);"><div style="font-size:13px;font-weight:600;color:var(--label);">ERP 操作手册</div><div class="small" style="margin-top:2px;">12 文档 · 1,842 块</div><div style="margin-top:6px;"><span class="pill st-ok">FTS + 向量</span></div></div>
+            <div class="card" style="padding:12px 14px;"><div style="font-size:13px;font-weight:600;color:var(--label);">星空对接知识</div><div class="small" style="margin-top:2px;">3 文档 · 486 块</div><div style="margin-top:6px;"><span class="pill st-ok">FTS + 向量</span></div></div>
+            <div class="card" style="padding:12px 14px;"><div style="font-size:13px;font-weight:600;color:var(--label);">工艺规程</div><div class="small" style="margin-top:2px;">7 文档 · 933 块</div><div style="margin-top:6px;"><span class="pill st-warn">仅关键词</span></div></div>
+          </div>
+          <div style="flex:1;">
+            <div class="tblcard">
+              <table class="tbl">
+                <tr><th>文件</th><th>格式</th><th>状态</th><th>块数</th><th>导入时间</th><th style="width:132px">操作</th></tr>
+                <tr><td style="color:var(--label);">采购操作手册 v3.pdf</td><td><span class="src">pdf</span></td><td><span class="pill st-ok">已解析</span></td><td style="font-family:var(--code);font-size:12px;">412</td><td style="font-family:var(--code);font-size:12px;">11-20</td><td><div class="rowact"><span class="btn sm ghost">重新解析</span><span class="btn sm ghost danger">删除</span></div></td></tr>
+                <tr><td style="color:var(--label);">库存管理规程.docx</td><td><span class="src">docx</span></td><td><span class="pill st-ok">已解析</span></td><td style="font-family:var(--code);font-size:12px;">298</td><td style="font-family:var(--code);font-size:12px;">11-20</td><td><div class="rowact"><span class="btn sm ghost">重新解析</span><span class="btn sm ghost danger">删除</span></div></td></tr>
+                <tr><td style="color:var(--label);">供应商名录.xlsx</td><td><span class="src">xlsx</span></td><td><span class="pill t-neutral"><span class="spinner"></span>&nbsp;解析中</span></td><td class="small">—</td><td class="small">刚刚</td><td><div class="rowact"><span class="btn sm ghost danger">取消</span></div></td></tr>
+              </table>
+            </div>
+            <div class="card" style="padding:14px 16px;margin-top:14px;">
+              <div style="font-size:12.5px;font-weight:600;color:var(--label);margin-bottom:10px;">检索测试（与 MCP kb_search 同链路）</div>
+              <div style="display:flex;gap:8px;"><input class="search" style="flex:1;color:var(--label);" value="呆滞料处理流程是什么？"><span class="btn info">检索</span></div>
+              <div style="margin-top:10px;display:flex;flex-direction:column;gap:7px;">
+                <div style="background:var(--ds-50);border-radius:12px;padding:8px 12px;font-size:12px;color:var(--label-2);"><b style="color:var(--label);font-weight:600;">top1</b> · 库存管理规程.docx §4.2 · <span style="font-family:var(--code);">0.81</span> —— 呆滞料由计划部每周汇总，超 90 天库存走 …</div>
+                <div style="background:var(--platform);border-radius:12px;padding:8px 12px;font-size:12px;color:var(--label-2);"><b style="color:var(--label);font-weight:600;">top2</b> · 采购操作手册 v3.pdf §7.1 · <span style="font-family:var(--code);">0.66</span> —— 供应商退货与呆滞冲抵流程 …</div>
+              </div>
+            </div>
+            <div class="callout co-dec" style="font-size:12px;margin-top:12px;">模型未就绪时自动降级关键词检索（徽标「仅关键词」），不阻塞其他功能。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <table class="doc"><tr><th style="width:130px">DSH 风格要点</th><td>知识库列表改 R20 卡（选中卡 DeepSeek 蓝描边）；检索命中条用 deepseek-50 气泡底（top1）与平台灰（top2）；解析中状态内嵌 DSH loading spinner；命中得分用代码字体</td></tr></table>
+</section>
+
+<!-- ============ S11 ============ -->
+<section>
+  <h2>S11 · 星空接入</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">http://127.0.0.1:8000/starwood</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b></span></div>
+        <div class="side-new">去 DSH 发布</div>
+        <div class="nav-cap">数据与配置</div>
+        <div class="nav-item active">星空接入</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>星空接入</b><span class="sub">金蝶云星空 kdsvc 执行代理 · MCP starwood_api 的数据源</span><div class="acts"><span class="btn sm pri">新建接入程序</span><span class="edbadge">DSH 伴侣版</span></div></div>
+        <div class="cbody">
+          <div style="font-size:12px;font-weight:500;color:var(--label-3);letter-spacing:1px;margin-bottom:8px;">接 入 程 序</div>
+          <div class="tblcard">
+            <table class="tbl">
+              <tr><th>名称</th><th>地址</th><th>集成账号</th><th>登录状态</th><th style="width:158px">操作</th></tr>
+              <tr><td style="color:var(--label);"><b style="font-weight:600;">生产环境星空</b></td><td style="font-family:var(--code);font-size:12px;">https://erp.example.com/k3cloud</td><td>integration_user</td><td><span class="pill st-ok">ValidateUser 通过</span></td><td><div class="rowact"><span class="btn sm info">测试登录</span><span class="btn sm ghost">编辑</span><span class="btn sm ghost danger">删除</span></div></td></tr>
+            </table>
+          </div>
+          <div style="font-size:12px;font-weight:500;color:var(--label-3);letter-spacing:1px;margin:18px 0 8px;">接 口 定 义</div>
+          <div class="tblcard">
+            <table class="tbl">
+              <tr><th>接口</th><th>FormId</th><th>操作</th><th>最近调用</th><th style="width:132px">操作</th></tr>
+              <tr><td style="color:var(--label);"><b style="font-weight:600;">采购订单-查询</b></td><td style="font-family:var(--code);font-size:12px;">PUR_PurchaseOrder</td><td><span class="pill t-neutral"><span class="dot" style="background:#4176E6"></span>ExecuteBillQuery</span></td><td style="font-family:var(--code);font-size:12px;">11-28 · 402ms</td><td><div class="rowact"><span class="btn sm ghost">调用测试</span><span class="btn sm ghost">编辑</span></div></td></tr>
+              <tr><td style="color:var(--label);"><b style="font-weight:600;">收料通知-保存</b></td><td style="font-family:var(--code);font-size:12px;">STK_ReceiveMaterial</td><td><span class="pill t-neutral"><span class="dot" style="background:#7C3AED"></span>Save</span></td><td style="font-family:var(--code);font-size:12px;">11-27 · 655ms</td><td><div class="rowact"><span class="btn sm ghost">调用测试</span><span class="btn sm ghost">编辑</span></div></td></tr>
+            </table>
+          </div>
+          <div class="callout co-dec" style="font-size:12px;margin-top:14px;">写类接口（Save）在 MCP 侧必须先过 <code>guard_check</code>；占位符缺值 fail-closed，不会把 <code>{{number}}</code> 原样发到业务系统。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="small">沿用 S07/S09 的组件规则：R16 表格卡、代码字体、状态胶囊、ghost 行操作。</p>
+</section>
+
+<!-- ============ S12 ============ -->
+<section>
+  <h2>S12 · 日志</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">http://127.0.0.1:8000/logs</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b></span></div>
+        <div class="side-new">去 DSH 发布</div>
+        <div class="nav-cap">系 统</div>
+        <div class="nav-item active">日志</div>
+        <div class="nav-item">系统信息</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>日志</b><div class="acts"><span class="edbadge">DSH 伴侣版</span><span class="avatar">A</span></div></div>
+        <div class="cbody">
+          <div style="display:flex;gap:10px;margin-bottom:14px;align-items:center;">
+            <div class="seg"><span class="s on">发布日志</span><span class="s">操作日志</span></div>
+            <select class="search" style="min-width:110px;"><option>全部动作</option></select>
+            <select class="search" style="min-width:110px;"><option>全部来源</option></select>
+            <input class="search" placeholder="搜索对象…" style="min-width:150px;">
+          </div>
+          <div class="tblcard">
+            <table class="tbl">
+              <tr><th>时间</th><th>来源</th><th>动作</th><th>对象</th><th>详情</th></tr>
+              <tr><td style="font-family:var(--code);font-size:12px;">11-28 14:32</td><td><span class="src">DSH 会话</span></td><td><span class="pill st-ok">publish</span></td><td>采购订单分析 <code>entry_1024</code></td><td class="small">kind=agent · 分类=采购类 · 提示词 2 条</td></tr>
+              <tr><td style="font-family:var(--code);font-size:12px;">11-28 10:05</td><td><span class="src">界面</span></td><td><span class="pill st-warn">unpublish</span></td><td>BOM 缺件预警 <code>entry_28</code></td><td class="small">人工下架（画廊置灰）</td></tr>
+              <tr><td style="font-family:var(--code);font-size:12px;">11-27 16:44</td><td><span class="src">DSH 会话</span></td><td><span class="pill st-ok">update</span></td><td>库存周报 <code>entry_31</code></td><td class="small">重发快照 webapp_31 · v1→v2</td></tr>
+              <tr><td style="font-family:var(--code);font-size:12px;">11-26 09:10</td><td><span class="src">DSH 会话</span></td><td><span class="pill st-ok">publish</span></td><td>库存周报 <code>entry_31</code></td><td class="small">kind=webapp · 分类匹配「计划类」</td></tr>
+              <tr><td style="font-family:var(--code);font-size:12px;">11-19 11:02</td><td><span class="src">DSH 会话</span></td><td><span class="pill st-ok">publish</span></td><td>客服话术生成器 <code>entry_19</code></td><td class="small">分类未匹配 → 未分类</td></tr>
+            </table>
+          </div>
+          <div class="pager">共 23 条<span style="flex:1"></span><span class="pg">‹</span><span class="pg on">1</span><span class="pg">2</span><span class="pg">›</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="small">动作胶囊语义：publish 绿 / unpublish·update 黄 / delete 红；来源标记「DSH 会话 | 界面」。</p>
+</section>
+
+<!-- ============ S13 ============ -->
+<section>
+  <h2>S13 · 系统信息</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">http://127.0.0.1:8000/system</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b></span></div>
+        <div class="side-new">去 DSH 发布</div>
+        <div class="nav-cap">系 统</div>
+        <div class="nav-item">日志</div>
+        <div class="nav-item active">系统信息</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0 · SQLite WAL</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>系统信息</b><span class="sub">全部只读；配置变更走 .env 后重启</span><div class="acts"><span class="edbadge">DSH 伴侣版</span><span class="avatar">A</span></div></div>
+        <div class="cbody" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-content:start;">
+          <div class="kpi"><div class="k">应用库</div><div class="v">SQLite · WAL</div><div class="small" style="margin-top:4px;font-family:var(--code);">data/m10agent.db · 38.2 MB · 28 表 · busy_timeout=5000</div></div>
+          <div class="kpi"><div class="k">版本</div><div class="v">发布台 v1.0（publisher）</div><div class="small" style="margin-top:4px;font-family:var(--code);">源 2e83c2e · schema rev 075 · up 11-29 08:12</div></div>
+          <div class="kpi"><div class="k">嵌入模型</div><div class="v" style="color:var(--ok-t);">bge-m3 已就绪</div><div class="small" style="margin-top:4px;font-family:var(--code);">models/bge-m3 · KB_EMBEDDING_ENABLED=true</div></div>
+          <div class="kpi"><div class="k">DSH 挂载（MCP stdio）</div><div class="v" style="color:var(--ok-t);">已挂载 · 15 工具</div><div class="small" style="margin-top:4px;font-family:var(--code);">serverName=m10 · timeout=300s · 最近调用 11-28 16:44</div></div>
+          <div class="kpi"><div class="k">数据源</div><div class="v">2 / 3 连通</div><div class="small" style="margin-top:4px;">车间 MES 超时（11-28 16:02）</div></div>
+          <div class="kpi"><div class="k">DPAPI</div><div class="v" style="color:var(--ok-t);">当前用户上下文一致</div><div class="small" style="margin-top:4px;">init_db 与服务同为登录账户 · 密文 4 条可解</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <table class="doc"><tr><th style="width:130px">DSH 风格要点</th><td>状态卡 = DSH 设置卡材质（R20 + 0.5px l4 描边，双主题同描边）；正常态文字用 success primary、异常态红色；键值/路径统一代码字体</td></tr></table>
+</section>
+
+<!-- ============ 空态/边界 ============ -->
+<section>
+  <h2>S01-B · 空态（DSH 引导卡式）与组件速览</h2>
+  <div class="browser">
+    <div class="browser-bar"><span class="bdot" style="background:#ff5f57"></span><span class="bdot" style="background:#febc2e"></span><span class="bdot" style="background:#28c840"></span><span class="addr">S01-B 空态 · 组件速览</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="side-logo"><span class="mark">M10</span><span><b>发布台</b></span></div>
+        <div class="side-new">去 DSH 发布</div>
+        <div class="nav-cap">发 布</div>
+        <div class="nav-item active">发布画廊</div>
+        <div class="nav-foot"><span class="okdot"></span>v1.0</div>
+      </aside>
+      <div class="main">
+        <div class="phead"><b>发布画廊</b><div class="acts"><span class="edbadge">DSH 伴侣版</span><span class="avatar">A</span></div></div>
+        <div class="cbody">
+          <div class="card" style="max-width:520px;margin:48px auto;padding:36px 30px;text-align:center;">
+            <div class="etile" style="width:56px;height:56px;margin:0 auto 14px;border-radius:16px;background:#F5F6F7;border:0.5px solid var(--line-2);display:flex;align-items:center;justify-content:center;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#4176E6" stroke-width="1.6"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></div>
+            <div style="font-size:15px;font-weight:600;color:var(--label);">还没有发布物</div>
+            <div class="small" style="margin-top:6px;">在 DSH 会话中说：</div>
+            <div style="background:var(--ds-50);border-radius:12px;padding:9px 14px;font-size:12.5px;color:var(--label-2);margin:10px auto;max-width:340px;">「生成一个库存周报小程序，发布到计划类」</div>
+            <div class="small">发布后卡片会出现在这里；也可先配置取数数据源</div>
+            <div style="display:flex;gap:8px;justify-content:center;margin-top:16px;"><span class="btn info">配置数据源</span><span class="btn ghost">查看发布引导</span></div>
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:8px;">
+            <span class="btn pri">主按钮（黑）</span><span class="btn info">信息按钮（DSH 蓝）</span><span class="btn outl">描边按钮</span><span class="btn ghost">Ghost</span><span class="btn sm pri">小按钮</span>
+            <span class="pill st-ok">已发布</span><span class="pill st-warn">4/5 · 行级待配</span><span class="pill st-err">失败</span><span class="pill st-idle">已停用</span>
+            <span class="pill t-neutral"><span class="dot" style="background:#4176E6"></span>智能体</span>
+            <span class="pill t-neutral"><span class="dot" style="background:#0D9488"></span>小程序</span>
+            <span class="pill t-neutral"><span class="dot" style="background:#7C3AED"></span>应用</span>
+            <span class="pill t-neutral"><span class="dot" style="background:#DD8629"></span>数据大屏</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="small">空态 = DSH 引导入口卡材质（R20 + 话术气泡 deepseek-50）；底部为全部按钮/胶囊变体速览。</p>
+</section>
+
+<!-- ============ 映射 ============ -->
+<section>
+  <h2>实现映射与主题接入</h2>
+  <table class="doc">
+    <tr><th style="width:210px">项</th><th>口径</th></tr>
+    <tr><td>主题接入方式</td><td>前端自建 <code>tokens.css</code> 逐值复刻本报告第一节变量表（<code>.dark</code> 域切换）；<b>不引 DSH 的 ui-theme 包</b>（其 token 由 deepsuite 上游生成，且宿主包不对插件暴露）——但变量名对齐 <code>--dsw-*</code> 语义，便于将来宿主开放主题时无缝切换</td></tr>
+    <tr><td>超椭圆圆角</td><td>卡片/按钮/输入声明 <code>corner-shape: superellipse(1.5)</code>（渐进增强，旧引擎自动回退普通圆角），full-round 元素配对 <code>corner-shape: round</code>——完全遵循 DSH corner-shape 规范</td></tr>
+    <tr><td>Elevation 纪律</td><td>浮层/卡片 <code>border:0</code> + 描边进 box-shadow 首层（0.5px）；禁止「普通 border + elevation 阴影」叠加（DSH 规范明令禁止的组合）</td></tr>
+    <tr><td>字重纪律</td><td>强调一律 w500/w600（DSH Figma 510→500 快照口径）；标题 600；仅报告文档级 h1 用 700；禁用细字重标题</td></tr>
+    <tr><td>组件清单</td><td>按钮 4 变体 × 2 尺寸 / SegmentedControl / 菜单（毛玻璃材质）/ 抽屉 / 弹窗 / Toast / Switch / 状态与类型胶囊 / 图标瓦片 / 表格卡 / 搜索框 / 引导卡 / spinner——共 14 个基础组件，全部可在 ui-primitives 中找到 DSH 对应物（实现时按本报告样式在 M10 侧自建 Vue 组件）</td></tr>
+    <tr><td>DSH 产物一致性</td><td>建议把本 token 表同步给 DSH 的产物生成链（system prompt/模板）：DSH 生成的 webapp HTML 直接引用同套颜色与圆角，宿主内外观统一</td></tr>
+    <tr><td>屏 → 组件映射</td><td>与 v1 报告第十三节一致（GalleryView / AgentDetailDrawer / WebAppRun / PublishManage / TaxonomyView / DsList+DsDrawer / ViewList / KbView / StarwoodView / LogView / SystemInfo / AppFrame），组件视觉按本版实现</td></tr>
+  </table>
+</section>
+
+<footer>
+  界面设计报告（DSH 风格版）· 2026-11-29 · 风格 token 实测自 D:\deepseek-harness\packages\client\ui-theme\src\styles\{design-platform,base,gradient-shadow-text}.css 与 docs/{ui-radius,web-styling}.md · 信息架构沿用同日 v1 报告 · 评审通过后按本版实现
+</footer>
+
+</div>
+</body>
+</html>

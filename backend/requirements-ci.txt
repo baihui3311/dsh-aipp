@@ -1,0 +1,21 @@
+# Gitee Go CI 专用轻量清单（P1-30，2026-09-04）：仅覆盖 `import app.main` 顶层所需依赖。
+# 生产/开发仍以 requirements.txt 为准（唯一事实源）——torch==2.13.0+cpu 走专用索引
+# CI 无法安装，sentence-transformers 为惰性导入，import smoke 不触发，故本清单不含。
+fastapi==0.115.6
+uvicorn==0.32.1
+sqlalchemy==2.0.36
+pyodbc==5.2.0
+pydantic==2.10.4
+pydantic-settings==2.7.0
+PyJWT==2.10.1
+passlib==1.7.4
+bcrypt==4.0.1
+redis==5.2.1
+httpx==0.28.1
+numpy==2.5.2
+jieba==0.42.1
+pypdf==6.16.2
+python-docx==1.2.0
+openpyxl==3.1.5
+python-multipart==0.0.32
+apscheduler==3.10.4

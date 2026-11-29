@@ -1,0 +1,15 @@
+{
+  "case_id": "example-template-query",
+  "name": "示例：模板查询走 run_template 工具（mock 回放锁定）",
+  "conversation": [
+    { "role": "user", "content": "查一下近 7 天的采购订单" }
+  ],
+  "expected_trajectory": {
+    "tools": ["run_template"],
+    "order": "any_order",
+    "ignore_args": true
+  },
+  "source": {
+    "note": "手工编写的骨架示例用例（#126）；真实用例由 scripts/generate_eval_cases.py 从历史会话批量生成"
+  }
+}

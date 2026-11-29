@@ -1,0 +1,4 @@
+ALTER TABLE app_category ADD group_code NVARCHAR(50) NULL;
+INSERT INTO app_category (code, name, icon_svg, sort, enabled, group_code) SELECT 'yunying', '运营类', '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>', 8, 1, 'ai-brain' WHERE NOT EXISTS (SELECT 1 FROM app_category WHERE tenant_id = 1 AND code = 'yunying');
+INSERT INTO app_category (code, name, icon_svg, sort, enabled, group_code) SELECT 'pmc', 'PMC类', '<path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="16" rx="2"/>', 9, 1, 'ai-brain' WHERE NOT EXISTS (SELECT 1 FROM app_category WHERE tenant_id = 1 AND code = 'pmc');
+INSERT INTO app_category (code, name, icon_svg, sort, enabled, group_code) SELECT 'chengben', '成本类', '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>', 10, 1, 'ai-brain' WHERE NOT EXISTS (SELECT 1 FROM app_category WHERE tenant_id = 1 AND code = 'chengben');

@@ -1,0 +1,86 @@
+-- T06 spike 三轮探查（修正 P3 列名 + 缺料/领料回链 + 工单维度统计） 执行场：AIS20260424143620
+-- 全部只读 SELECT；输出留档 logs/spike_t06_recon3.log
+SET NOCOUNT ON;
+
+PRINT '===== Q1 生产入库->工单回链实测（修正列名）=====';
+SELECT COUNT(*) AS instock_entry_total,
+  SUM(CASE WHEN FMOID IS NOT NULL AND FMOID <> 0 THEN 1 ELSE 0 END) AS fmoid_nonzero,
+  SUM(CASE WHEN FMOENTRYID IS NOT NULL AND FMOENTRYID <> 0 THEN 1 ELSE 0 END) AS fmoentryid_nonzero,
+  SUM(CASE WHEN FBASEREALQTY IS NOT NULL AND FBASEREALQTY <> 0 THEN 1 ELSE 0 END) AS baserealqty_nonzero,
+  SUM(FBASEREALQTY) AS baserealqty_sum
+FROM dbo.T_PRD_INSTOCKENTRY;
+SELECT TOP 5 mo.FBILLNO, ie.FREALQTY, ie.FBASEREALQTY, h.FBILLNO AS instock_no, h.FDATE, h.FDOCUMENTSTATUS
+FROM dbo.T_PRD_INSTOCKENTRY ie
+JOIN dbo.T_PRD_MOENTRY me ON me.FENTRYID = ie.FMOENTRYID
+JOIN dbo.T_PRD_MO mo ON mo.FID = me.FID
+JOIN dbo.T_PRD_INSTOCK h ON h.FID = ie.FID;
+GO
+
+PRINT '===== Q2 生产入库 vs 工单完工口径对账（每工单汇总）=====';
+SELECT mo.FBILLNO, me.FQTY AS plan_qty, me.FBASEYIELDQTY AS yield_qty,
+  COALESCE(agg.instock_qty, 0) AS instock_qty,
+  CASE WHEN COALESCE(agg.instock_qty,0) >= me.FQTY THEN '已完成'
+       WHEN COALESCE(agg.instock_qty,0) > 0 THEN '进行中'
+       ELSE '未开始' END AS calc_status
+FROM dbo.T_PRD_MOENTRY me
+JOIN dbo.T_PRD_MO mo ON mo.FID = me.FID
+LEFT JOIN (
+  SELECT FMOENTRYID, SUM(FBASEREALQTY) AS instock_qty
+  FROM dbo.T_PRD_INSTOCKENTRY GROUP BY FMOENTRYID
+) agg ON agg.FMOENTRYID = me.FENTRYID
+ORDER BY mo.FBILLNO;
+GO
+
+PRINT '===== Q3 工单分录维度统计（产品类型/计划日期范围/延期样本）=====';
+SELECT COUNT(*) AS entry_total,
+  MIN(FPLANSTARTDATE) AS min_planstart, MAX(FPLANFINISHDATE) AS max_planfinish,
+  SUM(CASE WHEN FPLANFINISHDATE < CAST(GETDATE() AS date) THEN 1 ELSE 0 END) AS overdue_by_today,
+  SUM(CASE WHEN FSTOCKID IS NOT NULL AND FSTOCKID <> 0 THEN 1 ELSE 0 END) AS stockid_nonzero,
+  SUM(CASE WHEN FSALEORDERNO IS NOT NULL AND FSALEORDERNO <> '' THEN 1 ELSE 0 END) AS saleorderno_nonnull
+FROM dbo.T_PRD_MOENTRY;
+SELECT FPRODUCTTYPE, COUNT(*) AS cnt FROM dbo.T_PRD_MOENTRY GROUP BY FPRODUCTTYPE;
+
+PRINT '===== Q4 生产领料 T_PRD_PICKMTRLDATA 回链与数量列 =====';
+SELECT c.name AS col_name FROM sys.columns c
+WHERE c.object_id = OBJECT_ID('dbo.T_PRD_PICKMTRLDATA')
+  AND (c.name LIKE '%MO%' OR c.name LIKE '%QTY%' OR c.name LIKE '%PPBOM%')
+ORDER BY c.column_id;
+GO
+
+PRINT '===== Q5 缺料判定冒烟（用料清单应发 vs 已领）=====';
+SELECT TOP 5 mo.FBILLNO, pb.FMATERIALID, pb.FBASEMUSTQTY AS must_qty,
+  COALESCE(pk.picked_qty, 0) AS picked_qty
+FROM dbo.T_PRD_PPBOMENTRY pb
+JOIN dbo.T_PRD_PPBOM ph ON ph.FID = pb.FID
+JOIN dbo.T_PRD_MOENTRY me ON me.FENTRYID = ph.FMOENTRYID
+JOIN dbo.T_PRD_MO mo ON mo.FID = me.FID
+LEFT JOIN (
+  SELECT FPPBOMENTRYID, SUM(FBASEACTUALQTY) AS picked_qty
+  FROM dbo.T_PRD_PICKMTRLDATA GROUP BY FPPBOMENTRYID
+) pk ON pk.FPPBOMENTRYID = pb.FENTRYID
+WHERE pb.FBASEMUSTQTY > COALESCE(pk.picked_qty, 0);
+GO
+
+PRINT '===== Q6 库龄基准冒烟（INVENTORYLOG 首次变动日期 + 无批次行覆盖）=====';
+SELECT
+  SUM(CASE WHEN i.FLOT IS NOT NULL AND i.FLOT <> 0 THEN 1 ELSE 0 END) AS rows_with_lot,
+  SUM(CASE WHEN l.first_dt IS NOT NULL THEN 1 ELSE 0 END) AS rows_with_log,
+  SUM(CASE WHEN l.first_dt IS NULL THEN 1 ELSE 0 END) AS rows_no_log
+FROM dbo.T_STK_INVENTORY i
+LEFT JOIN (
+  SELECT FINVENTORYID, MIN(FUPDATETIME) AS first_dt
+  FROM dbo.T_STK_INVENTORYLOG GROUP BY FINVENTORYID
+) l ON l.FINVENTORYID = i.FID;
+SELECT DATEDIFF(day, MIN(FUPDATETIME), MAX(FUPDATETIME)) AS log_span_days,
+  MIN(FUPDATETIME) AS first_dt, MAX(FUPDATETIME) AS last_dt
+FROM dbo.T_STK_INVENTORYLOG;
+
+PRINT '===== Q7 库存按仓库/状态聚合冒烟（KPI 卡片底数）=====';
+SELECT stk.FNAME AS stock_name, ss.FNAME AS status_name,
+  COUNT(*) AS rows_cnt, SUM(i.FBASEQTY) AS total_qty
+FROM dbo.T_STK_INVENTORY i
+LEFT JOIN dbo.T_BD_STOCK_L stk ON stk.FSTOCKID = i.FSTOCKID AND stk.FLOCALEID = 2052
+LEFT JOIN dbo.T_BD_STOCKSTATUS_L ss ON ss.FSTOCKSTATUSID = i.FSTOCKSTATUSID AND ss.FLOCALEID = 2052
+GROUP BY stk.FNAME, ss.FNAME
+ORDER BY total_qty DESC;
+GO

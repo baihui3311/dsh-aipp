@@ -1,0 +1,22 @@
+{
+  "_comment": "对话权限档位选择文案（2.1.48 三档权限：readonly=只读 / auto=标准（默认）/ full=完全控制；独立文件不动 chat/texts.json，同 texts-channel 先例）。档位仅新建会话可选并持久化 chat_session.permission_mode，续聊继承。",
+  "picker": {
+    "button_label": "权限档位",
+    "title_attr": "权限档位（新建对话时可选，本会话续聊沿用同一档位）",
+    "title_attr_locked": "权限档位（本会话已锁定，新建对话时可换）",
+    "title": "权限档位",
+    "meta": "三档 · 新建对话时生效",
+    "meta_locked": "续聊中 · 本会话已锁定",
+    "hint": "↑↓ 选择 · Enter 确认 · Esc 关闭",
+    "hint_locked": "续聊沿用同一档位",
+    "hint_locked_cta": "点「新的任务」可换",
+    "sub_locked_row": "切换仅在「新的任务」可用",
+    "sub_follow": "本会话沿用",
+    "readonly_label": "只读",
+    "readonly_sub": "仅查询与阅读类工具 · 不开写操作与联网检索",
+    "auto_label": "标准",
+    "auto_sub": "默认档 · 写操作逐项确认后执行",
+    "full_label": "完全控制",
+    "full_sub": "报告/知识库/记忆等写工具放开 · 命令免确认（高危场景慎用）"
+  }
+}

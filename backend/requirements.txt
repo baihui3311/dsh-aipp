@@ -1,0 +1,69 @@
+# M10 Agent 后端依赖锁定清单（迭代 1 / D-11：本期不含 litellm / langgraph）
+# 迭代 2：Python 依赖零新增（D2-1——LLM 网关自研 OpenAI 协议薄封装，复用 httpx==0.28.1，不引入 LiteLLM）
+# 迭代 3：Python 依赖零新增（DPAPI=ctypes 直调 crypt32.dll，D3-2；wheels/ 已核实无 pywin32）
+# 迭代 4：Python 依赖零新增（tool_call 协议适配=llm_gateway 薄封装扩展，DeepSeek 原生兼容
+#         OpenAI tools 参数，复用 httpx==0.28.1，D4-1）
+# 迭代 5：Python 依赖零新增（CSV 导出=csv/io 标准库 D5-14；用量聚合=SQLAlchemy func 原生 D5-5；
+#         策略缓存=进程内 TTL 读穿 D5-1，不引新库）
+# 迭代 6：Python 依赖新增 1 个=APScheduler（「Python 依赖零新增」原则的第二个正式例外：
+#         《详细设计开发说明书 V1.6》§5.5 既定选型 + 迭代 6 拍板①案②应用内调度器；
+#         版本 3.10.4 经 T01 spike 在 venv Python 3.12.10 实证兼容——导入零告警 /
+#         AsyncIOScheduler paused 生命周期干净 / SQLAlchemyJobStore 与 006 预建表逐列对齐，
+#         证据 logs/t06_spike_scheduler.log；传递依赖 pytz/six/tzlocal/tzdata 随 pip
+#         自动安装，backend/wheels/ 已同步补齐 5 个离线 wheel，部署包核查责任随本行固化）
+# 迭代 7：Python 依赖新增 5 个直选包（「Python 依赖零新增」原则的第三个正式例外：
+#         迭代7例外 D7-10 / 主理人裁定②——RAG 知识库嵌入与三格式解析硬需求，
+#         版本经 T01 spike 在 venv Python 3.12.10 实证（安装/下载/加载/余弦/内存五实证，
+#         证据 logs/t01_spike_*_2026-08-31.*）：
+#         · torch==2.13.0+cpu 必须 CPU 版 wheel（来源 https://download.pytorch.org/whl/cpu，
+#           禁 PyPI 默认 CUDA 捆绑包；requirements.txt 无法表达 +cpu 本地版本号与专用索引，
+#           部署时先 pip install torch==2.13.0+cpu --index-url https://download.pytorch.org/whl/cpu
+#           再装本清单，或走 wheels/ 离线，backend/wheels/ 核查责任随本行固化）
+#         · sentence-transformers==6.0.1（传递 transformers==5.16.1/tokenizers==0.23.1/
+#           safetensors==0.8.0/numpy==2.5.2/huggingface-hub==1.29.0/scikit-learn==1.9.0/
+#           scipy==1.18.1 等，实证对现存 14 项锁定依赖零升降级）
+#         · modelscope==1.39.1（bge-m3 模型下载运维通道，R7-09）
+#         · pypdf==6.16.2 / python-docx==1.2.0 / openpyxl==3.1.5（三格式解析，D7-11）
+#         · jieba==0.42.1（关键词路分词，D7-15）
+# 迭代 11：Python 依赖新增 1 个直选包=python-pptx（「Python 依赖零新增」原则的第四个正式例外：
+#         产物导出四格式硬需求（用户需求 2026-09-07：结果产物可导 HTML/XLSX/DOC/PPT），
+#         html 走标准库、xlsx/docx 复用迭代 7 已有 openpyxl/python-docx，仅 PPT 缺库；
+#         版本 1.0.2 经 venv Python 3.12.10 实证导入/渲染零告警，传递依赖 Pillow/XlsxWriter/
+#         lxml 随 pip 自动安装，backend/wheels/ 已同步补齐，部署包核查责任随本行固化）
+# 多类型数据源批次（2026-09-23）：Python 依赖新增 3 个直选包（第五个正式例外：
+#         mysql/postgresql/api 三类型数据源硬需求（用户需求 2026-09-23：类型下拉三个
+#         预留项全部补实），api 拉数复用已有 httpx==0.28.1 不新增）：
+#         · pymysql==1.2.3（mysql 方言驱动，mysql+pymysql://；纯 Python 无平台 wheel 问题）
+#         · psycopg2-binary==2.9.13（pg 方言驱动，postgresql+psycopg2://；cp312 win_amd64
+#           wheel 已入 backend/wheels/，部署包核查责任随本行固化）
+#         · cryptography==50.0.1（pymysql caching_sha2_password 认证依赖；传递依赖
+#           cffi/pycparser 已同步入 backend/wheels/）
+# 离线部署：pip install --no-index --find-links=wheels/ -r requirements.txt
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+sqlalchemy==2.0.36
+pyodbc==5.2.0
+pydantic==2.10.4
+pydantic-settings==2.7.0
+PyJWT==2.10.1
+passlib==1.7.4
+bcrypt==4.0.1
+redis==5.2.1
+httpx==0.28.1
+apscheduler==3.10.4
+pytest==8.3.4
+# 迭代7例外 D7-10（主理人裁定②，第三个正式例外，版本经 T01 spike 实证锁定）：
+sentence-transformers==6.0.1   # 迭代7例外 D7-10：bge-m3 嵌入（torch CPU 版先行安装，见头注释）
+pypdf==6.16.2                  # 迭代7例外 D7-10：pdf 文本层解析
+python-docx==1.2.0             # 迭代7例外 D7-10：docx 段落解析
+openpyxl==3.1.5                # 迭代7例外 D7-10：xlsx 按行解析
+jieba==0.42.1                  # 迭代7例外 D7-10：中文关键词分词
+modelscope==1.39.1             # 迭代7例外 D7-10：bge-m3 模型下载运维通道（R7-09）
+python-multipart==0.0.32       # 迭代7：FastAPI UploadFile 表单解析（kb 文档上传必需，fastapi 不自带）
+python-pptx==1.0.2             # 迭代11例外（第四个正式例外）：产物导出 PPT 生成，见头注释
+xlrd==2.0.1                    # 2.1.46 批次：.xls（BIFF 旧格式）read_local_file 全量精度解析（纯 Python，wheel 已入 wheels/）
+pymysql==1.2.3                 # 多类型数据源批次：mysql 方言驱动，见头注释
+psycopg2-binary==2.9.13        # 多类型数据源批次：pg 方言驱动，见头注释
+cryptography==50.0.1           # 多类型数据源批次：pymysql caching_sha2_password 依赖，见头注释
+faster-whisper==1.2.1          # 语音转写 ASR（2026-10-17 录音入口）：本地 faster-whisper，ctranslate2 运行时无 torch 依赖（避开 torch c10.dll 雷区）；模型首用自动下载（建议 HF_ENDPOINT 镜像 + HF_HUB_DISABLE_XET=1）；依赖新版 VC++ 运行库（msvcp140≥14.40，旧 14.28 加载段错误）
+av==12.3.0                     # PyAV（faster-whisper 解码）：19.x 已移除 metadata_errors 参数 → transcribe TypeError

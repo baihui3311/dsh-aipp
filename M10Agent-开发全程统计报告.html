@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M10 Agent 开发全程统计报告 · 2026-08-29 → 2026-09-03</title>
+<style>
+:root{
+  --bg:#f6f8fc; --panel:#ffffff; --ink:#0f172a; --ink-2:#475569; --ink-3:#94a3b8;
+  --line:#e6ebf2; --brand:#2563eb; --brand-soft:#eff4ff; --teal:#0d9488;
+  --amber:#b45309; --amber-soft:#fffbeb; --slate-soft:#f8fafc;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;line-height:1.7;padding:32px 20px 64px}
+.wrap{max-width:1180px;margin:0 auto}
+/* hero */
+.hero{background:linear-gradient(135deg,#ffffff 0%,#f2f6ff 60%,#eef4ff 100%);border:1px solid var(--line);border-radius:18px;padding:34px 38px;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-70px;top:-70px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle at 30% 30%,rgba(37,99,235,.13),transparent 65%)}
+.badge{display:inline-block;background:var(--brand-soft);color:var(--brand);border:1px solid #dbe6ff;border-radius:999px;padding:4px 14px;font-size:12.5px;letter-spacing:.04em;margin-bottom:14px}
+h1{font-size:30px;letter-spacing:-.01em;font-weight:700}
+.sub{color:var(--ink-2);margin-top:8px;font-size:15px}
+.hero-meta{display:flex;flex-wrap:wrap;gap:26px;margin-top:22px}
+.hero-meta div{font-size:13px;color:var(--ink-3)}
+.hero-meta b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums;font-weight:650}
+/* section */
+section{margin-top:34px}
+h2{font-size:19px;font-weight:700;display:flex;align-items:center;gap:10px;margin-bottom:14px}
+h2:before{content:"";width:4px;height:18px;background:var(--brand);border-radius:2px}
+h3{font-size:15px;font-weight:650;margin:18px 0 8px;color:var(--ink)}
+/* cards */
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:repeat(2,1fr)}
+@media(max-width:900px){.g4,.g3,.g2{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.g4,.g3,.g2{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.card .k{font-size:12.5px;color:var(--ink-3);letter-spacing:.03em}
+.card .v{font-size:27px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:2px}
+.card .v small{font-size:14px;font-weight:600;color:var(--ink-2);margin-left:3px}
+.card .d{font-size:12.5px;color:var(--ink-3);margin-top:4px}
+.blue .v{color:var(--brand)} .teal .v{color:var(--teal)} .amber .v{color:var(--amber)}
+/* note */
+.note{background:var(--amber-soft);border:1px solid #fde9b8;border-radius:12px;padding:16px 20px;font-size:13.5px;color:#78350f}
+.note b{color:#7c2d12}
+.note ul{margin:8px 0 0 18px}
+/* table */
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px}
+th{background:#f3f6fb;text-align:left;padding:11px 13px;font-weight:650;color:var(--ink-2);font-size:12.5px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 13px;border-bottom:1px solid #f1f5f9;vertical-align:top}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#fafbfe}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;background:#eef2f7;color:#475569;border-radius:6px;padding:1px 8px;font-size:12px;margin:1px 3px 1px 0}
+.tag.b{background:var(--brand-soft);color:var(--brand)}
+.tag.t{background:#ecfdf5;color:#047857}
+.tag.a{background:#fff7ed;color:#c2410c}
+.ok{color:#047857;font-weight:650}
+/* timeline */
+.tl{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+.tl-row{display:flex;align-items:center;gap:12px;margin-bottom:9px}
+.tl-lab{width:132px;font-size:12.5px;color:var(--ink-2);text-align:right;flex:none}
+.tl-bar{height:22px;border-radius:6px;background:linear-gradient(90deg,#3b82f6,#60a5fa);display:flex;align-items:center;padding-left:9px;color:#fff;font-size:11.5px;font-weight:600;min-width:34px}
+.tl-bar.alt{background:linear-gradient(90deg,#0d9488,#5eead4)}
+.tl-bar.last{background:linear-gradient(90deg,#7c3aed,#a78bfa)}
+.tl-t{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums;flex:none}
+/* feature card */
+.feat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:12px}
+.feat-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.feat-h .no{background:var(--brand);color:#fff;border-radius:7px;padding:1px 9px;font-size:12px;font-weight:650}
+.feat-h .ti{font-size:16px;font-weight:680}
+.feat-h .sp{margin-left:auto;font-size:12.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.feat ul{margin:6px 0 0 18px;font-size:13.5px;color:var(--ink-2)}
+.feat li{margin-bottom:3px}
+.metric{display:flex;gap:16px;flex-wrap:wrap;margin-top:11px;padding-top:10px;border-top:1px dashed var(--line);font-size:12.5px;color:var(--ink-3)}
+.metric b{color:var(--ink);font-variant-numeric:tabular-nums}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.src{font-size:12.5px;color:var(--ink-3);line-height:1.9}
+.src code{background:#f1f5f9;border-radius:4px;padding:1px 5px;font-size:12px}
+footer{margin-top:30px;text-align:center;color:var(--ink-3);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hero">
+    <span class="badge">DELIVERY REPORT · 主理人独立核验口径</span>
+    <h1>M10 Agent 开发全程统计报告</h1>
+    <div class="sub">制造业 AI 数字员工平台 · 从项目启动到迭代 10 封版 + 部署包交付基线验证通过</div>
+    <div class="hero-meta">
+      <div>周期<b>5 天 4 小时</b>2026-08-29 17:38 → 2026-09-03 21:58</div>
+      <div>交付迭代<b>9 个</b>iter1~iter8 + iter10（iter9 用户拍板让位）</div>
+      <div>需求条目<b>146 条</b>iter2~iter10 PRD 编号 142 + iter1 四主题</div>
+      <div>积分消耗<b>138,208.71</b>380 笔 · 折合 ≈¥6,910.44</div>
+      <div>验收结论<b>9 / 9 GO</b>零 FAIL 封版</div>
+    </div>
+  </div>
+
+  <section>
+    <h2>一、核心指标总览</h2>
+    <div class="grid g4">
+      <div class="card blue"><div class="k">日历跨度</div><div class="v">124.3<small>小时</small></div><div class="d">5 天 4 小时 20 分连续推进</div></div>
+      <div class="card teal"><div class="k">积分消耗（实测）</div><div class="v">138,208.71<small>积分</small></div><div class="d">380 笔请求 · 折合 ≈¥6,910.44（1000 积分 = 50 元）</div></div>
+      <div class="card"><div class="k">估算工时（人日口径）</div><div class="v">922<small>h ≈ 115 人日</small></div><div class="d">各迭代任务分解工时合计</div></div>
+      <div class="card teal"><div class="k">任务看板</div><div class="v">213<small>条</small></div><div class="d">208 完成 / 4 滞留 / 1 待办</div></div>
+      <div class="card"><div class="k">协作 worker</div><div class="v">52<small>个</small></div><div class="d">PM / 架构 / 工程 / QA 专职分工</div></div>
+      <div class="card"><div class="k">单笔消耗</div><div class="v">363.71<small>积分（均值）</small></div><div class="d">中位 141.64 · 最大 5,376.61（08-30 15:41）</div></div>
+      <div class="card"><div class="k">代码规模</div><div class="v">75,008<small>行</small></div><div class="d">320 个文件（后端 138 + 测试 44 + 前端 138）</div></div>
+      <div class="card"><div class="k">测试用例</div><div class="v">685<small>/ 685</small></div><div class="d">pytest 全量绿（迭代 10 终验基线）</div></div>
+      <div class="card"><div class="k">数据铁律断言</div><div class="v">219<small>/ 219</small></div><div class="d">check_seed 库面复核</div></div>
+      <div class="card"><div class="k">数据库表</div><div class="v">40<small>张</small></div><div class="d">14（iter1）→ 27（iter8）→ 40（iter10）</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>二、积分消耗（实测）</h2>
+    <div class="grid g4">
+      <div class="card teal"><div class="k">总积分消耗</div><div class="v">138,208.71<small>积分</small></div><div class="d">380 笔请求逐笔累加，九窗聚合对平校验通过</div></div>
+      <div class="card blue"><div class="k">折合人民币</div><div class="v">≈¥6,910.44</div><div class="d">按用户口径换算：1000 积分 = 50 元</div></div>
+      <div class="card"><div class="k">请求笔数</div><div class="v">380<small>笔</small></div><div class="d">2026-08-29 17:38 → 09-03 22:31（平台用量导出全量）</div></div>
+      <div class="card"><div class="k">单笔分布</div><div class="v">363.71<small>均值</small></div><div class="d">中位 141.64 · 最大 5,376.61（08-30 15:41，iter4 窗口）</div></div>
+    </div>
+    <div class="grid g3" style="margin-top:14px">
+      <div class="card"><div class="k">单位成本 · 需求维度</div><div class="v">946.6<small>积分 / 需求条目</small></div><div class="d">折合 ≈¥47.33 / 条（146 条需求）</div></div>
+      <div class="card"><div class="k">单位成本 · 代码维度</div><div class="v">1,842.6<small>积分 / 千行</small></div><div class="d">折合 ≈¥92.13 / 千行（75,008 行）</div></div>
+      <div class="card"><div class="k">主力模型</div><div class="v">kimi-k3-2<small>98.41%</small></div><div class="d">136,015.41 积分 / 352 笔；次为 kimi-k3-1 1,953.32</div></div>
+    </div>
+
+    <h3>按日消耗分布</h3>
+    <div class="chart">
+      <svg viewBox="0 0 940 262" width="100%" height="262" role="img" aria-label="按日积分消耗柱状图">
+        <line x1="60" y1="210" x2="910" y2="210" stroke="#cbd5e1" stroke-width="1"/>
+        <line x1="60" y1="125" x2="910" y2="125" stroke="#eef2f7" stroke-width="1"/>
+        <line x1="60" y1="40" x2="910" y2="40" stroke="#eef2f7" stroke-width="1"/>
+        <text x="52" y="214" text-anchor="end" font-size="11" fill="#94a3b8">0</text>
+        <text x="52" y="129" text-anchor="end" font-size="11" fill="#94a3b8">24,046</text>
+        <text x="52" y="44" text-anchor="end" font-size="11" fill="#94a3b8">48,092</text>
+        <g fill="#3b82f6">
+          <rect x="104" y="182.4" width="70" height="27.6" rx="4"/>
+          <rect x="242" y="40" width="70" height="170" rx="4"/>
+          <rect x="381" y="98.9" width="70" height="111.1" rx="4"/>
+          <rect x="519" y="169.3" width="70" height="40.7" rx="4"/>
+          <rect x="657" y="124.6" width="70" height="85.4" rx="4"/>
+          <rect x="796" y="156.4" width="70" height="53.6" rx="4"/>
+        </g>
+        <g font-size="12" fill="#0f172a" font-weight="650" text-anchor="middle">
+          <text x="139" y="174">7,820</text><text x="277" y="32">48,092</text><text x="416" y="91">31,450</text>
+          <text x="554" y="161">11,509</text><text x="692" y="117">24,163</text><text x="831" y="148">15,175</text>
+        </g>
+        <g font-size="11.5" fill="#475569" text-anchor="middle">
+          <text x="139" y="228">08-29</text><text x="277" y="228">08-30</text><text x="416" y="228">08-31</text>
+          <text x="554" y="228">09-01</text><text x="692" y="228">09-02</text><text x="831" y="228">09-03</text>
+        </g>
+        <g font-size="10.5" fill="#94a3b8" text-anchor="middle">
+          <text x="139" y="244">33 笔</text><text x="277" y="244">89 笔</text><text x="416" y="244">66 笔</text>
+          <text x="554" y="244">46 笔</text><text x="692" y="244">86 笔</text><text x="831" y="244">60 笔</text>
+        </g>
+      </svg>
+    </div>
+
+    <h3>九个迭代窗口积分分布（窗口与时间轴一致，左闭右开）</h3>
+    <table>
+      <thead>
+        <tr><th>阶段</th><th>请求笔数</th><th>积分消耗</th><th>占比</th><th>单笔最大（发生时点）</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="num">iter1 平台骨架</td><td class="num">33</td><td class="num">7,820.17</td><td class="num">5.7%</td><td class="num">1,523.78（08-29 22:38）</td></tr>
+        <tr><td class="num">iter2 对话闭环</td><td class="num">27</td><td class="num">10,745.90</td><td class="num">7.8%</td><td class="num">1,418.64（08-30 08:43）</td></tr>
+        <tr><td class="num">iter3 数据源连接器</td><td class="num">21</td><td class="num">11,220.31</td><td class="num">8.1%</td><td class="num">1,433.16（08-30 11:28）</td></tr>
+        <tr><td class="num">iter4 工具链</td><td class="num">35</td><td class="num">23,496.01</td><td class="num">17.0%</td><td class="num"><b>5,376.61（08-30 15:41，全程最大）</b></td></tr>
+        <tr><td class="num">iter5 管理后台</td><td class="num">15</td><td class="num">12,117.88</td><td class="num">8.8%</td><td class="num">3,192.91（08-31 06:18）</td></tr>
+        <tr><td class="num">iter6 应用发布+定时任务</td><td class="num">33</td><td class="num">16,028.86</td><td class="num">11.6%</td><td class="num">2,951.73（08-31 11:24）</td></tr>
+        <tr><td class="num">iter7 RAG 知识库</td><td class="num">39</td><td class="num">10,027.05</td><td class="num">7.3%</td><td class="num">1,500.83（09-01 00:38）</td></tr>
+        <tr><td class="num">iter8 业务智能体首发</td><td class="num">61</td><td class="num">13,290.90</td><td class="num">9.6%</td><td class="num">1,788.38（09-01 11:06）</td></tr>
+        <tr><td class="num">iter10 平台能力补齐期</td><td class="num">112</td><td class="num"><b>33,225.24</b></td><td class="num"><b>24.0%</b></td><td class="num">3,012.37（09-02 22:23）</td></tr>
+        <tr><td class="num">基线后余量（09-03 21:58 →）</td><td class="num">4</td><td class="num">236.39</td><td class="num">0.2%</td><td class="num">—</td></tr>
+        <tr style="background:#fafcff"><td class="num"><b>合计</b></td><td class="num"><b>380</b></td><td class="num"><b>138,208.71</b></td><td class="num"><b>100%</b></td><td class="num">对平校验：九窗 + 余量 = 总量 ✅</td></tr>
+      </tbody>
+    </table>
+
+    <div class="note" style="margin-top:14px">
+      <b>口径说明：</b>积分数据为<b>实测口径</b>——取自平台用量导出文件（request-usage-2026-09-03.xlsx，380 笔逐笔记录），按九个迭代时间窗聚合后与总量对平校验通过（137,972.32 + 基线后余量 236.39 = 138,208.71）。导出文件仅含积分列、<b>无 Token 细分列</b>（用户口径：积分即可）；人民币换算按用户给定 <b>1000 积分 = 50 元</b>。模型通道拆分：kimi-k3-2 = 136,015.41（98.41% / 352 笔）、kimi-k3-1 = 1,953.32（19 笔）、kimi-k2.7 = 166.79（1 笔）、deepseek-v4-pro = 39.68（2 笔）、deepseek-v4-flash = 33.51（4 笔）、hy4-preview = 0（2 笔）。
+    </div>
+  </section>
+
+  <section>
+    <h2>三、阶段划分与时间分布</h2>
+    <div class="tl">
+      <div class="tl-row"><div class="tl-lab">iter1 平台骨架</div><div class="tl-bar" style="width:5.6%">6.9h</div><div class="tl-t">08-29 17:38 → 08-30 00:34 · 7,820 积分</div></div>
+      <div class="tl-row"><div class="tl-lab">iter2 对话闭环</div><div class="tl-bar" style="width:8.7%">10.8h</div><div class="tl-t">08-30 00:34 → 11:24 · 10,746 积分</div></div>
+      <div class="tl-row"><div class="tl-lab">iter3 数据源连接器</div><div class="tl-bar" style="width:3.4%">4.2h</div><div class="tl-t">08-30 11:24 → 15:38 · 11,220 积分</div></div>
+      <div class="tl-row"><div class="tl-lab">iter4 工具链</div><div class="tl-bar" style="width:5.0%">6.2h</div><div class="tl-t">08-30 15:38 → 21:51 · 23,496 积分</div></div>
+      <div class="tl-row"><div class="tl-lab">iter5 管理后台</div><div class="tl-bar" style="width:8.8%">11.0h</div><div class="tl-t">08-30 21:51 → 08-31 08:51 · 12,118 积分</div></div>
+      <div class="tl-row"><div class="tl-lab">iter6 应用发布+定时任务</div><div class="tl-bar alt" style="width:8.3%">10.4h</div><div class="tl-t">08-31 08:51 → 19:12 · 16,029 积分</div></div>
+      <div class="tl-row"><div class="tl-lab">iter7 RAG 知识库</div><div class="tl-bar alt" style="width:12.6%">15.7h</div><div class="tl-t">08-31 19:12 → 09-01 10:51 · 10,027 积分</div></div>
+      <div class="tl-row"><div class="tl-lab">iter8 业务智能体首发</div><div class="tl-bar alt" style="width:25.8%">32.0h</div><div class="tl-t">09-01 10:51 → 09-02 18:55 · 13,291 积分</div></div>
+      <div class="tl-row"><div class="tl-lab">iter10 平台能力补齐期</div><div class="tl-bar last" style="width:21.8%">27.0h</div><div class="tl-t">09-02 18:55 → 09-03 21:58 · 33,225 积分</div></div>
+    </div>
+    <div style="font-size:12.5px;color:var(--ink-3);margin-top:10px">
+      蓝色=平台期（iter1~iter5，第一期）· 青色=平台期收官与业务期（iter6~iter8）· 紫色=平台能力补齐期（iter10，本项目历史最大单期）。条形宽度按日历跨度等比绘制。
+    </div>
+  </section>
+
+  <section>
+    <h2>四、分阶段明细（时间 · 工时 · 积分 · 需求 · 质量基线）</h2>
+    <table>
+      <thead>
+        <tr><th>阶段</th><th>主题</th><th>日历跨度</th><th>估算工时</th><th>积分消耗（实测）</th><th>需求</th><th>质量基线（验收时点）</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="num">iter1</td><td>平台骨架 / RBAC / 动态目录</td><td class="num">6h56m</td><td class="num">86h ≈ 10.8 人日</td><td class="num">7,820.17</td><td class="num">4 主题 / 5 任务</td><td>pytest 42/42 · check_seed 41/41 · smoke 8/8</td></tr>
+        <tr><td class="num">iter2</td><td>对话闭环（SSE 流式）</td><td class="num">10h50m</td><td class="num">88h ≈ 11 人日</td><td class="num">10,745.90</td><td class="num">15 条</td><td>pytest 85/85 · check_seed 45/45 · smoke 12/12</td></tr>
+        <tr><td class="num">iter3</td><td>数据源连接器 + 五道防线</td><td class="num">4h14m</td><td class="num">82h ≈ 10.3 人日</td><td class="num">11,220.31</td><td class="num">15 条</td><td>pytest 125/125（复验 126）· check_seed 62/62 · smoke 17/17</td></tr>
+        <tr><td class="num">iter4</td><td>工具链（首次自主调数）</td><td class="num">6h13m</td><td class="num">86h ≈ 10.8 人日</td><td class="num">23,496.01</td><td class="num">16 条</td><td>pytest 163/163（复验 202）· check_seed 74/74 · smoke 22/22</td></tr>
+        <tr><td class="num">iter5</td><td>管理后台</td><td class="num">11h00m</td><td class="num">80h ≈ 10 人日</td><td class="num">12,117.88</td><td class="num">15 条</td><td>pytest 273/273 · check_seed 92/92 · smoke 29/29</td></tr>
+        <tr><td class="num">iter6</td><td>应用发布 + 定时任务</td><td class="num">10h21m</td><td class="num">82h ≈ 10.3 人日</td><td class="num">16,028.86</td><td class="num">17 条</td><td>pytest 360/360 · check_seed 131/131 · smoke 40/40 · 对抗 19/19</td></tr>
+        <tr><td class="num">iter7</td><td>RAG 知识库</td><td class="num">15h39m</td><td class="num">92h ≈ 11.5 人日</td><td class="num">10,027.05</td><td class="num">18 条</td><td>pytest 429/429 · check_seed 149/149 · smoke 47/47</td></tr>
+        <tr><td class="num">iter8</td><td>业务智能体首发 · 采购订单进度跟踪</td><td class="num">32h04m</td><td class="num">64h ≈ 8 人日</td><td class="num">13,290.90</td><td class="num">19 条</td><td>pytest 448/448 · check_seed 174/174 · golden 13/13 · 抽样 10/10</td></tr>
+        <tr><td class="num">iter10</td><td>平台能力补齐期</td><td class="num">27h03m</td><td class="num">262h ≈ 33 人日</td><td class="num"><b>33,225.24</b></td><td class="num">27 条</td><td>pytest 685/685 · check_seed 219/219 · QA 对抗 175 例（PASS 165 / FAIL 0 / 偏差 1）</td></tr>
+        <tr style="background:#fafcff"><td class="num">—</td><td><b>部署包工程（贯穿 iter8/iter10）</b></td><td class="num">—</td><td class="num">含于上述</td><td class="num">含于上述</td><td class="num">—</td><td>v3 包 285 文件 / 4.51GB · 隔离实装验证 13+3 全 PASS</td></tr>
+        <tr style="background:#fafcff"><td class="num">—</td><td><b>合计</b></td><td class="num">124.3h</td><td class="num">922h ≈ 115 人日（估算）</td><td class="num"><b>138,208.71</b>（含基线后余量 236.39）</td><td class="num">146 条</td><td>9 / 9 GO · pytest 685/685 · check_seed 219/219</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>五、质量增长曲线（每迭代验收基线）</h2>
+    <div class="chart">
+      <svg viewBox="0 0 940 280" width="100%" height="280" role="img" aria-label="pytest 与 check_seed 增长曲线">
+        <line x1="70" y1="20" x2="70" y2="220" stroke="#cbd5e1" stroke-width="1"/>
+        <line x1="70" y1="220" x2="900" y2="220" stroke="#cbd5e1" stroke-width="1"/>
+        <line x1="70" y1="170" x2="900" y2="170" stroke="#eef2f7" stroke-width="1"/>
+        <line x1="70" y1="120" x2="900" y2="120" stroke="#eef2f7" stroke-width="1"/>
+        <line x1="70" y1="70" x2="900" y2="70" stroke="#eef2f7" stroke-width="1"/>
+        <line x1="70" y1="20" x2="900" y2="20" stroke="#eef2f7" stroke-width="1"/>
+        <text x="60" y="225" text-anchor="end" font-size="11" fill="#94a3b8">0</text>
+        <text x="60" y="175" text-anchor="end" font-size="11" fill="#94a3b8">171</text>
+        <text x="60" y="125" text-anchor="end" font-size="11" fill="#94a3b8">343</text>
+        <text x="60" y="75" text-anchor="end" font-size="11" fill="#94a3b8">514</text>
+        <text x="60" y="25" text-anchor="end" font-size="11" fill="#94a3b8">685</text>
+        <polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round"
+          points="70,207.7 170,195.2 270,183.5 370,172.4 470,140.3 570,114.9 670,94.7 770,89.2 870,20"/>
+        <polyline fill="none" stroke="#0d9488" stroke-width="2.5" stroke-dasharray="6 4" stroke-linejoin="round"
+          points="70,182.6 170,178.9 270,163.4 370,152.4 470,136.0 570,100.4 670,83.9 770,61.1 870,20"/>
+        <g fill="#2563eb">
+          <circle cx="70" cy="207.7" r="3.5"/><circle cx="170" cy="195.2" r="3.5"/><circle cx="270" cy="183.5" r="3.5"/>
+          <circle cx="370" cy="172.4" r="3.5"/><circle cx="470" cy="140.3" r="3.5"/><circle cx="570" cy="114.9" r="3.5"/>
+          <circle cx="670" cy="94.7" r="3.5"/><circle cx="770" cy="89.2" r="3.5"/><circle cx="870" cy="20" r="4.5"/>
+        </g>
+        <g fill="#0d9488">
+          <circle cx="70" cy="182.6" r="3"/><circle cx="170" cy="178.9" r="3"/><circle cx="270" cy="163.4" r="3"/>
+          <circle cx="370" cy="152.4" r="3"/><circle cx="470" cy="136" r="3"/><circle cx="570" cy="100.4" r="3"/>
+          <circle cx="670" cy="83.9" r="3"/><circle cx="770" cy="61.1" r="3"/><circle cx="870" cy="20" r="4"/>
+        </g>
+        <g font-size="11" fill="#94a3b8" text-anchor="middle">
+          <text x="70" y="242">iter1</text><text x="170" y="242">iter2</text><text x="270" y="242">iter3</text>
+          <text x="370" y="242">iter4</text><text x="470" y="242">iter5</text><text x="570" y="242">iter6</text>
+          <text x="670" y="242">iter7</text><text x="770" y="242">iter8</text><text x="870" y="242">iter10</text>
+        </g>
+        <g font-size="12">
+          <rect x="330" y="258" width="14" height="3" fill="#2563eb"/><text x="352" y="264" fill="#475569">pytest 42 → 685</text>
+          <rect x="500" y="258" width="14" height="3" fill="#0d9488"/><text x="522" y="264" fill="#475569">check_seed 41 → 219</text>
+          <text x="700" y="264" fill="#475569">数据库表 14 → 27 → 40</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>六、详细功能清单（按迭代）</h2>
+
+    <div class="feat">
+      <div class="feat-h"><span class="no">iter1</span><span class="ti">平台骨架 · RBAC 权限 · 元数据驱动动态目录</span><span class="sp">6h56m · 86h 工时 · 14 张表</span></div>
+      <ul>
+        <li>三目录骨架（backend / web / scripts）+ 14 表 DDL 与种子 + 离线 wheels + FastAPI & Vue 脚手架</li>
+        <li>JWT 双 token 旋转、登录锁定与限流、users / roles / permissions 全契约、审计留痕</li>
+        <li>目录聚合引擎、visibility 三模式（all / roles / all_except）、菜单权限过滤、BadgeResolver</li>
+        <li>前端登录页 + MainView、目录全动态渲染（零硬编码）、401 自动续期</li>
+        <li>运维基态：NSSM 服务化（m10agent-api / 8100）、smoke_test.py、README</li>
+      </ul>
+      <div class="metric"><span>质量基线：<b>42/42</b> pytest</span><span>check_seed <b>41/41</b></span><span>smoke <b>8/8</b></span><span class="ok">GO</span></div>
+    </div>
+
+    <div class="feat">
+      <div class="feat-h"><span class="no">iter2</span><span class="ti">对话闭环 · SSE 流式</span><span class="sp">10h50m · 88h 工时 · 15 条需求</span></div>
+      <ul>
+        <li>LLM 网关（httpx 薄封装）+ chat_service + SSE 端点 + 计量 + 限流桶</li>
+        <li>真实 DeepSeek 调用、消息持久化与多轮上下文、LLM 网关故障兜底、llm_call_log 计量</li>
+        <li>历史会话管理 6 接口、强制改密、username 白名单</li>
+        <li>前端 SSE 客户端、50ms 合帧、消息流、三态输入卡、历史页、改密页</li>
+        <li>002 迁移（llm_call_log / 扩列 / token_version）、mock 故障注入</li>
+      </ul>
+      <div class="metric"><span>pytest <b>85/85</b></span><span>check_seed <b>45/45</b></span><span>smoke <b>12/12</b></span><span class="ok">GO</span></div>
+    </div>
+
+    <div class="feat">
+      <div class="feat-h"><span class="no">iter3</span><span class="ti">数据源连接器 · 五道防线</span><span class="sp">4h14m · 82h 工时 · 15 条需求</span></div>
+      <ul>
+        <li>MSSQL 数据源 CRUD + 连接测试三分类 + 懒心跳</li>
+        <li>DPAPI 凭据加密（ctypes 封装）、语义视图注册制</li>
+        <li>预览执行器四道防线、熔断、限流护栏、InFlightRegistry 在飞互斥</li>
+        <li>前端数据源页、抽屉表单、视图管理、预览弹窗、40903 toast</li>
+        <li>实战：R1 风险 —— DPAPI 账户失配现场处置</li>
+      </ul>
+      <div class="metric"><span>pytest <b>125/125</b>（复验 126）</span><span>check_seed <b>62/62</b></span><span>smoke <b>17/17</b></span><span class="ok">GO</span></div>
+    </div>
+
+    <div class="feat">
+      <div class="feat-h"><span class="no">iter4</span><span class="ti">工具链 · 智能体首次自主调用数据</span><span class="sp">6h13m · 86h 工时 · 16 条需求</span></div>
+      <ul>
+        <li>LLM Function Calling（4 工具）+ SQL 模板执行器五道关 + 参数绑定执行</li>
+        <li>artifact 数据表格卡 + SSE 三事件（tool_call / artifact / delta）+ 回放渲染</li>
+        <li>行级权限务实降级：行数护栏 + 列级口径</li>
+        <li>QA 对抗首轮 NO-GO（2 个 P0 白名单逃逸实证）→ 架构师 V1.1 签核 M4-1~4 → 复验全闭合</li>
+        <li>004 迁移（sql_template / artifact / 扩列）、TTL 600 破窗修复、限流器抽取</li>
+      </ul>
+      <div class="metric"><span>pytest <b>163/163</b>（复验 202）</span><span>check_seed <b>74/74</b></span><span>smoke <b>22/22</b></span><span class="ok">GO</span></div>
+    </div>
+
+    <div class="feat">
+      <div class="feat-h"><span class="no">iter5</span><span class="ti">管理后台（平台期收尾主题）</span><span class="sp">11h00m · 80h 工时 · 15 条需求</span></div>
+      <ul>
+        <li>用量统计四维聚合、审计查询与导出、系统状态接口</li>
+        <li>安全策略服务 + 认证链路三接入（密码校验 / 锁定 / 有效期）</li>
+        <li>会话清理服务 + 懒自动执行实证</li>
+        <li>前端六页 + 权限矩阵编辑器、空气泡修复</li>
+        <li>005 迁移（security_policy / pwd_changed_at）、4 权限点、菜单升级</li>
+      </ul>
+      <div class="metric"><span>pytest <b>273/273</b></span><span>check_seed <b>92/92</b></span><span>smoke <b>29/29</b></span><span class="ok">GO</span></div>
+    </div>
+
+    <div class="feat">
+      <div class="feat-h"><span class="no">iter6</span><span class="ti">应用发布 + 定时任务</span><span class="sp">10h21m · 82h 工时 · 17 条需求</span></div>
+      <ul>
+        <li>权限点 agent:manage + 智能体管理接口与页面（点亮 dev-agents 菜单）</li>
+        <li>app_entry 应用化扩列（006 DDL）+ 应用发布接口 + 企业应用卡片化 + 应用对话页</li>
+        <li>job_task 存储与接口、APScheduler 调度器（<code>sp_getapplock</code> 选主）、三模式调度</li>
+        <li>任务执行器：到点/手动执行，<b>owner 实时身份</b>；提示词变量替换；停机错过补记</li>
+        <li>定时任务管理页 + 运行历史页、失败提醒角标、改派 owner、推送通道（钉钉/企微）、用量 task 维度</li>
+        <li>QA 对抗 19/19 全绿（首轮 6 FAIL 全部裁定为探针缺陷，非产品缺陷）</li>
+      </ul>
+      <div class="metric"><span>pytest <b>360/360</b></span><span>check_seed <b>131/131</b></span><span>smoke <b>40/40</b></span><span>对抗 <b>19/19</b></span><span class="ok">GO</span></div>
+    </div>
+
+    <div class="feat">
+      <div class="feat-h"><span class="no">iter7</span><span class="ti">RAG 知识库</span><span class="sp">15h39m · 92h 工时 · 18 条需求</span></div>
+      <ul>
+        <li>知识库管理：建库/改名/启停/删除（40902 绑定保护）、三类型文档上传（pdf/docx/xlsx，20MB / 200 份上限）、重传替换、reparse、failed 明示</li>
+        <li>解析管道：调度器 leader 拾取 + CTE+UPDLOCK/READPAST 原子认领 + 僵尸 600s 回收 + blocked_model 双向流转</li>
+        <li>分块嵌入：512 est-token / 重叠 64 / seq 连续、<b>bge-m3 本地嵌入 4096 维恒等</b>、L2 归一化点积余弦</li>
+        <li>混合检索：向量路 min-max 归一 + jieba 关键词路 0.7/0.3 融合；FTS 开关（代码就绪 + 回落演练）</li>
+        <li>RAG 注入：KB_CONTEXT 独立 system 段 + 三层防线复用 + 3s 线程护栏 + 2000 est 预算 + meta_json 四字段留痕；task 会话同管线复用</li>
+        <li>前端知识库管理页 + 绑定面板 + demo 零可见 + kb badge resolver（failed 全量计数）</li>
+        <li>实战：T01 spike 铁闸（bge-m3 4.3GB 下载 + 依赖共存实证）；N3 延迟口径有条件通过（n≥30 复测 + 直连对照组）</li>
+      </ul>
+      <div class="metric"><span>pytest <b>429/429</b></span><span>check_seed <b>149/149</b></span><span>smoke <b>47/47</b></span><span class="ok">GO</span></div>
+    </div>
+
+    <div class="feat">
+      <div class="feat-h"><span class="no">iter8</span><span class="ti">业务智能体首发 · 采购订单进度跟踪</span><span class="sp">32h04m · 64h 工时 · 19 条需求</span></div>
+      <ul>
+        <li>T01 spike 铁闸：AIS 账套库 AIS20260424143620 五视图 DDL 全量跑通 + 两跑幂等 + 行数对账（18/14/17/55/4）+ 9 项待确认实测回填</li>
+        <li>008 种子 + init_db erp-k3 播种 + check_seed 扩充；8 个 SQL 模板（D8-11 命名与拆分）</li>
+        <li>D8-9 作用域权限扩展四点：perm 可见性 / 40301 使用点闸 / scope_ds_id 工具收口 / meta_json tool_hits 留痕</li>
+        <li>进度卡片契约（写入 agent.system_prompt）、金额列 decimal 原样透传、金额敏感元数据标注落库（行为不启用，用户拍板 demo 金额可见）</li>
+        <li>QA golden set 13/13 两遍绿、抽样比对 10/10 一致；A1/A2/A3 演练全过 + po_drill.py 可复跑固化</li>
+        <li>T06 设计储备：库存分析 + 工单管理两标杆智能体设计稿</li>
+      </ul>
+      <div class="metric"><span>pytest <b>448/448</b></span><span>check_seed <b>174/174</b></span><span>golden <b>13/13</b></span><span>抽样 <b>10/10</b></span><span class="ok">GO</span></div>
+    </div>
+
+    <div class="feat">
+      <div class="feat-h"><span class="no" style="background:#7c3aed">iter10</span><span class="ti">平台能力补齐期（本项目历史最大单期）</span><span class="sp">27h03m · 262h 工时 · 27 条需求</span></div>
+      <ul>
+        <li><b>组织架构</b>：部门树 CRUD、成环防护 40001、用户挂部门 · <b>系统设置</b>：sys_config 分组读写、缓存即失效、上限键联动</li>
+        <li><b>技能管理</b>：上传三道闸、静态扫描、审核、启停、删除、候选、沉淀草稿、@唤起、保存为技能</li>
+        <li><b>命令中心</b>：写命令确认流、CAS、审计、失败留痕 · <b>MCP 服务</b>：登记 / JSON-RPC 连通测试 / 启停</li>
+        <li><b>插件中心</b>：上传 / 内含技能登记 / 启停联动 / 卸载留痕 · <b>API 密钥</b>：签发 / 吊销 / 40102 同码不泄露 + 计量</li>
+        <li><b>专家中心</b>：专家 CRUD、技能引用、对话路由 · <b>行级数据过滤</b>：user_data_scope 三分支 fail-closed</li>
+        <li><b>模型通道</b>：多通道、默认唯一（set_default 事务）、密钥 DPAPI 零回显、降级实锤</li>
+        <li>009 迁移：13 新表 + 28 权限点 + AIS 五视图 + erp-main 两视图；DBA 交付文档六章 318 行已签核</li>
+        <li>三处真实缺陷闭环：<b>D10-34</b> 命令异常不留痕 → rollback + 重放；<b>D10-35</b> 技能上传污染启用件 → staging 两段式 fail-closed；<b>AK-07</b> 密钥文案泄露 → 四处统一</li>
+        <li>部署包：迭代 10 基线 v3 重建（285 文件 / 4.51GB）+ 13+3 隔离实装验证全 PASS（init_db 111/111、check_seed 219/219、009 对账 38/38、staging 4/4、SSE 首帧 2.76s）</li>
+      </ul>
+      <div class="metric"><span>pytest <b>685/685</b></span><span>check_seed <b>219/219</b></span><span>A1 <b>13/0</b></span><span>A2 <b>8/0</b></span><span>A3 <b>8/0</b></span><span>QA 对抗 <b>175 例 PASS 165 / FAIL 0</b></span><span class="ok">GO</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>七、关键事件与遗留挂账</h2>
+    <div class="grid g2">
+      <div class="card">
+        <h3>五件关键事件</h3>
+        <ul style="margin-left:18px;font-size:13.5px;color:var(--ink-2)">
+          <li><b>DPAPI 账户失配</b>（iter3 R1 风险实战）：服务账户与开发账户密文互斥，形成窗口翻转取证法沿用至今</li>
+          <li><b>白名单逃逸实证</b>（iter4）：QA 首轮 NO-GO，架构师 V1.1 签核 M4-1~4 后复验闭合，确立「报告失真」防线</li>
+          <li><b>bge-m3 本地嵌入落地</b>（iter7）：4.3GB 模型 + 依赖共存 spike 铁闸通过，RAG 全链路离线自持</li>
+          <li><b>用户拍板 iter9 让位</b>：十项平台能力提前到 iter10，单期 27 条需求 262h 全量做不砍</li>
+          <li><b>部署包两处确定性缺陷</b>（iter10 验证发现）：打包清单缺件 D10-PKG-1、种子硬编码 IDENTITY id D10-SEED-1，均已修复并重建验证</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>四项待您决策</h3>
+        <ul style="margin-left:18px;font-size:13.5px;color:var(--ink-2)">
+          <li><span class="tag a">挂账</span><b>DPAPI 根治</b>：A 案 服务改 Administrator 账户（推荐，需 Windows 密码）/ B 案 LocalMachine 降级 / C 案 维持双 flip</li>
+          <li><span class="tag a">挂账</span><b>#68 FTS 真机切换</b>：SQL Server 2016 RTM 全文检索切换，代码就绪待真机验证</li>
+          <li><span class="tag a">挂账</span><b>前端部署形态</b>：5173 / dist 挂 IIS（部署包已含 ARR 反代模板）</li>
+          <li><span class="tag">待处置</span><b>deploy/output/M10Agent-Package.zip</b>：09-01 迭代 8 旧包压缩件，内容已过时（v3 新包已可交付）</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>八、数据来源与口径说明</h2>
+    <div class="src">
+      <b>✅ 实测数据（取自落盘文件 mtime / 验收报告原文 / 仓库实测）：</b>各迭代时间窗（PRD、任务分解、验收报告 mtime）、pytest / check_seed / smoke 基线、需求条目数（PRD 编号 <code>R{n}-xx</code> 去重计数）、代码规模（find + wc -l 实测）、任务看板统计（213 条）、部署包 MANIFEST、<b>积分消耗（平台用量导出 xlsx，380 笔逐笔累加，九窗聚合对平校验通过）</b>。<br>
+      <b>⚠️ 估算数据（已在表中标注「估算」）：</b>各迭代「工时」取自架构师任务分解文档中的人日估算（如 iter10 为 262h ≈ 33 人日），非真实计时；日历跨度为文件 mtime 推算的墙钟时间，包含等待与自然日间隔，非纯有效工时。<br>
+      <b>📌 积分口径（用户拍板）：</b>以积分为唯一消耗计量，<b>不做 Token 细分</b>（导出文件亦无 Token 列）；人民币换算按 <b>1000 积分 = 50 元</b>（总额 138,208.71 积分 ≈ ¥6,910.44）。积分窗口聚合脚本：<code>logs/usage_agg_v2.py</code>（输出 <code>logs/usage_agg_v2.out</code>）。<br>
+      <b>迭代编号说明：</b>iter9（业务智能体扩展）经用户拍板让位 iter10，未开工，故无目录与统计。
+    </div>
+  </section>
+
+  <footer>报告生成于 2026-09-03 · 数据截至 迭代 10 封版 + v3 部署包隔离实装验证通过 · 积分实测自平台用量导出（380 笔，九窗对平） · 全部数字可回溯至落盘证据</footer>
+</div>
+</body>
+</html>

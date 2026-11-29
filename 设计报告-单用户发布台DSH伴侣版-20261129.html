@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>设计报告：M10 单用户发布台（DSH 伴侣版）· 2026-11-29</title>
+<style>
+  :root{
+    --primary:#2563eb; --primary-d:#1e40af; --ink:#1f2937; --ink-2:#4b5563; --ink-3:#6b7280;
+    --bg:#f4f6fa; --card:#ffffff; --line:#e5e7eb; --line-2:#d1d5db;
+    --ok:#059669; --warn:#d97706; --off:#9ca3af; --danger:#dc2626;
+    --c-agent:#2563eb; --c-webapp:#0d9488; --c-app:#7c3aed; --c-board:#d97706;
+    --code-bg:#f8fafc;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif; color:var(--ink); background:var(--bg); line-height:1.65; font-size:15px;}
+  .wrap{max-width:1180px; margin:0 auto; padding:0 24px 80px;}
+
+  /* ---------- header ---------- */
+  header{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 60%,#3b82f6 100%); color:#fff; padding:44px 24px 36px;}
+  header .wrap{padding-bottom:0;}
+  header h1{font-size:27px; font-weight:700; letter-spacing:.5px;}
+  header .sub{margin-top:10px; font-size:14px; opacity:.92;}
+  header .meta{margin-top:18px; display:flex; gap:10px; flex-wrap:wrap;}
+  header .tag{background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.35); border-radius:999px; padding:3px 14px; font-size:12.5px;}
+  header .tag b{font-weight:600;}
+
+  /* ---------- sections ---------- */
+  section{margin-top:44px;}
+  h2{font-size:20px; font-weight:700; padding-left:12px; border-left:4px solid var(--primary); margin-bottom:16px;}
+  h3{font-size:16px; font-weight:700; margin:22px 0 10px; color:var(--primary-d);}
+  p{margin:8px 0; color:var(--ink-2);}
+  p b, li b{color:var(--ink);}
+  ul,ol{margin:8px 0 8px 22px; color:var(--ink-2);}
+  li{margin:4px 0;}
+  .small{font-size:13px; color:var(--ink-3);}
+
+  /* ---------- tables ---------- */
+  table{width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; font-size:13.5px; margin:12px 0;}
+  th{background:#eef2f9; text-align:left; padding:9px 12px; font-weight:600; color:var(--ink); border-bottom:1px solid var(--line); white-space:nowrap;}
+  td{padding:9px 12px; border-bottom:1px solid #f0f1f5; color:var(--ink-2); vertical-align:top;}
+  tr:last-child td{border-bottom:none;}
+  code{font-family:Consolas,"Courier New",monospace; background:var(--code-bg); border:1px solid var(--line); border-radius:4px; padding:1px 5px; font-size:12.5px; color:#0f172a;}
+  .codeblock{font-family:Consolas,monospace; background:#0f172a; color:#e2e8f0; border-radius:10px; padding:16px 18px; font-size:12.5px; line-height:1.7; overflow-x:auto; margin:12px 0; white-space:pre;}
+  .codeblock .c{color:#94a3b8;} .codeblock .k{color:#7dd3fc;} .codeblock .g{color:#86efac;} .codeblock .o{color:#fbbf24;}
+
+  /* ---------- pills / badges ---------- */
+  .pill{display:inline-block; border-radius:999px; padding:1px 10px; font-size:12px; font-weight:600; white-space:nowrap;}
+  .p-keep{background:#e7f6ef; color:var(--ok);}
+  .p-mod{background:#fef3e2; color:var(--warn);}
+  .p-off{background:#f3f4f6; color:var(--off); text-decoration:line-through;}
+  .p-new{background:#e8efff; color:var(--primary);}
+  .p-dec{background:#fdf2f2; color:var(--danger);}
+  .k-agent{background:#e8efff; color:var(--c-agent);}
+  .k-webapp{background:#e6f5f3; color:var(--c-webapp);}
+  .k-app{background:#f1ebfe; color:var(--c-app);}
+  .k-board{background:#fdf3e7; color:var(--c-board);}
+
+  /* ---------- callouts ---------- */
+  .callout{border-radius:10px; padding:14px 18px; margin:14px 0; font-size:14px; border:1px solid;}
+  .co-info{background:#eef4ff; border-color:#c7dbff; color:#1e3a8a;}
+  .co-dec{background:#fff8ec; border-color:#f5d9a8; color:#7c4a03;}
+  .co-risk{background:#fdf2f2; border-color:#f3c2c2; color:#8a1f1f;}
+  .callout b.hd{display:block; margin-bottom:6px; font-size:14px;}
+
+  /* ---------- architecture diagram ---------- */
+  .arch{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:26px 20px; margin:14px 0;}
+  .lane{display:flex; align-items:stretch; gap:0; margin:0 auto; max-width:1000px;}
+  .node{border-radius:10px; padding:12px 14px; font-size:13px; text-align:center; flex:1;}
+  .node b{display:block; font-size:14px; margin-bottom:4px;}
+  .node.dsh{background:#eef4ff; border:2px solid var(--primary); color:var(--primary-d);}
+  .node.mcp{background:#fff8ec; border:2px solid var(--warn); color:#7c4a03;}
+  .node.pub{background:#f1ebfe; border:2px solid var(--c-app); color:#5b21b6;}
+  .node.data{background:#e7f6ef; border:2px solid var(--ok); color:#065f46;}
+  .arrow{display:flex; align-items:center; justify-content:center; width:56px; color:var(--ink-3); font-size:20px; flex:none;}
+  .dsc{font-size:12px; opacity:.85;}
+  .archnote{max-width:1000px; margin:14px auto 0; font-size:13px; color:var(--ink-3);}
+
+  /* ---------- mockup ---------- */
+  .browser{background:#dfe3ea; border-radius:14px; padding:10px; margin:18px 0; box-shadow:0 10px 30px rgba(15,23,42,.10);}
+  .browser-bar{display:flex; align-items:center; gap:8px; padding:8px 12px;}
+  .dot{width:11px; height:11px; border-radius:50%;}
+  .addr{flex:1; background:#fff; border-radius:999px; font-size:12px; color:var(--ink-3); padding:4px 14px;}
+  .screen{background:#fff; border-radius:10px; overflow:hidden; border:1px solid var(--line);}
+
+  .g-top{display:flex; align-items:center; gap:14px; padding:12px 20px; border-bottom:1px solid var(--line); background:#fff;}
+  .g-logo{display:flex; align-items:center; gap:10px; font-weight:700; font-size:15px; color:var(--primary-d);}
+  .g-logo .cube{width:26px; height:26px; border-radius:7px; background:linear-gradient(135deg,#2563eb,#3b82f6); position:relative;}
+  .g-logo .cube::after{content:""; position:absolute; inset:7px; border-radius:4px; background:rgba(255,255,255,.85);}
+  .g-search{flex:1; max-width:360px; margin-left:8px; border:1px solid var(--line-2); border-radius:8px; padding:6px 12px; font-size:13px; color:var(--ink-3); background:#f9fafb;}
+  .g-badge{margin-left:auto; display:flex; gap:8px; align-items:center;}
+  .g-edition{font-size:12px; color:var(--primary); background:#e8efff; border:1px solid #c7dbff; padding:2px 10px; border-radius:999px; font-weight:600;}
+  .g-user{width:28px; height:28px; border-radius:50%; background:#e5e7eb; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:var(--ink-2);}
+
+  .g-body{display:flex; min-height:560px;}
+  .g-rail{width:212px; flex:none; background:#fafbfd; border-right:1px solid var(--line); padding:16px 10px;}
+  .g-rail h4{font-size:12px; color:var(--ink-3); font-weight:600; letter-spacing:1px; padding:0 10px; margin-bottom:8px;}
+  .cat{display:flex; align-items:center; justify-content:space-between; padding:7px 10px; border-radius:8px; font-size:13.5px; color:var(--ink-2); cursor:pointer; margin-bottom:2px; border:1px solid transparent;}
+  .cat:hover{background:#f0f4fa;}
+  .cat.active{background:#e8efff; color:var(--primary-d); font-weight:600; border-color:#c7dbff;}
+  .cat .n{font-size:11.5px; color:var(--ink-3); background:#eef1f6; border-radius:999px; padding:0 8px;}
+  .cat.active .n{background:#dbe7ff; color:var(--primary-d);}
+  .rail-sec{margin-top:20px;}
+  .rail-hint{margin:14px 10px 0; font-size:12px; color:var(--ink-3); background:#f6f8fc; border:1px dashed var(--line-2); border-radius:8px; padding:10px; line-height:1.6;}
+
+  .g-main{flex:1; padding:18px 22px; background:#fff;}
+  .chips{display:flex; gap:8px; margin-bottom:16px; align-items:center;}
+  .chip{border:1px solid var(--line-2); background:#fff; border-radius:999px; padding:4px 14px; font-size:12.5px; color:var(--ink-2); cursor:pointer;}
+  .chip.active{background:var(--ink); border-color:var(--ink); color:#fff; font-weight:600;}
+  .chips .cnt{margin-left:auto; font-size:12px; color:var(--ink-3);}
+
+  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px;}
+  .card{border:1px solid var(--line); border-radius:12px; background:#fff; overflow:hidden; transition:box-shadow .15s, transform .15s; cursor:pointer; position:relative;}
+  .card:hover{box-shadow:0 8px 22px rgba(15,23,42,.12); transform:translateY(-2px);}
+  .card-top{height:74px; display:flex; align-items:center; padding:0 16px; gap:12px;}
+  .ic{width:42px; height:42px; border-radius:10px; display:flex; align-items:center; justify-content:center; flex:none;}
+  .ic svg{width:22px; height:22px;}
+  .ic.agent{background:#e8efff;} .ic.webapp{background:#e6f5f3;} .ic.app{background:#f1ebfe;} .ic.board{background:#fdf3e7;}
+  .card-top .tt{font-size:14.5px; font-weight:700; line-height:1.3;}
+  .card-top .ds{font-size:12px; color:var(--ink-3); margin-top:2px; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden;}
+  .card-body{padding:10px 16px 0; font-size:12.5px; color:var(--ink-2); min-height:52px;}
+  .card-foot{display:flex; align-items:center; gap:8px; padding:10px 14px 12px; border-top:1px solid #f3f4f6; margin-top:10px;}
+  .card-foot .when{font-size:11.5px; color:var(--ink-3); margin-right:auto;}
+  .minibtn{font-size:11.5px; border:1px solid var(--line-2); background:#fff; color:var(--ink-2); border-radius:6px; padding:2px 9px; cursor:pointer;}
+  .minibtn.pri{background:var(--primary); border-color:var(--primary); color:#fff;}
+  .src{font-size:11px; color:var(--ink-3); background:#f3f4f6; border-radius:4px; padding:1px 6px;}
+  .empty{display:none; text-align:center; padding:60px 20px; color:var(--ink-3); font-size:13.5px;}
+  .empty b{color:var(--ink);}
+
+  /* ---------- flow steps ---------- */
+  .flow{display:flex; gap:0; margin:14px 0; flex-wrap:wrap;}
+  .step{flex:1; min-width:150px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; font-size:12.5px; position:relative; margin-right:34px;}
+  .step:last-child{margin-right:0;}
+  .step::after{content:"›"; position:absolute; right:-26px; top:50%; transform:translateY(-50%); font-size:24px; color:var(--line-2);}
+  .step:last-child::after{display:none;}
+  .step b{display:block; font-size:13px; margin-bottom:4px; color:var(--primary-d);}
+  .step .no{display:inline-block; width:20px; height:20px; border-radius:50%; background:var(--primary); color:#fff; font-size:12px; text-align:center; line-height:20px; margin-right:6px;}
+
+  footer{margin-top:60px; padding-top:18px; border-top:1px solid var(--line); font-size:12.5px; color:var(--ink-3);}
+  @media print{ .browser{box-shadow:none;} body{background:#fff;} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>设计报告：M10 单用户发布台（DSH 伴侣版）</h1>
+    <div class="sub">会话生成归 DSH 宿主 · M10 收敛为「发布 + 管理 + 数据配置」的单用户本机平台</div>
+    <div class="meta">
+      <span class="tag">日期 <b>2026-11-29</b></span>
+      <span class="tag">版本 <b>v1（待拍板）</b></span>
+      <span class="tag">前置 <b>修改意见-改单用户DSH插件-20261129.md（MCP 挂载）</b></span>
+      <span class="tag">基线 <b>M10Agent v2.1.76 SQLite 源码包 2e83c2e</b></span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ================= 1. 需求解读 ================= -->
+<section>
+  <h2>一、需求解读与设计口径</h2>
+  <table>
+    <tr><th style="width:44px">#</th><th style="width:330px">原始需求</th><th>设计口径</th></tr>
+    <tr><td>1</td><td>单用户版</td><td>移除登录 / JWT / RBAC / 多租户授权的<b>运行时闸口</b>（表结构与代码保留，渲染与 API 层跳过）；全系统固定单一身份 <code>admin(tenant=1,user=1)</code>；服务只绑 <code>127.0.0.1</code></td></tr>
+    <tr><td>2</td><td>由 DSH 完成会话生成</td><td>M10 <b>自有对话链下线</b>（对话页 / SSE / LLM 网关 / 会话管理不再暴露，代码保留不删）；用户在 DSH 会话里工作，经 stdio MCP 工具面使用 M10 的知识 / 数据 / 导出能力（沿用上一份修改意见的工具面）</td></tr>
+    <tr><td>3</td><td>菜单分类留着，不需要授权，只匹配发布；发布物以卡片形式进右侧窗口（参考 WorkBuddy 技能页：分类 + 卡片）</td><td><code>app_category</code> / <code>app_menu</code> 保留；<b>可见性与授权判定全部跳过</b>（visibility_json / permission_code / app_user_category 不再消费）；分类降级为「<b>发布目标</b>」：发布时按 DSH 传入的分类匹配挂载；首页改造为<b>卡片画廊</b>（左分类轨 + 右卡片网格，含类型筛选与搜索）</td></tr>
+    <tr><td>4</td><td>DSH 会话生成的智能体、小程序、应用等发布到菜单里进行管理</td><td>新增 <b>MCP 发布工具组</b>（<code>app_publish / app_list / app_update / app_unpublish / list_categories</code>）：DSH 会话中一句话发布 → 写 <code>webapp</code>/<code>agent</code> 内容表 + <code>app_entry</code> 上架条目 → 画廊出卡片、菜单树挂条目、管理页可启停 / 删除 / 改分类</td></tr>
+    <tr><td>5</td><td>留下数据库配置功能</td><td>两层全保：① <b>数据源配置</b>（datasource CRUD / 连接测试 / DPAPI 凭证 / 视图注册）——发布物取数的依赖；② <b>应用库配置</b>（.env：APP_DB_KIND=sqlite 等）——本机安装链不变</td></tr>
+  </table>
+  <div class="callout co-info">
+    <b class="hd">与上一份文档的关系</b>
+    《修改意见-改单用户DSH插件-20261129.md》解决「<b>M10 怎么挂进 DSH</b>」（MCP stdio 薄壳 + bundle，工具面 10 个）；本报告解决「<b>挂进来之后 M10 长什么样</b>」（产品形态收敛为单用户发布台）。两份叠加构成完整改造：MCP 基础设施部分（包 A/B/C）完全沿用，本报告新增产品形态层（包 F/G/H，见第九节）。
+  </div>
+</section>
+
+<!-- ================= 2. 目标形态 ================= -->
+<section>
+  <h2>二、目标产品形态</h2>
+  <p>一句话：<b>M10Agent（多用户企业智能体平台）→「M10 发布台」（单用户 DSH 伴侣）</b>——DSH 负责想（会话 / 生成 / 执行），M10 负责管（发布 / 分类 / 卡片 / 数据配置）。</p>
+
+  <table>
+    <tr><th style="width:130px">维度</th><th>现状（v2.1.76）</th><th>目标（单用户发布台）</th></tr>
+    <tr><td>使用者</td><td>多用户多角色（RBAC 五表 + 菜单授权 + 分类授权）</td><td>本机单人，无登录直进</td></tr>
+    <tr><td>会话入口</td><td>M10 自有 SSE 对话 + LLM 网关 + 多通道</td><td><b>DSH 宿主会话</b>；M10 对话模块下线（代码保留）</td></tr>
+    <tr><td>智能体 / 小程序</td><td>在 M10 会话内运行（工具循环 / 技能 / 专家）</td><td>由 DSH 会话<b>生成</b>；小程序 / 应用 = HTML 快照在 M10 <b>运行展示</b>；智能体 = 定义资产（提示词预设 + 工具面），<b>回到 DSH 运行</b></td></tr>
+    <tr><td>首页</td><td>企业应用面板（菜单树 + 对话框 + 上架条目）</td><td><b>发布画廊</b>：左分类轨 + 右卡片网格（WorkBuddy 技能页式）</td></tr>
+    <tr><td>授权</td><td>菜单 permission_code + visibility_json + app_user_category 三层</td><td><b>全部跳过</b>；分类只用于发布匹配与浏览分组</td></tr>
+    <tr><td>数据能力</td><td>数据源 / 视图 / 行级权限 / 开放 API</td><td><b>保留</b>数据源与视图配置；行级权限随单用户全放行</td></tr>
+  </table>
+
+  <h3>目标架构</h3>
+  <div class="arch">
+    <div class="lane">
+      <div class="node dsh"><b>DSH 宿主</b><span class="dsc">会话 / LLM / shell / web / schedule / present<br>（用户的工作入口）</span></div>
+      <div class="arrow">⇄</div>
+      <div class="node mcp"><b>MCP stdio 薄壳</b><span class="dsc">知识 / 记忆 / 取数 / 解析 / 导出 / 守闸（沿用 10 工具）<br><b>+ 发布工具组 5 个（新增）</b></span></div>
+      <div class="arrow">⇄</div>
+      <div class="node pub"><b>M10 发布台（:8000）</b><span class="dsc">卡片画廊 / 菜单分类管理<br>发布管理 / 数据源配置</span></div>
+      <div class="arrow">⇄</div>
+      <div class="node data"><b>data/m10agent.db</b><span class="dsc">WAL 单库<br>app_entry / webapp / agent / datasource …</span></div>
+    </div>
+    <div class="archnote">
+      两个入口并存：日常干活在 DSH（浏览器宿主），查看与管理发布物开 M10 发布台页（<code>http://127.0.0.1:8000</code>）。同一 SQLite 库，MCP 薄壳与 FastAPI 并发读写（WAL + busy_timeout=5000，上一份意见已验证口径）。
+    </div>
+  </div>
+
+  <h3>一次典型工作流（生成 → 发布 → 使用）</h3>
+  <div class="flow">
+    <div class="step"><b><span class="no">1</span>提需求</b>用户在 DSH 会话说：「做一个库存周报小程序，发布到计划类」</div>
+    <div class="step"><b><span class="no">2</span>DSH 生成</b>DSH 调 <code>mcp__m10__ds_query</code> 取数、<code>doc_read</code> 读模板，产出 HTML</div>
+    <div class="step"><b><span class="no">3</span>发布</b>DSH 调 <code>mcp__m10__list_categories</code> 匹配「计划类」→ <code>app_publish(kind=webapp)</code></div>
+    <div class="step"><b><span class="no">4</span>落库</b>webapp 表存 HTML 快照 + app_entry 上架条目（分类挂载）</div>
+    <div class="step"><b><span class="no">5</span>使用</b>发布台画廊出卡片；点开右侧窗口运行；菜单树同步可见</div>
+  </div>
+</section>
+
+<!-- ================= 3. 复用资产 ================= -->
+<section>
+  <h2>三、复用资产盘点（实测表名 / 服务，改造成本低的关键）</h2>
+  <p>目标形态需要的「分类 / 发布 / 卡片 / 运行」骨架在现有库中<b>已基本存在</b>，本设计以扩列与跳过判定为主，不做大新建：</p>
+  <table>
+    <tr><th style="width:230px">现有资产</th><th style="width:110px">现状要点（实测）</th><th>目标形态下的用法</th></tr>
+    <tr><td><code>app_category</code>（catalog.py:18）</td><td>业务分类，含 visibility_json 三形态角色可见性</td><td><b>保留</b>；visibility_json 不再消费；分类=发布目标 + 画廊左轨</td></tr>
+    <tr><td><code>app_entry</code>（catalog.py:42）</td><td>「分类 × 智能体」上架条目：display_name / icon_svg / welcome_prompt / preset_prompts_json / publish_status / datasource_id</td><td><b>核心扩列对象</b>：加 <code>kind</code>（agent/webapp/app/board）+ <code>webapp_id</code> 引用列 → 统一发布条目，画廊卡片直接读它</td></tr>
+    <tr><td><code>app_menu</code>（catalog.py:75）</td><td>菜单（panel app/dev/sys，permission_code，enabled）</td><td><b>保留</b>；permission_code 不再校验；发布物按分类挂菜单树</td></tr>
+    <tr><td><code>webapp</code>（webapp.py:28）</td><td>网页小程序：html 全文快照（NVARCHAR(MAX)）+ source_agent_code / source_artifact_id 来源血缘</td><td><b>直接复用</b>为 DSH 产物存储：DSH 生成的 HTML 经 MCP 工具写入，运行页原样可用</td></tr>
+    <tr><td><code>agent</code>（agent.py:17）</td><td>智能体定义</td><td><b>降级为定义资产</b>：不再作为 M10 会话的运行体，卡片「在 DSH 中打开」的元数据载体</td></tr>
+    <tr><td><code>datasource_service</code> + <code>view_service</code></td><td>数据源 CRUD / 连接测试 / DPAPI 凭证 / 视图五道关</td><td><b>保留</b>（需求 5）；单用户下 granted_ds_ids 全放行</td></tr>
+    <tr><td><code>category_admin_service</code> / 菜单管理 API</td><td>分类与菜单管理</td><td><b>保留</b>，去掉授权相关入参校验</td></tr>
+    <tr><td>webapp 运行页 / <code>artifact_export</code></td><td>小程序运行时 + 四格式导出</td><td><b>保留</b>：卡片「打开」的运行载体；导出仍是 MCP 工具后端</td></tr>
+  </table>
+</section>
+
+<!-- ================= 4. 核心设计 ================= -->
+<section>
+  <h2>四、核心设计（按需求逐项）</h2>
+
+  <h3>4.1 单用户化【需求 1】</h3>
+  <table>
+    <tr><th style="width:190px">层面</th><th>改法</th></tr>
+    <tr><td>认证</td><td>登录页移除；API 层 <code>get_current_user</code> 直返固定 <code>CurrentUser(id=1, tenant_id=1, permissions=全集)</code>（与 MCP 薄壳共用同一个工厂，core/deps.py:33-56 的 dataclass 手工构造口径已验证可行）；JWT / X-API-Key 双通道停用；服务绑定 <code>127.0.0.1</code> 不变（本机边界即安全边界）</td></tr>
+    <tr><td>授权</td><td><code>require_perm</code> 依赖改为恒过（保留函数签名，避免改动 84 个服务的调用点）；数据范围 <code>row_filter / data_scope</code> 全放行分支</td></tr>
+    <tr><td>多租户</td><td>全库 tenant_id 本就硬编码 ==1（kb_search 等数十处实测），不改动，只是不再有「租户」概念暴露</td></tr>
+    <tr><td>审计</td><td>audit_log 保留（单用户模式下=操作留痕，排查用）；登录 / 锁定 / 限流相关表不再增长</td></tr>
+    <tr><td>DPAPI</td><td>沿用单账户口径（init_db 以登录用户执行一次，全链同账户可解）——上一份意见拍板项 2 的延续</td></tr>
+    <tr><td>种子</td><td>init_db 保留全量幂等种子（回归口径不动）；demo/appuser 账号保留在库但无入口</td></tr>
+  </table>
+
+  <h3>4.2 会话生成归 DSH【需求 2】</h3>
+  <ul>
+    <li><b>下线（UI / API 面）</b>：对话页、SSE 流、历史会话页、多通道配置页、技能市场 / 专家中心入口——由 <code>M10_EDITION=publisher</code> 开关控制路由装配，独立模式可通过 <code>M10_EDITION=full</code> 一键回全功能（<b>回退保障</b>，同 SQLite 本机化的双口径哲学）</li>
+    <li><b>保留（代码 / 服务层）</b>：chat_service / llm_gateway / session_service / tool_service 等全部保留不删——1557 用例回归基线不动，将来要回全功能零成本</li>
+    <li><b>会话能力由 DSH 承担</b>：LLM / 工具循环 / 压缩 / 定时任务（schedule）/ 文件交付（present）均为 DSH 原生；M10 经 MCP 提供企业数据面（沿用 10 工具：<code>kb_search / kb_ingest / memory_* / ds_query / ds_views / starwood_api / doc_read / report_export / guard_check</code>）</li>
+    <li><b>memory 归属微调</b>：chat_memory_service 原为「M10 会话记忆」，publisher 版改为「DSH 会话记忆库」——MCP <code>memory_save/recall</code> 的消费方从 M10 对话链变为 DSH 会话（接口不变，语义注解更新）</li>
+  </ul>
+
+  <h3>4.3 菜单分类：去授权、只匹配发布【需求 3 上半】</h3>
+  <table>
+    <tr><th style="width:260px">现有授权机制（实测）</th><th>publisher 版处理</th></tr>
+    <tr><td><code>app_menu.permission_code</code> 菜单级权限点</td><td>目录渲染不再校验，字段保留（表结构零改动）</td></tr>
+    <tr><td><code>app_category.visibility_json</code> / <code>app_entry.visibility_json</code> 三形态可见性（all / roles / all_except）</td><td>解析器直接按 <code>{"mode":"all"}</code> 短路；分类与条目全员可见</td></tr>
+    <tr><td><code>app_user_category</code> 用户分类 allow-list</td><td>不再消费（表保留）</td></tr>
+    <tr><td>分类管理页的授权入参</td><td>隐藏授权 Tab，仅保留：新建 / 改名 / 排序 / 分组（group_code）</td></tr>
+  </table>
+  <p><b>「只匹配发布」</b>：分类的唯一职责变成发布目标匹配——DSH 发布时给 <code>category_code</code>（或名称模糊匹配，<code>list_categories</code> 工具把现有分类连同描述喂给 DSH 让其自选）；匹配不上落「未分类」，管理页可一键归类。</p>
+
+  <h3>4.4 发布画廊（WorkBuddy 技能页式）【需求 3 下半】</h3>
+  <ul>
+    <li><b>布局</b>：顶栏（搜索 + 版本徽标 + 单用户头像位）→ 左侧分类轨（全部 + 各业务分类 + 未分类，带计数）→ 右侧卡片网格（<code>repeat(auto-fill, minmax(250px,1fr))</code>）</li>
+    <li><b>类型筛选 chips</b>：全部 / 智能体 / 小程序 / 应用 / 数据大屏（对应 <code>app_entry.kind</code> 四值）</li>
+    <li><b>卡片内容</b>：图标（icon_svg，app_entry 已有列）+ 名称 + 一句话描述 + 类型徽标 + 发布时间 + 来源标记（「DSH 会话」）+ 动作按钮</li>
+    <li><b>卡片动作</b>：<span class="pill k-webapp">小程序/应用/大屏</span> → 「打开」（右侧窗口内嵌运行 webapp 快照）；<span class="pill k-agent">智能体</span> → 「在 DSH 中打开」（P1 = 复制启动提示词；P2 = bundle glue 命令直接拉起 DSH 会话并注入 preset_prompts）+ 次级菜单（编辑信息 / 改分类 / 停用 / 删除）</li>
+    <li><b>原首页去留</b>：快捷操作 / 公告 / 对话输入卡随对话下线；画廊即新首页（<code>/</code> 路由直渲染画廊）</li>
+  </ul>
+  <p class="small">交互原型见第十一节（可点击分类与类型筛选）。</p>
+
+  <h3>4.5 DSH 发布链路【需求 4】</h3>
+  <p>MCP 薄壳新增<b>发布工具组</b>（服务层新增 <code>publish_service</code>，MCP 工具为薄壳调用，与既有工具同构）：</p>
+  <table>
+    <tr><th style="width:180px">MCP 工具</th><th style="width:340px">入参要点</th><th>落库行为</th></tr>
+    <tr><td><code>list_categories</code></td><td>—</td><td>返回 app_category 全量（code/name/描述/计数），供 DSH 匹配发布目标</td></tr>
+    <tr><td><code>app_publish</code></td><td><code>kind</code>(agent/webapp/app/board)、<code>title</code>、<code>description</code>、<code>html|prompt_preset</code>（按 kind 二选一）、<code>category_code?</code>、<code>icon_svg?</code>、<code>welcome_prompt?</code>、<code>datasource_id?</code></td><td>webapp 类：写 <code>webapp</code>（html 快照 + source 标记 'dsh-session'）→ 写 <code>app_entry</code>（kind/webapp_id/category_id，publish_status='published'）；agent 类：写 <code>agent</code> + <code>app_entry</code>；匹配不上分类 → 未分类</td></tr>
+    <tr><td><code>app_update</code></td><td><code>entry_id</code> + 可改字段（含重发 html）</td><td>更新快照与元数据（发布即固化口径不变：重发布=新快照）</td></tr>
+    <tr><td><code>app_unpublish</code></td><td><code>entry_id</code></td><td>publish_status → disabled（下架不出卡片，内容保留）</td></tr>
+    <tr><td><code>app_list</code></td><td><code>kind? / category? / q?</code></td><td>发布条目列表（DSH 会话里自查「发布过什么」）</td></tr>
+  </table>
+  <ul>
+    <li><b>管理页</b>（新页面「发布管理」）：全量条目表格，支持启停 / 删除 / 改分类 / 排序 / 预览；等价于 MCP 工具的人工操作面</li>
+    <li><b>菜单树同步</b>：app_entry 挂到分类后，左侧菜单（app panel）的分类节点下计该分类条目数；菜单管理页可调分类显隐与排序（无授权概念）</li>
+    <li><b>血缘</b>：webapp.source_agent_code 沿用，另以 app_entry.source 标记 <code>'dsh-session'</code> 与 M10 时代旧发布区分（旧条目照常展示，零迁移）</li>
+  </ul>
+
+  <h3>4.6 数据库配置保留【需求 5】</h3>
+  <table>
+    <tr><th style="width:210px">配置层</th><th>保留内容</th><th>入口</th></tr>
+    <tr><td>数据源配置（业务库）</td><td>datasource CRUD / 连接测试 / DPAPI 加密凭证 / 多方言（SQL Server / MySQL / Pg）/ 视图注册与模板五道关；单用户下用户级授权页简化为「数据源列表」</td><td>设置 → 数据源</td></tr>
+    <tr><td>应用库配置（自身库）</td><td>.env：APP_DB_KIND=sqlite / APP_DB_PATH / REDIS_ENABLED；init_db + check_seed 安装链不变；<code>APP_DB_KIND=mssql</code> 回退链继续保留</td><td>本地部署说明 + .env（不进 UI，维持现状）</td></tr>
+    <tr><td>星空 / 开放 API</td><td>api_mgmt_service（kdsvc 执行代理）保留——发布的 starwood_api 工具与相关应用依赖它</td><td>设置 → 接入程序（原样）</td></tr>
+  </table>
+</section>
+
+<!-- ================= 5. 数据模型变更 ================= -->
+<section>
+  <h2>五、数据模型变更（DDL 增量，一组脚本）</h2>
+  <table>
+    <tr><th style="width:130px">对象</th><th style="width:90px">变更</th><th>内容</th></tr>
+    <tr><td><code>app_entry</code></td><td><span class="pill p-mod">扩列</span></td><td><code>kind NVARCHAR(20) DEFAULT 'agent'</code>（agent/webapp/app/board）；<code>webapp_id BIGINT NULL</code>（弱关联，webapp 删除时服务层清理，同 agent_webapp_binding 先例）；<code>source NVARCHAR(20) NULL</code>（'m10-legacy' / 'dsh-session'）；<code>description NVARCHAR(500) NULL</code>（卡片摘要）</td></tr>
+    <tr><td><code>app_category</code></td><td><span class="pill p-keep">不动</span></td><td>表结构零改动；visibility_json 停止消费</td></tr>
+    <tr><td><code>app_menu</code></td><td><span class="pill p-keep">不动</span></td><td>permission_code 停止校验；panel='dev'/'sys' 菜单在 publisher 版隐藏（enabled 字段由 edition 控制装配，不改种子值）</td></tr>
+    <tr><td><code>webapp</code></td><td><span class="pill p-keep">不动</span></td><td>source_agent_code 复用为 'dsh' 固定值或 DSH 会话标识</td></tr>
+    <tr><td><code>publish_log</code></td><td><span class="pill p-new">新增</span></td><td>id / entry_id / action(publish|update|unpublish|delete) / actor('dsh'|'ui') / detail_json / created_at——发布审计一条一行，排查「谁在会话里发了什么」</td></tr>
+    <tr><td>RBAC 五表 / app_user_category</td><td><span class="pill p-keep">不动</span></td><td>保留在库，运行时不消费（回归基线与回退保障）</td></tr>
+  </table>
+  <p class="small">迁移脚本走既有 072+ DDL 链（T-SQL → ddl_sqlite 中央转译链零新增机制）；init_db 幂等重跑即生效。</p>
+</section>
+
+<!-- ================= 6. API / MCP 变更 ================= -->
+<section>
+  <h2>六、API 与 MCP 面变更</h2>
+  <table>
+    <tr><th style="width:120px">面</th><th style="width:120px">方向</th><th>明细</th></tr>
+    <tr><td rowspan="2">HTTP API</td><td><span class="pill p-new">新增</span></td><td><code>GET /api/v1/gallery</code>（category/kind/q 聚合卡片数据：app_entry ⋈ webapp/agent）；<code>GET/PUT /api/v1/publish-entries</code>（管理页列表与启停/改分类）；<code>GET /api/v1/categories</code>（含计数）——均为薄封装，核心逻辑在 publish_service</td></tr>
+    <tr><td><span class="pill p-off">下线</span></td><td>publisher 版隐藏：<code>/chat/*</code>、<code>/sessions/*</code>、<code>/skills/*</code>、<code>/experts/*</code>、<code>/channels/*</code>、<code>/plugin*</code>、登录/用户管理 API（M10_EDITION=full 全量恢复）</td></tr>
+    <tr><td rowspan="2">MCP 工具面</td><td><span class="pill p-new">新增 5</span></td><td><code>list_categories / app_publish / app_update / app_unpublish / app_list</code>（见 4.5）；与既有 10 工具合计 15 个，薄壳静态注册表同步扩容</td></tr>
+    <tr><td><span class="pill p-keep">沿用 10</span></td><td>kb_search / kb_ingest / kb_rag / memory_save / memory_recall / ds_query / ds_views / starwood_api / doc_read / report_export + guard_check（上一份意见包 B）</td></tr>
+  </table>
+</section>
+
+<!-- ================= 7. 页面信息架构 ================= -->
+<section>
+  <h2>七、页面信息架构（publisher 版菜单）</h2>
+  <table>
+    <tr><th style="width:90px">处置</th><th style="width:220px">页面</th><th>说明</th></tr>
+    <tr><td><span class="pill p-mod">改造</span></td><td>发布画廊（新首页 /）</td><td>分类轨 + 卡片网格 + 类型筛选 + 搜索（第十一节原型）</td></tr>
+    <tr><td><span class="pill p-new">新增</span></td><td>发布管理</td><td>全量条目表格：启停 / 删除 / 改分类 / 排序 / 预览 / 查看发布日志</td></tr>
+    <tr><td><span class="pill p-mod">精简</span></td><td>分类与菜单管理</td><td>去授权 Tab；保留增删改排序分组；菜单管理控制 panel=app 的分类显隐</td></tr>
+    <tr><td><span class="pill p-mod">精简</span></td><td>数据源管理</td><td>保留 CRUD / 测试 / 视图；用户级授权子页简化（单用户全放行）</td></tr>
+    <tr><td><span class="pill p-keep">保留</span></td><td>知识库管理</td><td>kb 上传 / 解析 / 检索测试——MCP kb_* 工具的管理与运维面</td></tr>
+    <tr><td><span class="pill p-keep">保留</span></td><td>星空 / 接入程序</td><td>api_mgmt 原样（starwood_api 工具依赖）</td></tr>
+    <tr><td><span class="pill p-keep">保留</span></td><td>操作日志（审计）</td><td>精简为发布日志 + 关键操作留痕</td></tr>
+    <tr><td><span class="pill p-off">下线</span></td><td>对话页 / 历史会话 / 通道配置 / 技能市场 / 专家中心 / 用户与角色管理 / 登录页 / 调度任务 / 告警 / 工作项 / 大屏配置（随对话与无人值守面一起收口，代码保留）</td><td>M10_EDITION 开关控制</td></tr>
+  </table>
+</section>
+
+<!-- ================= 8. 模块取舍总表 ================= -->
+<section>
+  <h2>八、模块取舍总表（84 个服务层的收敛视图）</h2>
+  <table>
+    <tr><th style="width:110px">处置</th><th>模块（服务层 / 前端）</th><th style="width:300px">理由 / 口径</th></tr>
+    <tr><td><span class="pill p-keep">保留运行</span></td><td>datasource / view / row_filter（全放行分支）/ data_scope（同左）/ api_mgmt（星空）/ kb_service / kb_access（单用户短路）/ kb_search / kb_chunker / kb_embedding / kb_parsers / kb_rag / chat_memory（改为 DSH 记忆库）/ artifact_export / artifact / webapp / category_admin / sys_config / stats（精简）/ audit（精简）/ dpapi / dbtranslate / memory_kv</td><td>发布台与 MCP 数据面的直接依赖；单用户短路逻辑集中在 auth/deps 与可见性解析器两处</td></tr>
+    <tr><td><span class="pill p-new">新增</span></td><td>publish_service（发布编排：内容表 + app_entry + 菜单挂载 + publish_log）/ gallery 组装查询 / mcp_stdio 发布工具 5 个</td><td>唯一的新业务逻辑，预计 ~600 行服务层 + ~250 行 MCP 工具壳</td></tr>
+    <tr><td><span class="pill p-mod">改造</span></td><td>deps（固定上下文工厂）/ 菜单目录渲染（跳权限）/ main.py（edition 路由装配）/ 前端首页（画廊替换工作台）/ agent_service（只留 CRUD，运行面停用）</td><td>改造点集中在入口与渲染层，服务层主体不动</td></tr>
+    <tr><td><span class="pill p-off">停用（代码保留）</span></td><td>chat_service / chat_inflight / session_service / session_write_gate / llm_gateway / model_channel / tool_service / template_* / preview_executor / skill_* / plugin_service / skill_market / expert_* / agent_manifest 运行面 / command_executor / command_service / admission_service / scheduler / task_* / effect_queue / event_sources / biz_alert / work_item / cleanup / asr / web_search / local_bridge / k3_user_sync / sync_* / org / i18n（UI 层）/ m10_user_sync</td><td>会话与无人值守能力归 DSH；<code>M10_EDITION=full</code> 可整面恢复；已有开关（M10_SCHEDULER_DISABLED 等）可直接复用为停用实现</td></tr>
+  </table>
+</section>
+
+<!-- ================= 9. 实施分期 ================= -->
+<section>
+  <h2>九、实施分期（叠加在 MCP 插件方案包 A~E 之上）</h2>
+  <table>
+    <tr><th style="width:80px">期</th><th>内容</th><th style="width:90px">预估</th></tr>
+    <tr><td><b>M1</b></td><td>MCP 薄壳 + 基础工具 10 个 + DSH 挂载（上一份意见 M1/M2，前置依赖）</td><td>~1 周</td></tr>
+    <tr><td><b>P1</b></td><td>单用户化（固定上下文 + require_perm 短路）+ 菜单/分类去授权渲染 + <code>app_entry</code> 扩列 DDL + <b>发布画廊首页</b>（存量 webapp/agent 先上卡片）</td><td>3 天</td></tr>
+    <tr><td><b>P2</b></td><td>publish_service + MCP 发布工具组 5 个 + 发布管理页 + DSH 会话发布实测（生成→发布→画廊出卡片全链）</td><td>2~3 天</td></tr>
+    <tr><td><b>P3</b></td><td>edition 开关收口（对话/技能/专家/调度面下线与恢复）+ 智能体卡「在 DSH 打开」（P2 glue 命令可选）+ 文档与全量回归</td><td>2 天</td></tr>
+  </table>
+  <p class="small">P1 完成即可独立演示（画廊 + 去授权 + 单用户）；P2 完成打通 DSH 闭环；P3 收口。M1 与 P1 可并行开工（互不依赖：MCP 走服务层，画廊走 HTTP）。</p>
+</section>
+
+<!-- ================= 10. 风险与拍板 ================= -->
+<section>
+  <h2>十、风险与拍板项</h2>
+  <table>
+    <tr><th style="width:50px">#</th><th style="width:400px">项</th><th>建议 / 影响</th></tr>
+    <tr><td>1</td><td><b>拍板 · 下线深度</b>：对话/技能/专家/调度面是「edition 开关停用」还是「物理删除」</td><td><b>推荐停用（代码保留）</b>：1557 用例回归基线不动、独立模式回退零成本；代价是包体与维护面偏大。物理删除可减 ~40% 服务层，但等于放弃 v2.1.76 资产，不建议</td></tr>
+    <tr><td>2</td><td><b>拍板 · 智能体卡的运行方式</b></td><td>P1 先「复制启动提示词」（零依赖）；P2 升级 bundle glue 命令拉起 DSH 会话并注入 preset_prompts_json（体验好，依赖宿主 glue 插件）。两步走</td></tr>
+    <tr><td>3</td><td><b>拍板 · app_entry 扩列 vs 新建 publish_item 表</b></td><td><b>推荐扩列</b>：app_entry 已有分类挂载 / display_name / icon_svg / publish_status / 预设提示词全套列，扩 4 列即达目标；新表则要与旧表双向同步，复杂度更高</td></tr>
+    <tr><td>4</td><td>存量数据兼容</td><td>旧 app_entry 行 kind 回填 'agent'、source 回填 'm10-legacy'，画廊照常展示；visibility_json 停止消费即全员可见——<b>若存在故意隐藏的旧条目，上线后会冒出来</b>，需上线前清点一次（预计个人版库内极少）</td></tr>
+    <tr><td>5</td><td>DSH 生成 HTML 的质量边界</td><td>webapp 运行页为 iframe 沙箱形态，DSH 产物按不可信内容渲染（不赋 M10 会话权限）；大文件（NVARCHAR(MAX) 上限内）建议单文件 &lt;2MB，超出走 artifact 文件 + 卡片外链</td></tr>
+    <tr><td>6</td><td>并发写</td><td>DSH 发布（stdio 进程）与画廊读（8000 进程）同库并发——WAL + busy_timeout=5000 已覆盖；发布为低频单条写，冲突概率极低</td></tr>
+    <tr><td>7</td><td>安全边界</td><td>免登录 + 127.0.0.1 绑定 = 本机可信边界，与 SQLite 本机化「单机个人版」定位一致；不对外开端口（文档明示：IIS / 反代一律不加）</td></tr>
+  </table>
+</section>
+
+<!-- ================= 11. mockup ================= -->
+<section>
+  <h2>十一、发布画廊交互原型（可操作：点分类 / 类型 / 搜索）</h2>
+  <p class="small">WorkBuddy 技能页式布局：左侧分类轨 + 右侧卡片网格。数据为制造业示例。</p>
+
+  <div class="browser">
+    <div class="browser-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="addr">http://127.0.0.1:8000/ — M10 发布台</span>
+    </div>
+    <div class="screen">
+      <div class="g-top">
+        <div class="g-logo"><span class="cube"></span>M10 发布台</div>
+        <input class="g-search" id="q" placeholder="搜索发布物…" oninput="render()">
+        <div class="g-badge"><span class="g-edition">DSH 伴侣版 · 单用户</span><span class="g-user">A</span></div>
+      </div>
+      <div class="g-body">
+        <div class="g-rail">
+          <h4>分 类</h4>
+          <div id="cats"></div>
+          <div class="rail-sec">
+            <h4>说 明</h4>
+            <div class="rail-hint">在 DSH 会话中说「把…发布到某分类」，发布物自动出现在这里。选中卡片可打开运行、改分类或下架。</div>
+          </div>
+        </div>
+        <div class="g-main">
+          <div class="chips">
+            <span class="chip active" data-k="all" onclick="setKind(this)">全部</span>
+            <span class="chip" data-k="agent" onclick="setKind(this)">智能体</span>
+            <span class="chip" data-k="webapp" onclick="setKind(this)">小程序</span>
+            <span class="chip" data-k="app" onclick="setKind(this)">应用</span>
+            <span class="chip" data-k="board" onclick="setKind(this)">数据大屏</span>
+            <span class="cnt" id="cnt"></span>
+          </div>
+          <div class="grid" id="grid"></div>
+          <div class="empty" id="empty">没有匹配的发布物。<br><b>在 DSH 会话中发布第一个作品吧</b>——例如：「用 ds_query 查库存，生成周报并发布到 计划类」。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3>卡片动作口径（对应原型中的按钮）</h3>
+  <table>
+    <tr><th style="width:150px">动作</th><th>行为</th></tr>
+    <tr><td>打开 / 在 DSH 打开</td><td>webapp/app/board → 右侧窗口内嵌运行发布快照；agent → 复制启动提示词（P2：glue 拉起 DSH 会话）</td></tr>
+    <tr><td>改分类</td><td>弹层选 app_category，写回 app_entry.category_id（发布匹配的人工兜底）</td></tr>
+    <tr><td>停用 / 删除</td><td>停用=下架不出卡片（可恢复）；删除=条目删除 + publish_log 留痕（webapp 内容按血缘保留）</td></tr>
+  </table>
+</section>
+
+<footer>
+  M10 发布台（DSH 伴侣版）设计报告 · 2026-11-29 · 基于源码包 2e83c2e 实测表结构（catalog.py / webapp.py / agent.py）与 DSH 宿主文档（D:\deepseek-harness）编制 · 拍板项 1~3 确认后 P1 开工
+</footer>
+
+</div>
+
+<script>
+const CATS = [
+  {code:"all",   name:"全部分类"},
+  {code:"buy",   name:"采购类"},
+  {code:"plan",  name:"计划类"},
+  {code:"prod",  name:"生产类"},
+  {code:"stock", name:"库存类"},
+  {code:"sale",  name:"销售类"},
+  {code:"qc",    name:"质量类"},
+  {code:"none",  name:"未分类"}
+];
+const ITEMS = [
+  {t:"采购订单分析",   d:"按供应商/物料维度透视订单金额与交期达成率", kind:"agent",  cat:"buy",   when:"11-28", src:"DSH 会话"},
+  {t:"供应商对账单",   d:"对账明细核对与差异高亮，可导出 XLSX", kind:"app",    cat:"buy",   when:"11-27", src:"DSH 会话"},
+  {t:"库存周报",       d:"每周安全库存达成与呆滞料预警汇总页",       kind:"webapp", cat:"plan",  when:"11-26", src:"DSH 会话"},
+  {t:"生产排产助手",   d:"读取工单与产能约束，给出排产建议清单",     kind:"agent",  cat:"prod",  when:"11-25", src:"DSH 会话"},
+  {t:"BOM 缺件预警",   d:"齐套分析与缺件明细，按产线分组展示",       kind:"app",    cat:"prod",  when:"11-24", src:"DSH 会话"},
+  {t:"库龄分布看板",   d:"原材料/成品库龄四段分布与TOP呆滞清单",     kind:"board",  cat:"stock", when:"11-23", src:"DSH 会话"},
+  {t:"销售趋势大屏",   d:"月度销售额/毛利率趋势与区域排行",          kind:"board",  cat:"sale",  when:"11-22", src:"DSH 会话"},
+  {t:"应收账款提醒",   d:"逾期应收分级清单与客户回款联动",           kind:"webapp", cat:"sale",  when:"11-21", src:"DSH 会话"},
+  {t:"质量追溯查询",   d:"按批次反查工序参数与检验记录",             kind:"webapp", cat:"qc",    when:"11-20", src:"DSH 会话"},
+  {t:"客服话术生成器", d:"按工单类型生成标准回复草稿",               kind:"agent",  cat:"none",  when:"11-19", src:"DSH 会话"}
+];
+const KIND = {
+  agent:  {label:"智能体",   cls:"k-agent",  ic:"agent",
+    svg:'<svg viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.8"><rect x="4" y="7" width="16" height="12" rx="3"/><circle cx="9" cy="13" r="1.4" fill="#2563eb" stroke="none"/><circle cx="15" cy="13" r="1.4" fill="#2563eb" stroke="none"/><path d="M12 7V4M8 4h8"/></svg>'},
+  webapp: {label:"小程序",   cls:"k-webapp", ic:"webapp",
+    svg:'<svg viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9h18M6.5 7h.01M9 7h.01"/></svg>'},
+  app:    {label:"应用",     cls:"k-app",    ic:"app",
+    svg:'<svg viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>'},
+  board:  {label:"数据大屏", cls:"k-board",  ic:"board",
+    svg:'<svg viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>'}
+};
+let curCat="all", curKind="all";
+function setKind(el){ document.querySelectorAll('.chip[data-k]').forEach(c=>c.classList.remove('active')); el.classList.add('active'); curKind=el.dataset.k; render(); }
+function setCat(code){ curCat=code; document.querySelectorAll('#cats .cat').forEach(c=>c.classList.toggle('active', c.dataset.c===code)); render(); }
+function render(){
+  const q=document.getElementById('q').value.trim().toLowerCase();
+  const list=ITEMS.filter(i=>(curCat==="all"||i.cat===curCat)&&(curKind==="all"||i.kind===curKind)&&(!q||(i.t+i.d).toLowerCase().includes(q)));
+  document.getElementById('grid').innerHTML=list.map(i=>{
+    const k=KIND[i.kind];
+    return `<div class="card">
+      <div class="card-top"><span class="ic ${k.ic}">${k.svg}</span><span><div class="tt">${i.t}</div><div class="ds">${i.d}</div></span></div>
+      <div class="card-body"><span class="pill ${k.cls}">${k.label}</span> <span class="src">${(CATS.find(c=>c.code===i.cat)||{}).name||""}</span> <span class="src">来源：${i.src}</span></div>
+      <div class="card-foot"><span class="when">发布于 ${i.when}</span>
+        ${i.kind==="agent"?'<span class="minibtn pri">在 DSH 打开</span>':'<span class="minibtn pri">打开</span>'}
+        <span class="minibtn">改分类</span><span class="minibtn">停用</span></div>
+    </div>`;
+  }).join("");
+  document.getElementById('empty').style.display=list.length?"none":"block";
+  document.getElementById('cnt').textContent=`${list.length} 个发布物`;
+  document.querySelectorAll('#cats .cat').forEach(c=>{
+    const n=c.dataset.c==="all"?ITEMS.length:ITEMS.filter(i=>i.cat===c.dataset.c).length;
+    c.querySelector('.n').textContent=n;
+  });
+}
+document.getElementById('cats').innerHTML=CATS.map(c=>
+  `<div class="cat${c.code==="all"?" active":""}" data-c="${c.code}" onclick="setCat('${c.code}')"><span>${c.name}</span><span class="n">0</span></div>`).join("");
+render();
+</script>
+</body>
+</html>

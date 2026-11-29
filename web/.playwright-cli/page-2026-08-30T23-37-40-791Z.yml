@@ -1,0 +1,169 @@
+- generic [ref=e18]:
+  - complementary [ref=e19]:
+    - generic [ref=e20]: M10 Agent
+    - generic [ref=e21]:
+      - button "企业应用" [ref=e22] [cursor=pointer]
+      - button "开发" [ref=e23] [cursor=pointer]
+    - navigation [ref=e24]:
+      - generic [ref=e25]:
+        - generic [ref=e26]: 业务分类
+        - generic [ref=e28] [cursor=pointer]:
+          - img [ref=e30]
+          - generic [ref=e33]: 采购类
+          - generic [ref=e34]: ▶
+        - generic [ref=e36] [cursor=pointer]:
+          - img [ref=e38]
+          - generic [ref=e41]: 计划类
+          - generic [ref=e42]: ▶
+        - generic [ref=e44] [cursor=pointer]:
+          - img [ref=e46]
+          - generic [ref=e48]: 生产类
+          - generic [ref=e49]: ▶
+        - generic [ref=e51] [cursor=pointer]:
+          - img [ref=e53]
+          - generic [ref=e56]: 质量类
+          - generic [ref=e57]: ▶
+        - generic [ref=e59] [cursor=pointer]:
+          - img [ref=e61]
+          - generic [ref=e64]: 仓储物流类
+          - generic [ref=e65]: ▶
+        - generic [ref=e67] [cursor=pointer]:
+          - img [ref=e69]
+          - generic [ref=e72]: 设备类
+          - generic [ref=e73]: ▶
+        - generic [ref=e75] [cursor=pointer]:
+          - img [ref=e77]
+          - generic [ref=e79]: 通用类
+          - generic [ref=e80]: ▶
+    - generic [ref=e81]:
+      - generic [ref=e83] [cursor=pointer]:
+        - generic [ref=e84]: 用户管理
+        - generic [ref=e85]: ▶
+      - generic [ref=e86]:
+        - generic [ref=e87]: 系
+        - generic [ref=e88]:
+          - generic [ref=e89]: 系统管理员
+          - generic [ref=e90]: 系统管理员
+        - generic [ref=e91]:
+          - button "帮助" [ref=e92] [cursor=pointer]:
+            - img [ref=e93]
+          - button "设置" [ref=e96] [cursor=pointer]:
+            - img [ref=e97]
+          - button "退出登录" [ref=e100] [cursor=pointer]:
+            - img [ref=e101]
+  - main [ref=e103]:
+    - generic [ref=e162]:
+      - generic [ref=e163]:
+        - generic [ref=e164]: 角色权限
+        - generic [ref=e165]: 共 2 个角色
+        - button "新建角色" [ref=e166] [cursor=pointer]
+      - table [ref=e170]:
+        - rowgroup [ref=e171]:
+          - row "角色名 编码 描述 用户数 类型 操作" [ref=e172]:
+            - columnheader "角色名" [ref=e173]
+            - columnheader "编码" [ref=e174]
+            - columnheader "描述" [ref=e175]
+            - columnheader "用户数" [ref=e176]
+            - columnheader "类型" [ref=e177]
+            - columnheader "操作" [ref=e178]
+        - rowgroup [ref=e179]:
+          - row "系统管理员 r_admin 平台最高权限 1 内置 编辑 权限 用户" [ref=e180]:
+            - cell "系统管理员" [ref=e181]
+            - cell "r_admin" [ref=e182]
+            - cell "平台最高权限" [ref=e183]
+            - cell "1" [ref=e184]
+            - cell "内置" [ref=e185]
+            - cell "编辑 权限 用户" [ref=e186]:
+              - button "编辑" [ref=e187] [cursor=pointer]
+              - button "权限" [ref=e188] [cursor=pointer]
+              - button "用户" [ref=e189] [cursor=pointer]
+          - row "业务用户 r_user 业务使用基线角色 2 内置 编辑 权限 用户" [ref=e190]:
+            - cell "业务用户" [ref=e191]
+            - cell "r_user" [ref=e192]
+            - cell "业务使用基线角色" [ref=e193]
+            - cell "2" [ref=e194]
+            - cell "内置" [ref=e195]
+            - cell "编辑 权限 用户" [ref=e196]:
+              - button "编辑" [ref=e197] [cursor=pointer]
+              - button "权限" [active] [ref=e198] [cursor=pointer]
+              - button "用户" [ref=e199] [cursor=pointer]
+      - generic [ref=e201]:
+        - generic [ref=e202]:
+          - generic [ref=e203]: 权限矩阵：业务用户
+          - button "关闭" [ref=e204] [cursor=pointer]
+        - generic [ref=e205]:
+          - generic [ref=e206]:
+            - generic [ref=e207]: 面板
+            - generic [ref=e208] [cursor=pointer]:
+              - checkbox "企业应用面板 menu:app" [checked] [ref=e209]
+              - generic [ref=e210]: 企业应用面板
+              - generic [ref=e211]: menu:app
+            - generic [ref=e212] [cursor=pointer]:
+              - checkbox "开发面板 menu:dev" [ref=e213]
+              - generic [ref=e214]: 开发面板
+              - generic [ref=e215]: menu:dev
+            - generic [ref=e216] [cursor=pointer]:
+              - checkbox "用户管理区 menu:sys" [ref=e217]
+              - generic [ref=e218]: 用户管理区
+              - generic [ref=e219]: menu:sys
+          - generic [ref=e220]:
+            - generic [ref=e221]: 用户
+            - generic [ref=e222] [cursor=pointer]:
+              - checkbox "用户与组织管理 user:manage" [ref=e223]
+              - generic [ref=e224]: 用户与组织管理
+              - generic [ref=e225]: user:manage
+          - generic [ref=e226]:
+            - generic [ref=e227]: 角色
+            - generic [ref=e228] [cursor=pointer]:
+              - checkbox "角色权限管理 role:manage" [ref=e229]
+              - generic [ref=e230]: 角色权限管理
+              - generic [ref=e231]: role:manage
+          - generic [ref=e232]:
+            - generic [ref=e233]: 目录
+            - generic [ref=e234] [cursor=pointer]:
+              - checkbox "目录元数据管理 catalog:manage" [ref=e235]
+              - generic [ref=e236]: 目录元数据管理
+              - generic [ref=e237]: catalog:manage
+          - generic [ref=e238]:
+            - generic [ref=e239]: 对话
+            - generic [ref=e240] [cursor=pointer]:
+              - checkbox "发起对话 agent:chat" [checked] [ref=e241]
+              - generic [ref=e242]: 发起对话
+              - generic [ref=e243]: agent:chat
+          - generic [ref=e244]:
+            - generic [ref=e245]: 数据源
+            - generic [ref=e246] [cursor=pointer]:
+              - checkbox "数据源只读访问 datasource:read" [ref=e247]
+              - generic [ref=e248]: 数据源只读访问
+              - generic [ref=e249]: datasource:read
+            - generic [ref=e250] [cursor=pointer]:
+              - checkbox "数据源管理 datasource:manage" [ref=e251]
+              - generic [ref=e252]: 数据源管理
+              - generic [ref=e253]: datasource:manage
+          - generic [ref=e254]:
+            - generic [ref=e255]: 统计
+            - generic [ref=e256] [cursor=pointer]:
+              - checkbox "用量统计与系统状态 stats:read" [checked] [ref=e257]
+              - generic [ref=e258]: 用量统计与系统状态
+              - generic [ref=e259]: stats:read
+          - generic [ref=e260]:
+            - generic [ref=e261]: 审计
+            - generic [ref=e262] [cursor=pointer]:
+              - checkbox "审计查看 audit:read" [ref=e263]
+              - generic [ref=e264]: 审计查看
+              - generic [ref=e265]: audit:read
+          - generic [ref=e266]:
+            - generic [ref=e267]: 策略
+            - generic [ref=e268] [cursor=pointer]:
+              - checkbox "安全策略管理 policy:manage" [ref=e269]
+              - generic [ref=e270]: 安全策略管理
+              - generic [ref=e271]: policy:manage
+          - generic [ref=e272]:
+            - generic [ref=e273]: 会话
+            - generic [ref=e274] [cursor=pointer]:
+              - checkbox "会话清理执行 session:purge" [ref=e275]
+              - generic [ref=e276]: 会话清理执行
+              - generic [ref=e277]: session:purge
+        - generic [ref=e278]:
+          - button "取消" [ref=e279] [cursor=pointer]
+          - button "保存权限" [ref=e280] [cursor=pointer]

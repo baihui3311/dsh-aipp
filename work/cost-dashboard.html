@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>诗兰姆 · 实际成本分析监控中心</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a1628; color: #d8e6f5; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; min-height: 100vh; }
+  .hd { padding: 16px 28px 12px; border-bottom: 1px solid #1d3250; display: flex; align-items: baseline; gap: 14px; position: relative; }
+  .hd h1 { font-size: 22px; color: #fff; letter-spacing: 3px; }
+  .hd h1 em { font-style: normal; color: #4da3ff; }
+  .hd .meta { font-size: 12px; color: #5a7ba6; }
+  .hd .meta b { color: #8fb3d9; font-weight: 600; }
+  #btn-full { position: absolute; right: 28px; top: 18px; background: #101f38; color: #8fb3d9; border: 1px solid #1d3250; border-radius: 6px; padding: 5px 14px; font-size: 12px; cursor: pointer; }
+  #btn-full:hover { color: #fff; border-color: #4da3ff; }
+  .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; padding: 14px 28px; }
+  .kpi { background: linear-gradient(160deg, #101f38 0%, #0d1a30 100%); border: 1px solid #1d3250; border-radius: 8px; padding: 12px 16px; position: relative; overflow: hidden; }
+  .kpi::after { content: ''; position: absolute; right: -18px; top: -18px; width: 52px; height: 52px; border-radius: 50%; background: rgba(77,163,255,.06); }
+  .kpi .label { font-size: 12px; color: #5a7ba6; white-space: nowrap; }
+  .kpi .value { font-size: 24px; font-weight: 700; color: #4da3ff; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .value small { font-size: 12px; font-weight: 400; color: #5a7ba6; margin-left: 4px; }
+  .kpi .value.warn { color: #e6a23c; }
+  .kpi .value.bad { color: #f56c6c; }
+  .kpi .sub { font-size: 11px; color: #5a7ba6; margin-top: 2px; }
+  .row2 { display: grid; grid-template-columns: 3fr 2fr; gap: 12px; padding: 0 28px 12px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; padding: 0 28px 12px; }
+  .row2b { display: grid; grid-template-columns: 2fr 3fr; gap: 12px; padding: 0 28px 12px; }
+  .panel { background: #101f38; border: 1px solid #1d3250; border-radius: 8px; padding: 12px 14px; }
+  .panel h2 { font-size: 13px; color: #8fb3d9; margin-bottom: 6px; font-weight: 600; }
+  .panel h2 .tip { font-size: 11px; color: #5a7ba6; font-weight: 400; margin-left: 6px; }
+  .chart { width: 100%; height: 250px; cursor: pointer; }
+  .chart-sm { width: 100%; height: 210px; cursor: pointer; }
+  .feed-panel { margin: 0 28px 12px; }
+  .scrollbox { height: 236px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 5px 8px; text-align: left; border-bottom: 1px solid #1d3250; white-space: nowrap; }
+  th { color: #5a7ba6; font-weight: 500; position: sticky; top: 0; background: #101f38; }
+  td.t { color: #5a7ba6; font-variant-numeric: tabular-nums; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; color: #d8e6f5; }
+  td.d { white-space: normal; color: #7d9cc4; max-width: 380px; }
+  tr.warnrow td { color: #e6a23c; }
+  tr.badrow td { color: #f56c6c; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 8px; border: 1px solid; font-size: 10px; }
+  .tg-h { color: #f56c6c; border-color: #f56c6c; }
+  .tg-m { color: #e6a23c; border-color: #e6a23c; }
+  .tg-l { color: #4da3ff; border-color: #4da3ff; }
+  .waiting { display: flex; align-items: center; justify-content: center; height: 200px; color: #5a7ba6; font-size: 13px; }
+  .ft { padding: 8px 28px 16px; font-size: 11px; color: #46658e; display: flex; gap: 18px; flex-wrap: wrap; }
+  .ft b { color: #5a7ba6; font-weight: 500; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #1d3250; border-radius: 4px; }
+  /* 钻取模态框 */
+  .drill-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 900; }
+  .drill-modal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 80%; max-width: 900px; max-height: 80vh; background: #101f38; border: 1px solid #1d3250; border-radius: 10px; z-index: 901; overflow: hidden; flex-direction: column; }
+  .drill-modal.show { display: flex; }
+  .drill-mask.show { display: block; }
+  .drill-hd { padding: 12px 18px; border-bottom: 1px solid #1d3250; display: flex; align-items: center; justify-content: space-between; }
+  .drill-hd h3 { font-size: 14px; color: #8fb3d9; font-weight: 600; }
+  .drill-hd h3 em { font-style: normal; color: #4da3ff; }
+  .drill-close { background: none; border: none; color: #5a7ba6; font-size: 20px; cursor: pointer; padding: 4px 8px; }
+  .drill-close:hover { color: #fff; }
+  .drill-bd { flex: 1; overflow-y: auto; padding: 12px 18px; }
+  .drill-bd table { font-size: 12px; }
+  .drill-bd th { color: #5a7ba6; font-weight: 500; position: sticky; top: 0; background: #101f38; z-index: 1; }
+  .drill-bd td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .drill-bd .hint { color: #5a7ba6; font-size: 11px; margin-bottom: 8px; }
+  .drill-bd .clickable { cursor: pointer; }
+  .drill-bd .clickable:hover { color: #4da3ff; text-decoration: underline; }
+</style>
+</head>
+<body>
+  <div class="hd">
+    <h1>诗兰姆 · 实际成本<em>分析监控中心</em></h1>
+    <span class="meta">金蝶云星空 ERP | <b>NBSLM2021</b></span>
+    <span class="meta">业务期间 <b id="hd-period">—</b></span>
+    <span class="meta">数据更新 <b id="hd-updated">—</b></span>
+    <button id="btn-full" onclick="var el=document.documentElement; if(document.fullscreenElement){document.exitFullscreen();} else if(el.requestFullscreen){el.requestFullscreen();}">全屏</button>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="label">完工产品实际成本</div><div class="value" id="k-finish">—</div><div class="sub" id="k-finish-sub">合格入库+待检+报废</div></div>
+    <div class="kpi"><div class="label">成本投入合计</div><div class="value" id="k-input">—</div><div class="sub">期初在制+本期投入</div></div>
+    <div class="kpi"><div class="label">期末在制余额</div><div class="value" id="k-end">—</div><div class="sub">结转下期在制</div></div>
+    <div class="kpi"><div class="label">期初在制余额</div><div class="value" id="k-begin">—</div><div class="sub">上期结转在制</div></div>
+    <div class="kpi"><div class="label">高危预警</div><div class="value bad" id="k-high">—</div><div class="sub">severity=高 异常合计</div></div>
+    <div class="kpi"><div class="label">异常预警总数</div><div class="value warn" id="k-total">—</div><div class="sub" id="k-total-sub">A1~A10 规则命中</div></div>
+  </div>
+
+  <div class="row2">
+    <div class="panel"><h2>成本项目构成对比<span class="tip">完工成本 · 两期间 · 点击钻取</span></h2><div class="chart" id="c-item"></div></div>
+    <div class="panel"><h2>投入 vs 完工<span class="tip">全期间 · 万元 · 点击钻取</span></h2><div class="chart" id="c-io"></div></div>
+  </div>
+
+  <div class="row3">
+    <div class="panel"><h2>公司完工成本 TOP<span class="tip">按核算组织 · 点击钻取</span></h2><div class="chart-sm" id="c-org"></div></div>
+    <div class="panel"><h2>车间制费分配 TOP10<span class="tip">最新期间 · 同名聚合 · 点击钻取</span></h2><div class="chart-sm" id="c-cc"></div></div>
+    <div class="panel"><h2>产品完工成本 TOP10<span class="tip">最新期间 · 点击钻取</span></h2><div class="chart-sm" id="c-product"></div></div>
+  </div>
+
+  <div class="row2b">
+    <div class="panel"><h2>异常等级分布<span class="tip">A1~A10 规则命中 · 点击钻取</span></h2><div class="chart-sm" id="c-sev"></div></div>
+    <div class="panel"><h2>异常规则命中<span class="tip">条数 · 按等级着色 · 点击钻取</span></h2><div class="chart-sm" id="c-rule"></div></div>
+  </div>
+
+  <div class="panel feed-panel">
+    <h2>费用归集 TOP<span class="tip">最新期间 · 按金额排序</span></h2>
+    <div class="waiting" id="coll-waiting">等待数据…</div>
+    <div class="scrollbox" id="coll-box" style="display:none">
+      <table><thead><tr><th style="width:70px">期间</th><th>费用项目</th><th>成本中心</th><th style="width:110px">归集金额(元)</th><th style="width:60px">单据数</th></tr></thead><tbody id="coll-body"></tbody></table>
+    </div>
+  </div>
+
+  <div class="panel feed-panel">
+    <h2>成本异常预警明细<span class="tip">高→中→低 · TOP 30</span></h2>
+    <div class="waiting" id="ano-waiting">等待数据…</div>
+    <div class="scrollbox" id="ano-box" style="display:none">
+      <table><thead><tr><th style="width:44px">等级</th><th style="width:150px">规则</th><th style="width:60px">期间</th><th style="width:70px">对象</th><th style="width:170px">对象名称</th><th style="width:100px">金额(元)</th><th>详情</th></tr></thead><tbody id="ano-body"></tbody></table>
+    </div>
+  </div>
+
+  <div class="ft">
+    <span>数据源 <b>NBSLM2021</b>（诗兰姆金蝶云星空账套 · 成本管理）</span>
+    <span>完工口径 <b>合格入库+待检入库+报废入库</b></span>
+    <span>成本项目 <b id="ft-items">—</b> 项</span>
+    <span>核算组织 <b id="ft-orgs">—</b> 家</span>
+    <span id="ft-rules">异常规则 A1~A10</span>
+    <span>由 M10 Agent 采集任务自动推送更新</span>
+  </div>
+
+  <div class="drill-mask" id="drill-mask"></div>
+  <div class="drill-modal" id="drill-modal">
+    <div class="drill-hd">
+      <h3 id="drill-title">钻取</h3>
+      <button class="drill-close" id="drill-close">&times;</button>
+    </div>
+    <div class="drill-bd" id="drill-body"></div>
+  </div>
+
+  <!--M10:DATA-->
+  <script>
+  window.M10_LIVE_FILES = window.M10_LIVE_FILES || ['cost_item.js','cost_org.js','cost_cc.js','cost_product.js','cost_io.js','cost_coll.js','cost_anomaly.js','cost_stat.js'];
+  </script>
+  <script>
+  /* m10-live 标准件（file:// 热刷新）：占位段原样保留，在线由父页面整块替换为数据注入 */
+  (function () {
+    'use strict';
+    if (window.location.protocol !== 'file:') return;
+    var files = window.M10_LIVE_FILES || ['data.js'];
+    var seen = {};
+    function inject(name) {
+      var s = document.createElement('script');
+      s.src = name + '?_=' + Date.now();
+      s.onload = function () {
+        var payload = window.M10_DATA_FILES && window.M10_DATA_FILES[name];
+        if (!payload || !payload.meta) return;
+        var stamp = String(payload.meta.updatedAt || '');
+        if (seen[name] !== undefined && seen[name] !== stamp) scheduleReload();
+        seen[name] = stamp;
+      };
+      document.body.appendChild(s);
+    }
+    var reloadScheduled = false;
+    function scheduleReload() {
+      if (reloadScheduled) return;
+      reloadScheduled = true;
+      var go = function () { window.location.reload(); };
+      if (document.hidden) {
+        document.addEventListener('visibilitychange', function onVis() {
+          if (!document.hidden) { document.removeEventListener('visibilitychange', onVis); go(); }
+        });
+      } else if (window.requestIdleCallback) {
+        window.requestIdleCallback(go, { timeout: 3000 });
+      } else {
+        window.setTimeout(go, 1000);
+      }
+    }
+    function tick() { files.forEach(inject); }
+    tick();
+    window.setInterval(tick, 30000);
+  })();
+  </script>
+  <script>
+  /* 渲染层：8 个数据文件 → 6 KPI + 5 图 + 2 明细表；列名对齐 v_m10_cost_* 视图 */
+  (function () {
+    'use strict';
+    var charts = {};
+    function DF(name) {
+      var p = window.M10_DATA_FILES && window.M10_DATA_FILES[name];
+      return p && p.meta ? p : null;
+    }
+    function colIdx(payload, name) {
+      var cols = payload.columns || [];
+      for (var i = 0; i < cols.length; i++) { if (cols[i].name === name) return i; }
+      return -1;
+    }
+    function rowsOf(payload) { return payload.rows || []; }
+    function gi(payload, row, name) { var i = colIdx(payload, name); return i >= 0 ? row[i] : null; }
+    function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+    function fmt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+    function fmtW(n) {
+      n = num(n);
+      if (Math.abs(n) >= 1e8) return (n / 1e8).toFixed(2) + '亿';
+      if (Math.abs(n) >= 1e4) return (n / 1e4).toFixed(1) + '万';
+      return fmt(n);
+    }
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function setText(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }
+    function baseOption() {
+      return {
+        tooltip: { trigger: 'axis', backgroundColor: '#101f38', borderColor: '#1d3250', textStyle: { color: '#d8e6f5', fontSize: 12 } },
+        grid: { left: 8, right: 14, top: 26, bottom: 4, containLabel: true },
+        legend: { top: 0, right: 0, textStyle: { color: '#5a7ba6', fontSize: 11 }, itemWidth: 14, itemHeight: 9 },
+        xAxis: { type: 'category', axisLabel: { color: '#5a7ba6', fontSize: 11 }, axisLine: { lineStyle: { color: '#1d3250' } }, axisTick: { show: false } },
+        yAxis: [{ type: 'value', axisLabel: { color: '#5a7ba6', fontSize: 11, formatter: function (v) { return fmtW(v); } }, splitLine: { lineStyle: { color: '#152540' } } }],
+      };
+    }
+    function chart(id, option) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      charts[id] = charts[id] || echarts.init(el);
+      charts[id].setOption(option);
+    }
+    function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+    var SEV_COLOR = { '高': '#f56c6c', '中': '#e6a23c', '低': '#4da3ff' };
+    var ITEM_COLORS = ['#4da3ff', '#35d0ba', '#e6a23c', '#7d9cc4', '#f56c6c', '#8fd3ff', '#b6a2de', '#5ad8a6'];
+
+    function render() {
+      var item = DF('cost_item.js');
+      var anyData = item || DF('cost_stat.js') || DF('cost_io.js');
+      if (!anyData) return; // 首次采集前未就绪：保持空态
+
+      /* 期间与成本项目汇总（item：year/period_no/cost_item_name/begin/input/finish/end_amt） */
+      var latestKey = null, latestLabel = '';
+      var beginSum = 0, inputSum = 0, finishSum = 0, endSum = 0;
+      var itemNames = [], byItem = {}; // name -> {period:{finish}}
+      var periodKeys = {};
+      if (item) {
+        rowsOf(item).forEach(function (r) {
+          var y = num(gi(item, r, 'year')), p = num(gi(item, r, 'period_no'));
+          var key = y * 100 + p;
+          var label = y + '-' + pad2(p);
+          periodKeys[key] = label;
+          var name = String(gi(item, r, 'cost_item_name') || '');
+          var fin = num(gi(item, r, 'finish_amt'));
+          if (!byItem[name]) byItem[name] = {};
+          byItem[name][key] = fin;
+          if (latestKey === null || key > latestKey) { latestKey = key; latestLabel = label; }
+        });
+        itemNames = Object.keys(byItem);
+        rowsOf(item).forEach(function (r) {
+          var y = num(gi(item, r, 'year')), p = num(gi(item, r, 'period_no'));
+          if (y * 100 + p !== latestKey) return;
+          beginSum += num(gi(item, r, 'begin_amt'));
+          inputSum += num(gi(item, r, 'input_amt'));
+          finishSum += num(gi(item, r, 'finish_amt'));
+          endSum += num(gi(item, r, 'end_amt'));
+        });
+      }
+      setText('hd-period', latestLabel || '—');
+      setText('k-finish-sub', '合格入库+待检+报废 · ' + (latestLabel || '—'));
+      if (finishSum) setText('k-finish', '¥' + fmtW(finishSum));
+      if (inputSum) setText('k-input', '¥' + fmtW(inputSum));
+      if (endSum) setText('k-end', '¥' + fmtW(endSum));
+      if (beginSum) setText('k-begin', '¥' + fmtW(beginSum));
+
+      var upd = (item && item.meta.updatedAt) || (anyData.meta && anyData.meta.updatedAt) || '';
+      if (upd) setText('hd-updated', String(upd).replace('T', ' ').slice(0, 16));
+
+      /* KPI 异常（stat：rule_code/rule_name/severity/cnt） */
+      var stat = DF('cost_stat.js');
+      var highCnt = 0, totalCnt = 0;
+      if (stat) {
+        rowsOf(stat).forEach(function (r) {
+          var c = num(gi(stat, r, 'cnt'));
+          totalCnt += c;
+          if (String(gi(stat, r, 'severity')) === '高') highCnt += c;
+        });
+        setText('k-high', fmt(highCnt));
+        setText('k-total', fmt(totalCnt));
+      }
+
+      /* 成本项目两期对比 */
+      if (item && itemNames.length) {
+        var pKeys = Object.keys(periodKeys).map(Number).sort(function (a, b) { return a - b; });
+        var series = pKeys.map(function (k, idx) {
+          return {
+            name: periodKeys[k], type: 'bar',
+            itemStyle: { color: idx === 0 ? '#35d0ba' : '#4da3ff', borderRadius: [3, 3, 0, 0] },
+            data: itemNames.map(function (n) { return Math.round(byItem[n][k] || 0); })
+          };
+        });
+        var opt = baseOption();
+        opt.xAxis.data = itemNames;
+        opt.xAxis.axisLabel = { color: '#5a7ba6', fontSize: 10, interval: 0, rotate: 24 };
+        opt.series = series;
+        chart('c-item', opt);
+        setText('ft-items', String(itemNames.length));
+      }
+
+      /* 投入 vs 完工（io：year/period_no/begin_qty...input_amt/finish_amt/end_amt） */
+      var io = DF('cost_io.js');
+      if (io) {
+        var rs = rowsOf(io);
+        var labels = rs.map(function (r) { return num(gi(io, r, 'year')) + '-' + pad2(num(gi(io, r, 'period_no'))); })
+          .sort();
+        var ordered = rs.slice().sort(function (a, b) {
+          return (num(gi(io, a, 'year')) * 100 + num(gi(io, a, 'period_no'))) - (num(gi(io, b, 'year')) * 100 + num(gi(io, b, 'period_no')));
+        });
+        var opt2 = baseOption();
+        opt2.xAxis.data = ordered.map(function (r) { return num(gi(io, r, 'year')) + '-' + pad2(num(gi(io, r, 'period_no'))); });
+        opt2.series = [
+          { name: '成本投入', type: 'bar', itemStyle: { color: '#7d9cc4', borderRadius: [3, 3, 0, 0] }, data: ordered.map(function (r) { return Math.round(num(gi(io, r, 'input_amt'))); }) },
+          { name: '完工成本', type: 'bar', itemStyle: { color: '#4da3ff', borderRadius: [3, 3, 0, 0] }, data: ordered.map(function (r) { return Math.round(num(gi(io, r, 'finish_amt'))); }) },
+          { name: '期末在制', type: 'line', symbol: 'circle', symbolSize: 6, lineStyle: { color: '#e6a23c' }, itemStyle: { color: '#e6a23c' }, data: ordered.map(function (r) { return Math.round(num(gi(io, r, 'end_amt'))); }) }
+        ];
+        chart('c-io', opt2);
+      }
+
+      /* 公司完工成本 TOP（org：year/period_no/org_id/org_name/begin/input/finish/end_amt） */
+      var org = DF('cost_org.js');
+      if (org) {
+        var orgs = rowsOf(org).filter(function (r) {
+          return num(gi(org, r, 'year')) * 100 + num(gi(org, r, 'period_no')) === latestKey;
+        }).map(function (r) {
+          return { name: String(gi(org, r, 'org_name') || ''), v: num(gi(org, r, 'finish_amt')) };
+        }).sort(function (a, b) { return b.v - a.v; }).slice(0, 10);
+        var opt3 = baseOption();
+        opt3.grid = { left: 8, right: 40, top: 10, bottom: 4, containLabel: true };
+        opt3.tooltip.formatter = function (ps) { return ps[0].name + '<br/>' + fmtW(ps[0].value) + ' 元'; };
+        opt3.yAxis = [{ type: 'category', data: orgs.map(function (o) { return o.name; }).reverse(), axisLabel: { color: '#5a7ba6', fontSize: 10, width: 90, overflow: 'truncate' }, axisLine: { lineStyle: { color: '#1d3250' } }, axisTick: { show: false } }];
+        opt3.xAxis = { type: 'value', axisLabel: { color: '#5a7ba6', fontSize: 10, formatter: function (v) { return fmtW(v); } }, splitLine: { lineStyle: { color: '#152540' } } };
+        opt3.series = [{ type: 'bar', barMaxWidth: 14, itemStyle: { color: '#4da3ff', borderRadius: [0, 3, 3, 0] }, data: orgs.map(function (o) { return Math.round(o.v); }).reverse() }];
+        chart('c-org', opt3);
+        setText('ft-orgs', String(orgs.length));
+      }
+
+      /* 车间制费 TOP10（cc_top：year/period_no/cost_center_no/cost_center_name/alloc_amt，行序=期间DESC） */
+      var cc = DF('cost_cc.js');
+      if (cc && rowsOf(cc).length) {
+        var firstKey = null;
+        rowsOf(cc).forEach(function (r) {
+          var k = num(gi(cc, r, 'year')) * 100 + num(gi(cc, r, 'period_no'));
+          if (firstKey === null || k > firstKey) firstKey = k;
+        });
+        var agg = {};
+        rowsOf(cc).forEach(function (r) {
+          if (num(gi(cc, r, 'year')) * 100 + num(gi(cc, r, 'period_no')) !== firstKey) return;
+          var n = String(gi(cc, r, 'cost_center_name') || '').trim() || '(未命名)';
+          agg[n] = (agg[n] || 0) + num(gi(cc, r, 'alloc_amt'));
+        });
+        var ccs = Object.keys(agg).map(function (n) { return { name: n, v: agg[n] }; })
+          .sort(function (a, b) { return b.v - a.v; }).slice(0, 10);
+        var opt4 = baseOption();
+        opt4.grid = { left: 8, right: 40, top: 10, bottom: 4, containLabel: true };
+        opt4.tooltip.formatter = function (ps) { return ps[0].name + '<br/>' + fmtW(ps[0].value) + ' 元'; };
+        opt4.yAxis = [{ type: 'category', data: ccs.map(function (o) { return o.name; }).reverse(), axisLabel: { color: '#5a7ba6', fontSize: 10, width: 90, overflow: 'truncate' }, axisLine: { lineStyle: { color: '#1d3250' } }, axisTick: { show: false } }];
+        opt4.xAxis = { type: 'value', axisLabel: { color: '#5a7ba6', fontSize: 10, formatter: function (v) { return fmtW(v); } }, splitLine: { lineStyle: { color: '#152540' } } };
+        opt4.series = [{ type: 'bar', barMaxWidth: 14, itemStyle: { color: '#35d0ba', borderRadius: [0, 3, 3, 0] }, data: ccs.map(function (o) { return Math.round(o.v); }).reverse() }];
+        chart('c-cc', opt4);
+      }
+
+      /* 产品完工成本 TOP10（product_top：最新期间 finish_amt DESC，行序已定） */
+      var prod = DF('cost_product.js');
+      if (prod && rowsOf(prod).length) {
+        var ps = rowsOf(prod).slice(0, 10).map(function (r) {
+          return { name: String(gi(prod, r, 'material_name') || gi(prod, r, 'material_no') || ''), v: num(gi(prod, r, 'finish_amt')) };
+        });
+        var opt5 = baseOption();
+        opt5.grid = { left: 8, right: 40, top: 10, bottom: 4, containLabel: true };
+        opt5.tooltip.formatter = function (psx) { return psx[0].name + '<br/>' + fmtW(psx[0].value) + ' 元'; };
+        opt5.yAxis = [{ type: 'category', data: ps.map(function (o) { return o.name; }).reverse(), axisLabel: { color: '#5a7ba6', fontSize: 10, width: 100, overflow: 'truncate' }, axisLine: { lineStyle: { color: '#1d3250' } }, axisTick: { show: false } }];
+        opt5.xAxis = { type: 'value', axisLabel: { color: '#5a7ba6', fontSize: 10, formatter: function (v) { return fmtW(v); } }, splitLine: { lineStyle: { color: '#152540' } } };
+        opt5.series = [{ type: 'bar', barMaxWidth: 14, itemStyle: { color: '#e6a23c', borderRadius: [0, 3, 3, 0] }, data: ps.map(function (o) { return Math.round(o.v); }).reverse() }];
+        chart('c-product', opt5);
+      }
+
+      /* 异常等级分布 + 规则命中（stat） */
+      if (stat) {
+        var sevAgg = { '高': 0, '中': 0, '低': 0 };
+        var ruleRows = rowsOf(stat).map(function (r) {
+          var sev = String(gi(stat, r, 'severity') || '低');
+          var c = num(gi(stat, r, 'cnt'));
+          sevAgg[sev] = (sevAgg[sev] || 0) + c;
+          return { code: String(gi(stat, r, 'rule_code') || ''), name: String(gi(stat, r, 'rule_name') || ''), sev: sev, c: c };
+        }).sort(function (a, b) { return b.c - a.c; });
+        chart('c-sev', {
+          tooltip: { trigger: 'item', backgroundColor: '#101f38', borderColor: '#1d3250', textStyle: { color: '#d8e6f5', fontSize: 12 } },
+          legend: { bottom: 0, textStyle: { color: '#5a7ba6', fontSize: 11 }, itemWidth: 14, itemHeight: 9 },
+          series: [{
+            type: 'pie', radius: ['42%', '66%'], center: ['50%', '44%'],
+            label: { color: '#8fb3d9', fontSize: 11, formatter: '{b}\n{c} 条' },
+            data: Object.keys(sevAgg).filter(function (k) { return sevAgg[k] > 0; }).map(function (k) {
+              return { name: k, value: sevAgg[k], itemStyle: { color: SEV_COLOR[k] } };
+            })
+          }]
+        });
+        var opt6 = baseOption();
+        opt6.grid = { left: 8, right: 40, top: 10, bottom: 4, containLabel: true };
+        opt6.tooltip.formatter = function (psx) { return psx[0].name + '<br/>' + psx[0].value + ' 条'; };
+        opt6.yAxis = [{ type: 'category', data: ruleRows.map(function (o) { return o.code + ' ' + o.name; }).reverse(), axisLabel: { color: '#5a7ba6', fontSize: 10, width: 150, overflow: 'truncate' }, axisLine: { lineStyle: { color: '#1d3250' } }, axisTick: { show: false } }];
+        opt6.xAxis = { type: 'value', axisLabel: { color: '#5a7ba6', fontSize: 10 }, splitLine: { lineStyle: { color: '#152540' } } };
+        opt6.series = [{ type: 'bar', barMaxWidth: 14, itemStyle: { borderRadius: [0, 3, 3, 0] }, data: ruleRows.map(function (o) { return { value: o.c, itemStyle: { color: SEV_COLOR[o.sev] || '#4da3ff' } }; }).reverse() }];
+        chart('c-rule', opt6);
+      }
+
+      /* 费用归集表（coll_top：year/period_no/expense_item_name/cost_center_name/coll_amt/bill_cnt，行序=期间DESC+金额DESC） */
+      var coll = DF('cost_coll.js');
+      if (coll && rowsOf(coll).length) {
+        var cKey = null;
+        rowsOf(coll).forEach(function (r) {
+          var k = num(gi(coll, r, 'year')) * 100 + num(gi(coll, r, 'period_no'));
+          if (cKey === null || k > cKey) cKey = k;
+        });
+        var crows = rowsOf(coll).filter(function (r) {
+          return num(gi(coll, r, 'year')) * 100 + num(gi(coll, r, 'period_no')) === cKey;
+        }).slice(0, 20);
+        var body = document.getElementById('coll-body');
+        if (body) {
+          body.innerHTML = crows.map(function (r) {
+            return '<tr><td class="t">' + esc(num(gi(coll, r, 'year')) + '-' + pad2(num(gi(coll, r, 'period_no')))) + '</td>'
+              + '<td>' + esc(gi(coll, r, 'expense_item_name')) + '</td>'
+              + '<td class="d">' + esc(gi(coll, r, 'cost_center_name')) + '</td>'
+              + '<td class="n">' + fmt(num(gi(coll, r, 'coll_amt'))) + '</td>'
+              + '<td class="t">' + esc(gi(coll, r, 'bill_cnt')) + '</td></tr>';
+          }).join('');
+          document.getElementById('coll-waiting').style.display = 'none';
+          document.getElementById('coll-box').style.display = '';
+        }
+      }
+
+      /* 异常明细表（anomaly_top：severity/rule/period/entity/amount/detail，行序=高→中→低） */
+      var ano = DF('cost_anomaly.js');
+      if (ano && rowsOf(ano).length) {
+        var arows = rowsOf(ano).slice(0, 30);
+        var abody = document.getElementById('ano-body');
+        if (abody) {
+          abody.innerHTML = arows.map(function (r) {
+            var sev = String(gi(ano, r, 'severity') || '');
+            var cls = sev === '高' ? 'badrow' : (sev === '中' ? 'warnrow' : '');
+            var tagCls = sev === '高' ? 'tg-h' : (sev === '中' ? 'tg-m' : 'tg-l');
+            var amt = num(gi(ano, r, 'amount'));
+            return '<tr class="' + cls + '"><td><span class="tag ' + tagCls + '">' + esc(sev) + '</span></td>'
+              + '<td>' + esc(gi(ano, r, 'rule_code')) + ' ' + esc(gi(ano, r, 'rule_name')) + '</td>'
+              + '<td class="t">' + esc(gi(ano, r, 'period_label')) + '</td>'
+              + '<td>' + esc(gi(ano, r, 'entity_type')) + '</td>'
+              + '<td class="d">' + esc(gi(ano, r, 'entity_name')) + '</td>'
+              + '<td class="n">' + (amt ? fmt(amt) : '—') + '</td>'
+              + '<td class="d">' + esc(gi(ano, r, 'detail_text')) + '</td></tr>';
+          }).join('');
+          document.getElementById('ano-waiting').style.display = 'none';
+          document.getElementById('ano-box').style.display = '';
+        }
+      }
+    }
+
+    render();
+
+    /* ---- 钻取交互 ---- */
+    function openDrill(title, html) {
+      document.getElementById('drill-title').innerHTML = title;
+      document.getElementById('drill-body').innerHTML = html;
+      document.getElementById('drill-mask').classList.add('show');
+      document.getElementById('drill-modal').classList.add('show');
+    }
+    function closeDrill() {
+      document.getElementById('drill-mask').classList.remove('show');
+      document.getElementById('drill-modal').classList.remove('show');
+    }
+    document.getElementById('drill-close').onclick = closeDrill;
+    document.getElementById('drill-mask').onclick = closeDrill;
+
+    function drillRows(payload, filterFn, cols) {
+      if (!payload) return '<tr><td colspan="' + cols.length + '" style="text-align:center;color:#5a7ba6">无数据</td></tr>';
+      var filtered = rowsOf(payload).filter(filterFn);
+      if (!filtered.length) return '<tr><td colspan="' + cols.length + '" style="text-align:center;color:#5a7ba6">无匹配数据</td></tr>';
+      return filtered.map(function (r) {
+        return '<tr>' + cols.map(function (c) {
+          var v = gi(payload, r, c.key);
+          var cls = c.cls || '';
+          if (c.fmt === 'money') v = v != null ? fmt(num(v)) : '—';
+          else if (c.fmt === 'period') v = num(gi(payload, r, 'year')) + '-' + pad2(num(gi(payload, r, 'period_no')));
+          else v = esc(v);
+          return '<td class="' + cls + '">' + v + '</td>';
+        }).join('') + '</tr>';
+      }).join('');
+    }
+
+    function drillOrg(name) {
+      var org = DF('cost_org.js');
+      var rows = drillRows(org, function (r) { return String(gi(org, r, 'org_name') || '') === name; },
+        [{ key: 'year', fmt: 'period', cls: 't' }, { key: 'begin_amt', fmt: 'money', cls: 'n' },
+         { key: 'input_amt', fmt: 'money', cls: 'n' }, { key: 'finish_amt', fmt: 'money', cls: 'n' },
+         { key: 'end_amt', fmt: 'money', cls: 'n' }]);
+      openDrill('<em>' + esc(name) + '</em> · 各期间成本趋势',
+        '<p class="hint">期初在制 / 本期投入 / 完工成本 / 期末在制</p><table><thead><tr><th>期间</th><th>期初在制</th><th>本期投入</th><th>完工成本</th><th>期末在制</th></tr></thead><tbody>' + rows + '</tbody></table>');
+    }
+
+    function drillCc(name) {
+      var coll = DF('cost_coll.js');
+      var rows = drillRows(coll, function (r) { return String(gi(coll, r, 'cost_center_name') || '') === name; },
+        [{ key: 'year', fmt: 'period', cls: 't' }, { key: 'expense_item_name' },
+         { key: 'coll_amt', fmt: 'money', cls: 'n' }, { key: 'bill_cnt', cls: 't' }]);
+      openDrill('<em>' + esc(name) + '</em> · 费用归集明细',
+        '<p class="hint">该车间归集的各项费用</p><table><thead><tr><th>期间</th><th>费用项目</th><th>归集金额</th><th>单据数</th></tr></thead><tbody>' + rows + '</tbody></table>');
+    }
+
+    function drillProducts(name) {
+      var io = DF('cost_io.js');
+      var rows = drillRows(io, function () { return true; },
+        [{ key: 'year', fmt: 'period', cls: 't' }, { key: 'input_amt', fmt: 'money', cls: 'n' },
+         { key: 'finish_amt', fmt: 'money', cls: 'n' }, { key: 'end_amt', fmt: 'money', cls: 'n' }]);
+      openDrill('<em>' + esc(name) + '</em> · 全期间投入产出',
+        '<p class="hint">该产品所在核算期间整体投入产出趋势</p><table><thead><tr><th>期间</th><th>成本投入</th><th>完工成本</th><th>期末在制</th></tr></thead><tbody>' + rows + '</tbody></table>');
+    }
+
+    function drillItem(name) {
+      var item = DF('cost_item.js');
+      var rows = drillRows(item, function (r) { return String(gi(item, r, 'cost_item_name') || '') === name; },
+        [{ key: 'year', fmt: 'period', cls: 't' }, { key: 'begin_amt', fmt: 'money', cls: 'n' },
+         { key: 'input_amt', fmt: 'money', cls: 'n' }, { key: 'finish_amt', fmt: 'money', cls: 'n' },
+         { key: 'end_amt', fmt: 'money', cls: 'n' }]);
+      openDrill('<em>' + esc(name) + '</em> · 各期间构成',
+        '<p class="hint">该成本项目各期间期初/投入/完工/期末</p><table><thead><tr><th>期间</th><th>期初在制</th><th>本期投入</th><th>完工成本</th><th>期末在制</th></tr></thead><tbody>' + rows + '</tbody></table>');
+    }
+
+    function drillSeverity(sev) {
+      var ano = DF('cost_anomaly.js');
+      if (!ano || !rowsOf(ano).length) { openDrill('<em>' + esc(sev) + '</em> · 异常明细', '<p class="hint">无数据</p>'); return; }
+      var filtered = rowsOf(ano).filter(function (r) { return String(gi(ano, r, 'severity') || '') === sev; });
+      var html = '<p class="hint">共 ' + filtered.length + ' 条 ' + esc(sev) + ' 级异常</p>'
+        + '<table><thead><tr><th>规则</th><th>期间</th><th>对象</th><th>对象名称</th><th>金额</th><th>详情</th></tr></thead><tbody>';
+      html += filtered.slice(0, 50).map(function (r) {
+        var amt = num(gi(ano, r, 'amount'));
+        return '<tr><td>' + esc(gi(ano, r, 'rule_code')) + ' ' + esc(gi(ano, r, 'rule_name')) + '</td>'
+          + '<td class="t">' + esc(gi(ano, r, 'period_label')) + '</td>'
+          + '<td>' + esc(gi(ano, r, 'entity_type')) + '</td>'
+          + '<td class="d">' + esc(gi(ano, r, 'entity_name')) + '</td>'
+          + '<td class="n">' + (amt ? fmt(amt) : '—') + '</td>'
+          + '<td class="d">' + esc(gi(ano, r, 'detail_text')) + '</td></tr>';
+      }).join('');
+      html += '</tbody></table>';
+      openDrill('<em>' + esc(sev) + '</em> 级异常明细', html);
+    }
+
+    function drillRule(code) {
+      var ano = DF('cost_anomaly.js');
+      if (!ano || !rowsOf(ano).length) { openDrill('<em>' + esc(code) + '</em> · 异常明细', '<p class="hint">无数据</p>'); return; }
+      var filtered = rowsOf(ano).filter(function (r) { return String(gi(ano, r, 'rule_code') || '') === code; });
+      var html = '<p class="hint">规则 ' + esc(code) + ' 共命中 ' + filtered.length + ' 条</p>'
+        + '<table><thead><tr><th>等级</th><th>期间</th><th>对象</th><th>对象名称</th><th>金额</th><th>详情</th></tr></thead><tbody>';
+      html += filtered.slice(0, 50).map(function (r) {
+        var sev = String(gi(ano, r, 'severity') || '');
+        var cls = sev === '高' ? 'badrow' : (sev === '中' ? 'warnrow' : '');
+        var amt = num(gi(ano, r, 'amount'));
+        return '<tr class="' + cls + '"><td><span class="tag ' + (sev === '高' ? 'tg-h' : sev === '中' ? 'tg-m' : 'tg-l') + '">' + esc(sev) + '</span></td>'
+          + '<td class="t">' + esc(gi(ano, r, 'period_label')) + '</td>'
+          + '<td>' + esc(gi(ano, r, 'entity_type')) + '</td>'
+          + '<td class="d">' + esc(gi(ano, r, 'entity_name')) + '</td>'
+          + '<td class="n">' + (amt ? fmt(amt) : '—') + '</td>'
+          + '<td class="d">' + esc(gi(ano, r, 'detail_text')) + '</td></tr>';
+      }).join('');
+      html += '</tbody></table>';
+      openDrill('规则 <em>' + esc(code) + '</em> 命中明细', html);
+    }
+
+    var drillsBound = false;
+    function bindDrills() {
+      if (drillsBound) return;
+      drillsBound = true;
+
+      if (charts['c-org']) {
+        charts['c-org'].on('click', function (p) {
+          var org = DF('cost_org.js');
+          if (!org) return;
+          var name = String(p.name || '');
+          drillOrg(name);
+        });
+      }
+      if (charts['c-cc']) {
+        charts['c-cc'].on('click', function (p) {
+          drillCc(String(p.name || ''));
+        });
+      }
+      if (charts['c-product']) {
+        charts['c-product'].on('click', function (p) {
+          drillProducts(String(p.name || ''));
+        });
+      }
+      if (charts['c-item']) {
+        charts['c-item'].on('click', function (p) {
+          drillItem(String(p.name || ''));
+        });
+      }
+      if (charts['c-sev']) {
+        charts['c-sev'].on('click', function (p) {
+          drillSeverity(String(p.name || ''));
+        });
+      }
+      if (charts['c-rule']) {
+        charts['c-rule'].on('click', function (p) {
+          var label = String(p.name || '');
+          var code = label.split(/\s+/)[0];
+          if (code) drillRule(code);
+        });
+      }
+    }
+    bindDrills();
+
+    window.setInterval(render, 5000);
+  })();
+  </script>
+</body>
+</html>

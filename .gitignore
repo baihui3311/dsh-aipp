@@ -1,0 +1,66 @@
+# 环境与本地资产（不入库）
+.env
+/models/
+/logs/
+backend/m10agent-venv/
+backend/wheels/
+
+# 技能市场部署物料（管理员预置 zip 不入仓库；目录与 README 随包交付，048）
+skill_market/*.zip
+
+# Python 产物
+**/__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+backend/reports/
+
+# 前端产物
+web/node_modules/
+web/dist/
+web/.vite/
+
+# 临时文件
+*.log
+*.tmp
+Thumbs.db
+
+# pytest junit 报告产物（回归报告本地留存不入库）
+test-reports/
+
+# 运维备份（密文备份/探针报告，本地留存不入库）
+backups/
+Temp/
+
+# 桌面客户端（CS）构建产物
+# release*/ 而非 release/：electron-builder 换输出目录绕句柄锁时会产出 release-<ver>/ 这类同级目录
+desktop/node_modules/
+desktop/release*/
+
+# 离线安装包输出目录（build_package.ps1 产物，体积巨大勿入库）
+deploy/output/
+
+# vite build cache
+web/tsconfig.tsbuildinfo
+
+# 先导片视频流水线产物（体积大/可再生，不入库）
+backend/work/video/out/
+backend/work/video/slides/
+backend/work/video/seg/
+backend/work/video/vo/
+backend/work/video/sheet/
+backend/work/video/qa/
+backend/work/video/brand-icon.png
+backend/work/video/ffmpeg_cmd.txt
+
+# 本机化基线附加排除（2026-11-28）
+deploy/output/
+desktop/node_modules/
+desktop/release/
+backend/work/
+data/
+deploy/output/
+data/
+m10agent-venv/
+logs/
+kb_files/

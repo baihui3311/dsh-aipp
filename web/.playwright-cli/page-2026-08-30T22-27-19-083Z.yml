@@ -1,0 +1,119 @@
+- generic [ref=e53]:
+  - complementary [ref=e54]:
+    - generic [ref=e55]: M10 Agent
+    - generic [ref=e56]:
+      - button "企业应用" [ref=e57] [cursor=pointer]
+      - button "开发" [ref=e58] [cursor=pointer]
+    - navigation [ref=e59]:
+      - generic [ref=e60]:
+        - generic [ref=e61]: 业务分类
+        - generic [ref=e63] [cursor=pointer]:
+          - img [ref=e65]
+          - generic [ref=e68]: 采购类
+          - generic [ref=e69]: ▶
+        - generic [ref=e71] [cursor=pointer]:
+          - img [ref=e73]
+          - generic [ref=e76]: 计划类
+          - generic [ref=e77]: ▶
+        - generic [ref=e79] [cursor=pointer]:
+          - img [ref=e81]
+          - generic [ref=e83]: 生产类
+          - generic [ref=e84]: ▶
+        - generic [ref=e86] [cursor=pointer]:
+          - img [ref=e88]
+          - generic [ref=e91]: 质量类
+          - generic [ref=e92]: ▶
+        - generic [ref=e94] [cursor=pointer]:
+          - img [ref=e96]
+          - generic [ref=e99]: 仓储物流类
+          - generic [ref=e100]: ▶
+        - generic [ref=e102] [cursor=pointer]:
+          - img [ref=e104]
+          - generic [ref=e107]: 设备类
+          - generic [ref=e108]: ▶
+        - generic [ref=e110] [cursor=pointer]:
+          - img [ref=e112]
+          - generic [ref=e114]: 通用类
+          - generic [ref=e115]: ▶
+    - generic [ref=e116]:
+      - generic [ref=e118] [cursor=pointer]:
+        - generic [ref=e119]: 用户管理
+        - generic [ref=e120]: ▶
+      - generic [ref=e121]:
+        - generic [ref=e122]: 系
+        - generic [ref=e123]:
+          - generic [ref=e124]: 系统管理员
+          - generic [ref=e125]: 系统管理员
+        - generic [ref=e126]:
+          - button "帮助" [ref=e127] [cursor=pointer]:
+            - img [ref=e128]
+          - button "设置" [ref=e131] [cursor=pointer]:
+            - img [ref=e132]
+          - button "退出登录" [ref=e135] [cursor=pointer]:
+            - img [ref=e136]
+  - main [ref=e138]:
+    - generic [ref=e197]:
+      - generic [ref=e199]:
+        - generic [ref=e200]: 用量统计
+        - generic [ref=e201]: LLM 调用计量 · 估算数据已单独标注
+      - generic [ref=e203]:
+        - generic [ref=e204]:
+          - generic [ref=e205]:
+            - button "按日" [ref=e206] [cursor=pointer]
+            - button "按用户" [active] [ref=e207] [cursor=pointer]
+            - button "按模型" [ref=e208] [cursor=pointer]
+            - button "按智能体" [ref=e209] [cursor=pointer]
+          - button "近 7 天" [ref=e210] [cursor=pointer]
+          - button "近 30 天" [ref=e211] [cursor=pointer]
+          - textbox [ref=e212]: 2026-08-24
+          - generic [ref=e213]: 至
+          - textbox [ref=e214]: 2026-08-30
+          - button "刷新" [ref=e215] [cursor=pointer]
+          - generic [ref=e216]: 按 UTC 日期聚合
+        - generic [ref=e217]:
+          - generic [ref=e218]:
+            - generic [ref=e219]: 总调用次数
+            - generic [ref=e220]: "223"
+          - generic [ref=e221]:
+            - generic [ref=e222]: 总 Tokens
+            - generic [ref=e223]: 真实 284,606
+            - generic [ref=e224]: 估算 0 估算
+          - generic [ref=e225]:
+            - generic [ref=e226]: 估算占比
+            - generic [ref=e227]: 0.0%
+          - generic [ref=e228]:
+            - generic [ref=e229]: 失败率
+            - generic [ref=e230]: 1.3%
+            - generic [ref=e231]: 3 次错误
+        - table [ref=e233]:
+          - rowgroup [ref=e234]:
+            - row "用户 调用次数 tokens_in 真实 tokens_in 估算 tokens_out 真实 tokens_out 估算 失败次数 失败率" [ref=e261]:
+              - columnheader "用户" [ref=e262]
+              - columnheader "调用次数" [ref=e237]
+              - columnheader "tokens_in 真实" [ref=e239]
+              - columnheader "tokens_in 估算" [ref=e240]
+              - columnheader "tokens_out 真实" [ref=e241]
+              - columnheader "tokens_out 估算" [ref=e242]
+              - columnheader "失败次数" [ref=e243]
+              - columnheader "失败率" [ref=e244]
+          - rowgroup [ref=e245]:
+            - row "系统管理员（admin） 178 211,804 0 估算 57,946 0 估算 0 0.0%" [ref=e263]:
+              - cell "系统管理员（admin）" [ref=e264]
+              - cell "178" [ref=e265]:
+                - generic [ref=e267]: "178"
+              - cell "211,804" [ref=e271]
+              - cell "0 估算" [ref=e272]
+              - cell "57,946" [ref=e273]
+              - cell "0 估算" [ref=e274]
+              - cell "0" [ref=e275]
+              - cell "0.0%" [ref=e276]
+            - row "演示用户（demo） 45 9,896 0 估算 4,960 0 估算 3 6.7%" [ref=e277]:
+              - cell "演示用户（demo）" [ref=e278]
+              - cell "45" [ref=e279]:
+                - generic [ref=e281]: "45"
+              - cell "9,896" [ref=e285]
+              - cell "0 估算" [ref=e286]
+              - cell "4,960" [ref=e287]
+              - cell "0 估算" [ref=e288]
+              - cell "3" [ref=e289]
+              - cell "6.7%" [ref=e290]

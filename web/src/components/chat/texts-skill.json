@@ -1,0 +1,48 @@
+{
+  "_comment": "迭代 10 对话页技能交互文案（T19：@候选浮层/技能 chip/保存为技能；PRD §7.2 对话页口径 + US-7/R10-18）。独立文件不动既有 chat/texts.json（T17 封盘外文件避让串行链冲突）；JSON 豁免硬编码扫描同 kb/skill 先例。业务数据（技能名/code/描述/触发词/草稿正文）一律来自接口。",
+  "mention": {
+    "loading": "候选加载中…",
+    "empty": "无匹配技能（仅展示已授权且已启用的技能）",
+    "hint_nav": "↑↓ 选择 · Enter 插入 · Esc 关闭",
+    "title": "技能",
+    "search_placeholder": "搜索技能",
+    "group_recent": "最近使用",
+    "group_all": "全部",
+    "meta_count": "{n} 项",
+    "hint_multi": "↑↓ 移动 · Enter 勾选 · Esc 返回菜单",
+    "selected_count": "已选 {n} 项",
+    "selected_hint": "发送时按文本内 @code 解析",
+    "clear": "清空",
+    "done": "完成",
+    "upload_action": "上传技能包安装",
+    "upload_title": "没有需要的技能？直接上传安装：",
+    "upload_success": "技能包已上传落库，审核通过并启用后即可 @ 使用",
+    "upload_not_zip": "请选择 .zip 技能包文件",
+    "upload_pick_title": "选择技能包"
+  },
+  "chip": {
+    "remove_title": "移除该技能",
+    "prefix": "@"
+  },
+  "draft": {
+    "entry": "保存为技能",
+    "dialog_title": "保存为技能草稿",
+    "field_name": "技能 code（选填）",
+    "name_placeholder": "小写字母/数字/中划线，留空自动生成",
+    "field_description": "描述（选填）",
+    "description_placeholder": "一句话说明该技能用途",
+    "submit": "生成草稿",
+    "submitting": "生成中…",
+    "cancel": "取消",
+    "draft_title": "SKILL.md 草稿",
+    "draft_hint": "将草稿另存为 SKILL.md 并打包 zip，前往「技能管理」页上传安装（草稿不落库，上传为唯一入口）。",
+    "copy": "复制草稿",
+    "copied": "草稿已复制",
+    "download": "下载 .md",
+    "done": "完成",
+    "err_40301": "当前账号无技能管理权限，请联系管理员",
+    "err_40401": "消息不存在或已被删除",
+    "err_fallback": "草稿生成失败，请稍后重试",
+    "download_name_prefix": "SKILL-"
+  }
+}

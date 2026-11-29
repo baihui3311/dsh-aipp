@@ -1,0 +1,14 @@
+{
+  "browse": {
+    "count": "个应用",
+    "view_card": "卡片",
+    "view_list": "列表",
+    "btn_start": "发起对话",
+    "btn_open": "打开看板",
+    "tag_webapp": "已绑定看板",
+    "tag_tools_on": "数据查询工具已启用",
+    "tag_tools_off": "纯对话应用",
+    "empty": "该分类下暂无上架应用",
+    "no_desc": "该应用未配置使用说明，点「发起对话」直接提问即可。"
+  }
+}

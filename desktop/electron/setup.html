@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>M10 Agent - 连接服务器</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        background: #f5f5f7;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        -webkit-user-select: none;
+      }
+      .card {
+        width: 360px;
+        background: #fff;
+        border: 1px solid #ececef;
+        border-radius: 20px;
+        padding: 32px 28px;
+        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+      }
+      h1 {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: 1px;
+        color: #1d1d1f;
+        text-align: center;
+      }
+      .sub {
+        margin-top: 6px;
+        font-size: 13px;
+        color: #86868b;
+        text-align: center;
+        line-height: 1.6;
+      }
+      input {
+        margin-top: 22px;
+        width: 100%;
+        padding: 10px 14px;
+        font-size: 14px;
+        color: #1d1d1f;
+        border: 1px solid #d9d9de;
+        border-radius: 12px;
+        outline: none;
+        transition: border-color 0.15s;
+      }
+      input:focus { border-color: #1d1d1f; }
+      button {
+        margin-top: 14px;
+        width: 100%;
+        padding: 10px 0;
+        font-size: 14px;
+        font-weight: 600;
+        color: #fff;
+        background: #1d1d1f;
+        border: none;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: background 0.15s;
+      }
+      button:hover { background: #3a3a3c; }
+      button:disabled { background: #ececef; color: #b8b8bd; cursor: default; }
+      #msg {
+        margin-top: 14px;
+        min-height: 18px;
+        font-size: 12.5px;
+        line-height: 1.6;
+        text-align: center;
+        color: #86868b;
+      }
+      #msg.ok { color: #1d1d1f; }
+      #msg.err { color: #c2410c; }
+      /* 2.1.67 自绘窗控：顶部拖拽条 + 最小化/关闭（窗控同款悬停） */
+      .titlebar {
+        position: fixed;
+        top: 0; left: 0; right: 0;
+        height: 36px;
+        display: flex;
+        justify-content: flex-end;
+        -webkit-app-region: drag;
+      }
+      .wbtn {
+        width: 46px;
+        height: 36px;
+        border: none;
+        background: transparent;
+        color: #1d1d1f;
+        font-size: 13px;
+        cursor: pointer;
+        -webkit-app-region: no-drag;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .wbtn:hover { background: rgba(0,0,0,0.1); }
+      .wbtn.wclose:hover { background: #e81123; color: #fff; }
+    </style>
+  </head>
+  <body>
+    <div class="titlebar">
+      <button class="wbtn" id="wmin" title="最小化">&#x2500;</button>
+      <button class="wbtn wclose" id="wclose" title="关闭">&#x2715;</button>
+    </div>
+    <div style="position: fixed; top: 0; left: 0; right: 0; height: 36px; -webkit-app-region: drag"></div>
+    <div class="card">
+      <h1>M10 Agent</h1>
+      <p class="sub">输入服务器地址，例如 192.168.1.10:8100</p>
+      <input id="url" placeholder="https://服务器IP（如 https://192.168.10.3）" spellcheck="false" />
+      <button id="go">连　接</button>
+      <p id="msg"></p>
+    </div>
+    <script>
+      const msg = document.getElementById('msg')
+      const btn = document.getElementById('go')
+      const input = document.getElementById('url')
+
+      window.m10.current().then((u) => {
+        if (u) input.value = u
+        input.focus()
+      })
+
+      async function go() {
+        btn.disabled = true
+        msg.className = ''
+        msg.textContent = '正在连接…'
+        document.getElementById('wmin').addEventListener('click', () => window.m10Window && window.m10Window.minimize())
+        document.getElementById('wclose').addEventListener('click', () => window.m10Window && window.m10Window.close())
+        const r = await window.m10.connect(input.value)
+        btn.disabled = false
+        if (r.ok) {
+          msg.className = 'ok'
+          msg.textContent = r.msg + '，正在进入…'
+          return
+        }
+        msg.className = 'err'
+        msg.textContent = r.msg
+      }
+
+      btn.addEventListener('click', go)
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') go()
+      })
+    </script>
+  </body>
+</html>
