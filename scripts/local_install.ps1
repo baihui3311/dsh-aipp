@@ -27,9 +27,13 @@ if (-not (Test-Path $EnvFile)) {
     @"
 APP_DB_KIND=sqlite
 APP_DB_PATH=data/m10agent.db
-REDIS_ENABLED=
+ERP_SERVER=localhost,1433
+ERP_DATABASE=M10CloudBH
+ERP_USER=readonly_user
+ERP_PASSWORD=ChangeMe#123
 "@ | Out-File -FilePath $EnvFile -Encoding utf8
-    Write-Host "    .env created with SQLite defaults."
+    Write-Host "    .env created with SQLite defaults + ERP placeholders."
+    Write-Host "    NOTE: Edit .env to set real ERP credentials for seed 008 datasource registration."
 } else {
     Write-Host "    .env exists, left untouched."
 }
