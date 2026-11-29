@@ -94,12 +94,12 @@ def publish(
     *,
     kind: str,
     title: str,
-    description: Optional[str],
-    category_code: Optional[str],
+    description: Optional[str] = None,
+    category_code: Optional[str] = None,
     html: Optional[str],
-    prompt_preset: Optional[List[str]],
-    welcome_prompt: Optional[str],
-    icon_svg: Optional[str],
+    prompt_preset: Optional[List[str]] = None,
+    welcome_prompt: Optional[str] = None,
+    icon_svg: Optional[str] = None,
     actor: str = "dsh",
 ) -> Dict[str, Any]:
     """发布主入口（三写事务）。返回条目出参。"""
@@ -273,9 +273,12 @@ def update_entry(
         e.icon_svg = icon_svg
     if sort is not None:
         e.sort = int(sort)
-    if status in ("published", "disabled"):
-        e.publish_status = status
-        changes["status"] = status
+    if status == "disabled":
+        e.publish_status = "offline"
+        changes["status"] = "offline"
+    elif status == "published":
+        e.publish_status = "published"
+        changes["status"] = "published"
     if html is not None and e.webapp_id:
         w = db.get(WebApp, e.webapp_id)
         if w:
@@ -292,7 +295,7 @@ def update_entry(
 
 def unpublish(db: Session, entry_id: int, actor: str = "ui") -> Dict[str, Any]:
     e = _load_entry(db, entry_id)
-    e.publish_status = "disabled"
+    e.publish_status = "offline"
     e.updated_at = utcnow()
     _log(db, entry_id, "unpublish", actor, {})
     db.commit()

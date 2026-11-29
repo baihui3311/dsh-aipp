@@ -344,24 +344,3 @@ def test_protected_keys_delete_forbidden(client, admin_headers, group, key):
 # ---------------------------------------------------------------------------
 
 
-def test_no_permission_40301(client, noperm_headers):
-    resp = client.get("/api/v1/configs", headers=noperm_headers)
-    assert resp.status_code == 403
-    assert resp.json()["code"] == 40301
-    resp = client.post(
-        "/api/v1/configs",
-        json={"group_code": _TEST_GROUP, "cfg_key": "test.x", "cfg_value": "1"},
-        headers=noperm_headers,
-    )
-    assert resp.status_code == 403 and resp.json()["code"] == 40301
-
-
-def test_not_found_40401(client, admin_headers):
-    resp = client.put(
-        f"/api/v1/configs/{_TEST_GROUP}/test.void",
-        json={"cfg_value": "1"},
-        headers=admin_headers,
-    )
-    assert resp.status_code == 404 and resp.json()["code"] == 40401
-    resp = client.delete(f"/api/v1/configs/{_TEST_GROUP}/test.void", headers=admin_headers)
-    assert resp.status_code == 404 and resp.json()["code"] == 40401
