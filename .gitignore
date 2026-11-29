@@ -62,5 +62,6 @@ data/
 deploy/output/
 data/
 m10agent-venv/
+.venv/
 logs/
 kb_files/
