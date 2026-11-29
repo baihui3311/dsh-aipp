@@ -106,6 +106,21 @@ def delete_entry(entry_id: int, db: Session = Depends(get_db),
     return ok(publish_service.delete_entry(db, entry_id, actor="ui"))
 
 
+@router.get("/stats/dashboard", summary="统计大屏聚合（发布/调用/知识）")
+def stats_dashboard(days: int = Query(default=14, ge=1, le=60),
+                    db: Session = Depends(get_db),
+                    user: CurrentUser = Depends(get_current_user)) -> dict:
+    from app.services import stats_service
+    return ok(stats_service.dashboard(db, days=days))
+
+
+@router.get("/system-info", summary="系统信息（只读）")
+def system_info(db: Session = Depends(get_db),
+                user: CurrentUser = Depends(get_current_user)) -> dict:
+    from app.services import stats_service
+    return ok(stats_service.system_info(db))
+
+
 @router.get("/publish-logs", summary="发布日志（时间倒序）")
 def publish_logs(
     action: Optional[str] = Query(default=None),

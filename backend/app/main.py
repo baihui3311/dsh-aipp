@@ -107,7 +107,8 @@ _web_dist = _resolve_web_dist()
 if _web_dist is not None:
     _dist_resolved = _web_dist.resolve()
 
-    app.mount("/assets", StaticFiles(directory=_web_dist / "assets"), name="spa-assets")
+    if (_web_dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=_web_dist / "assets"), name="spa-assets")
 
     @app.get("/{spa_path:path}", include_in_schema=False)
     def spa_fallback(spa_path: str) -> FileResponse:
