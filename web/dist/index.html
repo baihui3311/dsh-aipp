@@ -366,7 +366,7 @@ const VIEWS = {
   publish: vPublish,
   stats: vStats,
   system: vSystem,
-  taxonomy: () => vTable('/sys-catalog/categories', [{h:'code',k:'code'},{h:'名称',k:'name'},{h:'id',k:'id'}], '分类与菜单','无授权概念，仅发布匹配与浏览分组（编辑/排序走后续迭代）','categories'),
+  taxonomy: () => vTable('/sys/categories', [{h:'code',k:'code'},{h:'名称',k:'name'},{h:'id',k:'id'}], '分类与菜单','无授权概念，仅发布匹配与浏览分组（编辑/排序走后续迭代）',null),
   datasources: () => vDatasources(),
   views: () => vTable('/datasources/views', [{h:'名称',k:'view_name'},{h:'状态',k:'status'}], '视图与模板','五道关：语法/权限/行级/白名单/审计','items'),
   kb: () => vKb(),
