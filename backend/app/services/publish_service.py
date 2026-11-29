@@ -110,8 +110,8 @@ def publish(
     category_id = _resolve_category(db, category_code)
     now = utcnow()
 
-    agent_code: Optional[str] = None
     webapp_id: Optional[int] = None
+    agent_code: Optional[str] = None
     if kind == "agent":
         code = "dsh-" + "".join(ch for ch in title if ch.isalnum())[:48] or f"dsh-{int(now.timestamp())}"
         row_agent = db.scalar(select(Agent).where(Agent.tenant_id == TENANT, Agent.code == code))
@@ -132,6 +132,7 @@ def publish(
             raise BizError(BizCode.PARAM_INVALID, "kind=webapp/app/board 须提供 html", 400)
         w = _next_webapp(db, title=title, description=description, html=html, source="dsh-session")
         webapp_id = int(w.id)
+        agent_code = f"webapp-{webapp_id}"  # NOT NULL+唯一约束占位（弱引用语义）
 
     entry = AppEntry(
         tenant_id=TENANT,

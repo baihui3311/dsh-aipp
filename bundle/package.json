@@ -1,0 +1,10 @@
+{
+  "name": "dsh-plugin-m10",
+  "version": "1.0.0",
+  "description": "M10 Publisher (single-user DSH companion) — mounts the m10 MCP stdio server exposing 14 tools (publish/categories/kb/memory/ds_query/doc_read/report_export/guard)",
+  "private": true,
+  "engines": {
+    "dsh": ">=0.2.0-rc.2"
+  },
+  "dsh.bundle.patch": "./cordis.patch.yml"
+}
