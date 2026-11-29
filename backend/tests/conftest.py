@@ -45,7 +45,6 @@ from app.core.database import SessionLocal
 from app.core.redis_client import get_redis
 from app.main import app
 from app.core.config import settings
-from app.services import model_channel_service, security_service
 
 
 def clear_redis_keys(*patterns: str) -> None:
@@ -109,7 +108,7 @@ def startup_purge_anchor_guard():
         db.commit()
     finally:
         db.close()
-    security_service.reset_cache()
+    pass  # 安全策略缓存已随域删除
     yield
     db = SessionLocal()
     try:
@@ -119,7 +118,7 @@ def startup_purge_anchor_guard():
         db.commit()
     finally:
         db.close()
-    security_service.reset_cache()
+    pass  # 安全策略缓存已随域删除
 
 
 @pytest.fixture(scope="session")
@@ -185,7 +184,7 @@ def default_channel_model_name_isolation():
         db.commit()
     finally:
         db.close()
-    model_channel_service.reset_cache()
+    pass  # 通道缓存已随域删除
     yield
     db = SessionLocal()
     try:
@@ -197,7 +196,7 @@ def default_channel_model_name_isolation():
             db.commit()
     finally:
         db.close()
-    model_channel_service.reset_cache()
+    pass  # 通道缓存已随域删除
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -218,9 +217,9 @@ def default_channel_tuning_reset():
         db.commit()
     finally:
         db.close()
-    model_channel_service.reset_cache()
+    pass  # 通道缓存已随域删除
     yield
-    model_channel_service.reset_cache()
+    pass  # 通道缓存已随域删除
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -283,10 +282,10 @@ def security_policy_isolation():
     """用例级隔离：每用例前后恢复默认策略行并清空进程内策略缓存（D5-1 缓存口径下，
     SQL 直改/接口改策略均不得跨用例泄漏）。"""
     _reset_policy_row()
-    security_service.reset_cache()
+    pass  # 安全策略缓存已随域删除
     yield
     _reset_policy_row()
-    security_service.reset_cache()
+    pass  # 安全策略缓存已随域删除
 
 
 def login(client: TestClient, username: str, password: str) -> dict:
@@ -1006,36 +1005,6 @@ def bizds_headers(bizds_token: str) -> dict:
 # 迭代 11 / T02 联网搜索夹具：测试会话期 websearch.provider 统一置 none，
 # 既有用例工具装配断言（test_tool_loop 等 4 工具清单）零漂移；web_search 用例自管
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture(scope="session", autouse=True)
-def channel_key_decrypt_stub():
-    """迭代 11：pytest 进程替身化模型通道密钥解密层。
-
-    生产通道密文由 8100 服务（NSSM LocalSystem）经 UI 写入——DPAPI 用户作用域
-    绑定 LocalSystem，pytest 进程（Administrator）CryptUnprotectData 必然失败
-    （NTE_BAD_KEYSET，#23 密文还原为服务作用域后即如此）。对话类用例的 LLM 网关
-    本就 monkeypatch 替身，密钥明文无人消费；此处仅放行解密层，通道解析/缓存/
-    停用/双通道语义仍走真实代码。解密失败才替身——test_model_channel 进程内
-    自行加密的密文仍走真实解密，断言 Bearer 明文不受影响。
-    """
-    from app.core.config import settings
-    from app.core.dpapi import DpapiError
-    from app.services import model_channel_service
-
-    original = model_channel_service._decrypt_key
-
-    def _decrypt_or_dummy(row):
-        try:
-            return original(row)
-        except DpapiError:
-            # 替身取 settings 口径（种子通道密钥=settings 口径，test_model_channel
-            # 默认/双通道断言可对齐）；测试自加密密文仍走真实解密不受影响。
-            return settings.deepseek_api_key
-
-    model_channel_service._decrypt_key = _decrypt_or_dummy
-    yield
-    model_channel_service._decrypt_key = original
 
 
 @pytest.fixture(scope="session", autouse=True)
