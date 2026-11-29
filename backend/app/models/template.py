@@ -36,6 +36,6 @@ class SqlTemplate(Base):
     # [{name,type,required,pattern?,example?}]（D4-9④）
     params_json: Mapped[str] = mapped_column(NVARCHAR(None))
     status: Mapped[str] = mapped_column(NVARCHAR(20), default="active")
-    created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("sys_user.id"), default=None)
+    created_by: Mapped[Optional[int]] = mapped_column(default=None)
     created_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)

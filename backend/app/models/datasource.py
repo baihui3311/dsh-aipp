@@ -40,7 +40,7 @@ class Datasource(Base):
     last_test_at: Mapped[Optional[datetime]] = mapped_column(DATETIME2(3), default=None)
     last_test_reason: Mapped[Optional[str]] = mapped_column(NVARCHAR(20), default=None)
     remark: Mapped[Optional[str]] = mapped_column(NVARCHAR(200), default=None)
-    created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("sys_user.id"), default=None)
+    created_by: Mapped[Optional[int]] = mapped_column(default=None)
     created_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)
 
@@ -67,7 +67,7 @@ class DatasourceView(Base):
     # NULL=未登记不参与行级过滤；CK_dv_scope_col 保证 ISJSON
     scope_column_json: Mapped[Optional[str]] = mapped_column(NVARCHAR(500), default=None)
     status: Mapped[str] = mapped_column(NVARCHAR(20), default="active")
-    registered_by: Mapped[Optional[int]] = mapped_column(ForeignKey("sys_user.id"), default=None)
+    registered_by: Mapped[Optional[int]] = mapped_column(default=None)
     registered_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)
     unregistered_at: Mapped[Optional[datetime]] = mapped_column(DATETIME2(3), default=None)
 
@@ -86,7 +86,7 @@ class DatasourceGrant(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(default=1)
-    user_id: Mapped[int] = mapped_column(ForeignKey("sys_user.id"))
+    user_id: Mapped[int] = mapped_column()
     datasource_id: Mapped[int] = mapped_column(ForeignKey("datasource.id"))
     created_by: Mapped[Optional[int]] = mapped_column(default=None)
     created_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)

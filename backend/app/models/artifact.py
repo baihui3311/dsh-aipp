@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, NVARCHAR
+from sqlalchemy import BigInteger, Boolean, NVARCHAR
 from sqlalchemy.dialects.mssql import DATETIME2
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,10 +28,10 @@ class Artifact(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(default=1)
     # 归属会话（归属校验经 session → user，D4-8）
-    session_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("chat_session.id"))
+    session_id: Mapped[int] = mapped_column(BigInteger)
     # 关联 assistant 消息（终态回填；流进行中为 NULL，D4-6④）
     message_id: Mapped[Optional[int]] = mapped_column(
-        BigInteger, ForeignKey("chat_message.id"), default=None
+        BigInteger, default=None
     )
     kind: Mapped[str] = mapped_column(NVARCHAR(20), default="data_table")
     title: Mapped[str] = mapped_column(NVARCHAR(200))  # 表格标题=视图/模板中文名
@@ -42,5 +42,5 @@ class Artifact(Base):
     truncated: Mapped[bool] = mapped_column(Boolean, default=False)
     # {"columns":[{name,data_type}],"rows":[[...]]}（≤100 行，行数据内嵌）
     meta_json: Mapped[str] = mapped_column(NVARCHAR(None))
-    created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("sys_user.id"), default=None)
+    created_by: Mapped[Optional[int]] = mapped_column(default=None)
     created_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)

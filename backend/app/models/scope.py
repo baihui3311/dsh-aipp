@@ -25,7 +25,7 @@ class UserDataScope(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(default=1)
-    user_id: Mapped[int] = mapped_column(ForeignKey("sys_user.id"))
+    user_id: Mapped[int] = mapped_column()
     datasource_id: Mapped[int] = mapped_column(ForeignKey("datasource.id"))
     scope_type: Mapped[str] = mapped_column(NVARCHAR(20))
     scope_json: Mapped[str] = mapped_column(NVARCHAR(None))     # 值集数组（ISJSON 约束）
