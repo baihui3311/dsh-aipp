@@ -1,0 +1,8 @@
+{
+  "name": "m10-glue",
+  "version": "1.0.0",
+  "description": "M10 Publisher glue: /m10 command (list published items) + host-side wiring",
+  "private": true,
+  "type": "module",
+  "main": "index.js"
+}

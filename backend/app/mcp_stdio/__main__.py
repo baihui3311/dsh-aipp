@@ -121,6 +121,9 @@ TOOLS = [
 # ---------------------------------------------------------------------------
 
 
+from sqlalchemy import text as _t  # noqa: E402  （resources 处理器用）
+
+
 def _db():
     from app.core.database import SessionLocal
     return SessionLocal()
@@ -442,7 +445,7 @@ def main() -> int:
         if method == "initialize":
             _write({"jsonrpc": "2.0", "id": req_id, "result": {
                 "protocolVersion": msg.get("params", {}).get("protocolVersion") or PROTOCOL_VERSION,
-                "capabilities": {"tools": {}},
+                "capabilities": {"tools": {}, "resources": {"subscribe": False, "listChanged": False}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
                 "instructions": SERVER_INSTRUCTIONS,
             }})
@@ -451,6 +454,38 @@ def main() -> int:
         elif method == "ping":
             if is_req:
                 _write({"jsonrpc": "2.0", "id": req_id, "result": {}})
+        elif method == "resources/list":
+            if is_req:
+                db = _db()
+                try:
+                    rows = db.execute(_t("SELECT id, file_name FROM kb_doc WHERE tenant_id = 1 AND is_active = 1 ORDER BY id")).all()
+                    _write({"jsonrpc": "2.0", "id": req_id, "result": {"resources": [
+                        {"uri": f"m10://kb/{r[0]}", "name": r[1] or f"kb-doc-{r[0]}",
+                         "mimeType": "text/plain", "description": "M10 知识库文档"} for r in rows]}})
+                except Exception as exc:
+                    _error(req_id, -32000, f"{type(exc).__name__}: {exc}")
+                finally:
+                    db.close()
+        elif method == "resources/read":
+            if is_req:
+                uri = (msg.get("params") or {}).get("uri", "")
+                try:
+                    doc_id = int(uri.rsplit("/", 1)[-1])
+                except ValueError:
+                    _error(req_id, -32002, f"无效资源 URI：{uri}")
+                    continue
+                db = _db()
+                try:
+                    rows = db.execute(_t(
+                        "SELECT content FROM kb_chunk WHERE tenant_id = 1 AND doc_id = :did ORDER BY id"), {"did": doc_id}).all()
+                    sep = chr(10) * 2
+                    body = sep.join(r[0] for r in rows if r[0])
+                    _write({"jsonrpc": "2.0", "id": req_id, "result": {"contents": [
+                        {"uri": uri, "mimeType": "text/plain", "text": body or ""}]}})
+                except Exception as exc:
+                    _error(req_id, -32000, f"{type(exc).__name__}: {exc}")
+                finally:
+                    db.close()
         elif method == "tools/list":
             if is_req:
                 _write({"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}})
