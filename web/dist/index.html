@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M10 发布台</title>
+<style>
+  /* DSH 设计 token（ui-theme 源码实测复刻） */
+  :root{
+    --bg:#ffffff; --platform:#F5F6F7; --sidebar:#F9FAFB;
+    --nav-hover:#F1F3F5; --nav-active:#EBEEF2;
+    --label:#0F1115; --label-2:#61666B; --label-3:#81858C; --caption:#ADB2B8;
+    --ds:#4176E6; --ds-50:#EDF3FE; --ds-100:#E4EDFD;
+    --line-1:rgba(0,0,0,.04); --line-2:rgba(0,0,0,.1); --line-3:rgba(0,0,0,.12); --line-4:rgba(0,0,0,.16);
+    --ok:#15803d; --ok-bg:#E6FAED; --warn:#DD8629; --warn-bg:#FEF5E7; --err:#DC2626; --err-bg:#FEF2F2;
+    --idle:#D4D4D4; --hover-a:rgba(38,49,72,.06); --toast:#353638;
+    --r-sm:8px; --r-md:12px; --r-lg:16px; --r-xl:20px; --r-panel:28px;
+    --font:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+    --code:'SF Mono','JetBrains Mono',Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:var(--font);font-size:14px;color:var(--label);background:var(--platform);}
+  #app{display:flex;height:100vh;}
+  .side{width:212px;flex:none;background:var(--sidebar);border-right:0.5px solid var(--line-2);display:flex;flex-direction:column;padding:14px 10px 10px;}
+  .logo{display:flex;align-items:center;gap:9px;padding:2px 10px 14px;}
+  .logo .mark{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,#4176E6,#7AAAFF);display:flex;align-items:center;justify-content:center;color:#fff;font-family:Montserrat,var(--font);font-weight:500;font-size:11px;}
+  .logo b{font-size:14.5px;font-weight:600;} .logo .en{display:block;font-size:10px;color:var(--caption);letter-spacing:1px;font-family:Montserrat,var(--font);}
+  .newbtn{margin:0 6px 12px;background:var(--label);color:var(--bg);border-radius:12px;padding:8px 12px;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;cursor:pointer;border:0;text-align:left;}
+  .newbtn:hover{background:#43454A;}
+  .nav-cap{font-size:11px;color:var(--caption);letter-spacing:1.5px;padding:12px 10px 5px;font-weight:500;}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:12px;font-size:13.5px;color:var(--label-2);cursor:pointer;margin-bottom:1px;font-weight:500;}
+  .nav-item:hover{background:var(--nav-hover);}
+  .nav-item.active{background:var(--nav-active);color:var(--label);}
+  .nav-item.active svg{color:var(--ds);}
+  .nav-item svg{width:16px;height:16px;flex:none;}
+  .nav-foot{margin-top:auto;padding:10px;font-size:11px;color:var(--caption);display:flex;align-items:center;gap:8px;}
+  .nav-foot .okdot{width:7px;height:7px;border-radius:50%;background:var(--ok);}
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;}
+  .phead{height:50px;flex:none;background:var(--bg);border-bottom:0.5px solid var(--line-2);display:flex;align-items:center;gap:12px;padding:0 22px;}
+  .phead b{font-size:15px;font-weight:600;}
+  .phead .sub{font-size:12.5px;color:var(--label-3);}
+  .phead .acts{margin-left:auto;display:flex;gap:8px;align-items:center;}
+  .chip.pill{height:auto;padding:2px 10px;font-size:11.5px;}
+  .uavatar{width:26px;height:26px;border-radius:50%;background:var(--nav-active);display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;color:var(--label-2);}
+  .content{flex:1;overflow:auto;padding:20px 24px;}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 16px;border-radius:12px;font-size:13px;font-weight:500;cursor:pointer;border:0;background:transparent;color:var(--label-2);}
+  .btn.pri{background:var(--label);color:var(--bg);} .btn.pri:hover{background:#43454A;}
+  .btn.info{background:var(--ds);color:#fff;}
+  .btn.outl{border:0.5px solid var(--line-3);background:var(--bg);}
+  .btn.ghost:hover{background:var(--hover-a);}
+  .btn.danger{color:var(--err);} .btn.danger:hover{background:var(--err-bg);}
+  .btn.sm{height:28px;padding:0 12px;font-size:12.5px;border-radius:8px;}
+  .chip{height:28px;padding:0 13px;border-radius:8px;font-size:12.5px;font-weight:500;color:var(--label-2);display:inline-flex;align-items:center;gap:5px;cursor:pointer;border:0;background:transparent;}
+  .chip:hover{background:var(--hover-a);}
+  .chip.on{background:var(--nav-active);color:var(--label);}
+  .chip .n{font-size:11px;color:var(--caption);font-weight:400;}
+  .seg{display:inline-flex;background:var(--platform);border-radius:12px;padding:3px;gap:2px;}
+  .seg .s{height:28px;padding:0 13px;border-radius:9px;font-size:12.5px;font-weight:500;color:var(--label-2);display:inline-flex;align-items:center;cursor:pointer;border:0;background:transparent;white-space:nowrap;}
+  .seg .s.on{background:var(--bg);color:var(--label);box-shadow:0 2px 4px rgba(0,0,0,.05);}
+  .search{height:32px;border-radius:12px;border:0.5px solid var(--line-2);background:var(--bg);padding:0 13px;font-size:13px;color:var(--label-2);min-width:200px;font-family:var(--font);outline:none;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:14px;}
+  .pcard{border-radius:20px;background:var(--bg);box-shadow:0 0 0 0.5px var(--line-4),0 3px 8px rgba(0,0,0,.03),0 0 16px rgba(0,0,0,.02);overflow:hidden;cursor:pointer;position:relative;}
+  .pcard:hover{box-shadow:0 0 0 0.5px var(--line-4),0 4px 16px rgba(0,0,0,.03),0 0 24px rgba(0,0,0,.03);}
+  .pcard .top{height:62px;display:flex;align-items:center;padding:0 14px;gap:11px;}
+  .tile{width:40px;height:40px;border-radius:10px;background:#F5F6F7;border:0.5px solid var(--line-2);display:flex;align-items:center;justify-content:center;flex:none;}
+  .pcard .tt{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px;}
+  .pcard .ds{font-size:11.5px;color:var(--label-3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:148px;}
+  .pcard .body{padding:8px 13px 0;display:flex;gap:6px;flex-wrap:wrap;}
+  .pcard .foot{display:flex;align-items:center;gap:6px;padding:9px 12px 11px;margin-top:9px;border-top:0.5px solid var(--line-1);}
+  .pcard .when{font-size:11px;color:var(--caption);margin-right:auto;font-family:var(--code);}
+  .mbtn{height:26px;padding:0 11px;border-radius:8px;font-size:11.5px;font-weight:500;display:inline-flex;align-items:center;cursor:pointer;border:0;background:transparent;color:var(--label-2);}
+  .mbtn.pri{background:var(--label);color:var(--bg);}
+  .mbtn.info{background:var(--ds);color:#fff;}
+  .mbtn.gh:hover{background:var(--hover-a);}
+  .tag{font-size:10.5px;color:var(--label-3);background:#F5F6F7;border-radius:4px;padding:1px 6px;}
+  .pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:500;}
+  .pill .dot{width:6px;height:6px;border-radius:50%;}
+  .st-ok{background:var(--ok-bg);color:var(--ok);} .st-off{background:#F5F6F7;color:var(--label-2);}
+  .st-err{background:var(--err-bg);color:var(--err);} .st-warn{background:var(--warn-bg);color:var(--warn);}
+  .dots{color:var(--label-3);letter-spacing:2px;font-weight:700;cursor:pointer;padding:0 4px;border:0;background:transparent;font-size:13px;}
+  .tblcard{background:var(--bg);border-radius:16px;box-shadow:0 0 0 0.5px var(--line-2);overflow:hidden;}
+  table.tbl{width:100%;border-collapse:collapse;font-size:12.5px;}
+  table.tbl th{background:transparent;text-align:left;padding:9px 14px;font-weight:500;color:var(--caption);font-size:11.5px;border-bottom:0.5px solid var(--line-2);white-space:nowrap;}
+  table.tbl td{padding:9px 14px;border-bottom:0.5px solid var(--line-1);color:var(--label-2);}
+  table.tbl tr:last-child td{border-bottom:none;}
+  table.tbl tr:hover td{background:var(--hover-a);}
+  .code{font-family:var(--code);font-size:11.5px;}
+  .kpi{background:var(--bg);border-radius:20px;border:0.5px solid var(--line-4);padding:13px 16px;}
+  .kpi .v{font-size:19px;font-weight:700;} .kpi .k{font-size:11.5px;color:var(--label-3);margin-top:2px;}
+  .banner{display:flex;align-items:center;gap:10px;background:var(--ds-50);border:0.5px solid rgba(65,118,230,.25);color:#1e3a8a;border-radius:12px;padding:9px 14px;font-size:12.5px;margin-bottom:14px;}
+  .empty{text-align:center;padding:56px 20px;color:var(--label-3);font-size:13px;background:var(--bg);border-radius:20px;border:0.5px dashed var(--line-3);}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--toast);color:var(--bg);font-size:12.5px;font-weight:500;border-radius:12px;padding:9px 18px;z-index:99;box-shadow:0 4px 12px rgba(0,0,0,.2);display:none;}
+  .menu{position:absolute;z-index:30;width:150px;background:rgba(248,249,250,.92);backdrop-filter:blur(40px) saturate(150%);border-radius:16px;padding:4px;box-shadow:0 0 0 0.5px var(--line-1),0 3px 8px rgba(0,0,0,.03),0 0 16px rgba(0,0,0,.02);}
+  .menu .mi{height:32px;border-radius:12px;display:flex;align-items:center;padding:0 11px;font-size:12.5px;color:var(--label-2);cursor:pointer;font-weight:500;}
+  .menu .mi:hover{background:var(--hover-a);}
+  .menu .mi.dg{color:var(--err);}
+  .mask{position:fixed;inset:0;background:rgba(0,0,0,.24);z-index:40;}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:404px;background:var(--bg);z-index:50;border-radius:28px 0 0 28px;box-shadow:0 12px 32px rgba(0,0,0,.08);display:flex;flex-direction:column;}
+  .drawer .dh{padding:16px 20px;border-bottom:0.5px solid var(--line-2);display:flex;align-items:center;gap:10px;}
+  .drawer .db{flex:1;overflow:auto;padding:16px 20px;}
+  .drawer .df{padding:12px 20px;border-top:0.5px solid var(--line-2);display:flex;gap:8px;}
+  .modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:470px;background:var(--bg);z-index:50;border-radius:28px;box-shadow:0 12px 32px rgba(0,0,0,.08);}
+  .mh{padding:15px 20px;border-bottom:0.5px solid var(--line-2);font-weight:600;font-size:14.5px;display:flex;}
+  .mb{padding:16px 20px;} .mf{padding:12px 20px;border-top:0.5px solid var(--line-2);display:flex;gap:8px;justify-content:flex-end;}
+  .field{margin-bottom:12px;} .field label{display:block;font-size:12px;font-weight:500;color:var(--label-2);margin-bottom:5px;}
+  .field input,.field select,.field textarea{width:100%;height:32px;border:0.5px solid var(--line-2);border-radius:12px;padding:0 12px;font-size:13px;color:var(--label);background:var(--bg);font-family:var(--font);outline:none;}
+  .field textarea{height:auto;padding:9px 12px;}
+  .bars{display:flex;align-items:flex-end;gap:6px;height:110px;}
+  .bars i{flex:1;background:var(--ds-100);border-radius:4px 4px 0 0;}
+  .bars i.hot{background:var(--ds);} .bars i.today{background:#22C55E;}
+  .hbar{height:8px;border-radius:4px;background:var(--ds);min-width:4px;}
+  a{color:var(--ds);font-weight:500;text-decoration:none;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+/* ---------- DSH token 前端（发布台 SPA，无构建依赖） ---------- */
+const $app = document.getElementById('app');
+const $toast = document.getElementById('toast');
+function toast(t){ $toast.textContent=t; $toast.style.display='block'; clearTimeout(toast._h); toast._h=setTimeout(()=>{$toast.style.display='none';},2600); }
+async function api(path, opt){
+  const r = await fetch('/api/v1'+path, opt);
+  const j = await r.json();
+  if(j.code !== 0) throw new Error(j.message || ('HTTP '+r.status));
+  return j.data;
+}
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const KIND = {agent:['#4176E6','智能体'], webapp:['#0D9488','小程序'], app:['#7C3AED','应用'], board:['#DD8629','数据大屏']};
+const ICONS = {
+  agent:'<rect x="4" y="7" width="16" height="12" rx="3"/><circle cx="9" cy="13" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="13" r="1.3" fill="currentColor" stroke="none"/><path d="M12 7V4M8 4h8"/>',
+  webapp:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9h18"/>',
+  app:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  board:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>'
+};
+const NAV = [
+  {cap:'发布'},
+  {id:'gallery', name:'发布画廊', icon:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'},
+  {id:'publish', name:'发布管理', icon:'<path d="M4 6h16M4 12h16M4 18h10"/>'},
+  {cap:'数据与配置'},
+  {id:'taxonomy', name:'分类与菜单', icon:'<path d="M4 5h7v5H4zM13 5h7v5h-7zM4 14h7v5H4zM13 14h7v5h-7z"/>'},
+  {id:'datasources', name:'数据源', icon:'<ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'},
+  {id:'views', name:'视图与模板', icon:'<circle cx="12" cy="12" r="9"/><path d="M2.5 12h19M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>'},
+  {id:'kb', name:'知识库', icon:'<path d="M4 19V6a2 2 0 012-2h13v13H6a2 2 0 00-2 2zm0 0a2 2 0 002 2h13"/>'},
+  {cap:'系 统'},
+  {id:'stats', name:'统计大屏', icon:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>'},
+  {id:'logs', name:'日志', icon:'<path d="M5 4h14v17l-7-4-7 4z"/>'},
+  {id:'system', name:'系统信息', icon:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'},
+];
+let route = 'gallery';
+const gState = {cat:'all', kind:'all', q:''};
+const pState = {kind:'', status:'', q:''};
+
+function renderFrame(){
+  $app.innerHTML = `
+  <div class="side">
+    <div class="logo"><span class="mark">M10</span><span><b>发布台</b><span class="en">PUBLISHER</span></span></div>
+    <button class="newbtn" onclick="toast('在 DSH 会话中说「…发布到某分类」即可发布')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>去 DSH 发布</button>
+    ${NAV.map(n=>n.cap ? `<div class="nav-cap">${n.cap}</div>` :
+      `<div class="nav-item ${route===n.id?'active':''}" onclick="go('${n.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">${n.icon}</svg>${n.name}</div>`).join('')}
+    <div class="nav-foot"><span class="okdot"></span>v1.0 · SQLite WAL</div>
+  </div>
+  <div class="main"><div class="phead" id="phead"></div><div class="content" id="view"></div></div>`;
+}
+function go(id){ route=id; renderFrame(); VIEWS[id] ? VIEWS[id]() : (document.getElementById('view').innerHTML='<div class="empty">开发中</div>'); window.scrollTo(0,0); }
+function head(title, sub, acts=''){ document.getElementById('phead').innerHTML = `<b>${esc(title)}</b><span class="sub">${esc(sub||'')}</span><div class="acts">${acts}<span class="pill st-ok" style="background:#EDF3FE;color:#4176E6;">DSH 伴侣版 · 单用户</span><span class="uavatar">A</span></div>`; }
+
+/* ---------- S01 画廊 ---------- */
+async function vGallery(){
+  head('发布画廊','由 DSH 会话生成，一键发布到这里');
+  const v = document.getElementById('view');
+  v.innerHTML = `<div class="banner"><b>发布引导</b>在 DSH 会话中说「用 ds_query 查库存数据，生成库存周报并发布到计划类」，发布物会自动出现在下方。</div><div id="g-body">加载中…</div>`;
+  const data = await api('/gallery?category='+gState.cat+'&kind='+gState.kind+'&q='+encodeURIComponent(gState.q));
+  const body = document.getElementById('g-body');
+  const catChips = Object.entries(data.category_counts).map(([c,n]) =>
+    `<button class="chip ${gState.cat===c?'on':''}" onclick="gState.cat='${c}';vGallery()">${c==='none'?'未分类':c} <span class="n">${n}</span></button>`).join('');
+  const items = data.items.length ? data.items.map(i=>{
+    const [color,label] = KIND[i.kind]||['#81858C',i.kind];
+    return `<div class="pcard" style="${i.status==='disabled'?'opacity:.5':''}">
+      <div class="top"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.7">${ICONS[i.kind]||ICONS.app}</svg></span>
+      <span><div class="tt">${esc(i.title)}</div><div class="ds">${esc(i.description||'')}</div></span></div>
+      <div class="body"><span class="pill st-off"><span class="dot" style="background:${color}"></span>${label}</span><span class="tag">${esc(i.category)}</span><span class="tag">${esc(i.source||'')}</span></div>
+      <div class="foot"><span class="when">${esc((i.published_at||'').slice(5,10))}</span>
+      ${i.kind==='agent' ? `<button class="mbtn info" onclick="openAgent('${esc(i.agent_code||'')}',this)">在 DSH 打开</button>` : `<button class="mbtn pri" onclick="location.href='${i.preview_url}'">打开</button>`}
+      <button class="mbtn gh" onclick="showDetail(${i.id})">详情</button>
+      <button class="dots" onclick="entryMenu(event,${i.id},'${i.status}')">⋯</button></div></div>`;
+  }).join('') : `<div class="empty" style="grid-column:1/-1;"><b>还没有发布物</b><br>在 DSH 会话中说：<b>「生成一个库存周报小程序，发布到计划类」</b></div>`;
+  body.innerHTML = `
+    <div style="display:flex;gap:14px;align-items:flex-start;margin-bottom:16px;">
+      <div style="flex:1;display:flex;gap:6px;flex-wrap:wrap;">${catChips}</div>
+      <input class="search" placeholder="搜索发布物…" value="${esc(gState.q)}" oninput="gState.q=this.value;clearTimeout(window._qt);window._qt=setTimeout(vGallery,300)">
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+      <div class="seg">${['all','agent','webapp','app','board'].map(k=>`<button class="s ${gState.kind===k?'on':''}" onclick="gState.kind='${k}';vGallery()">${k==='all'?'全部类型':KIND[k][1]}</button>`).join('')}</div>
+      <span style="font-size:12px;color:var(--label-3);margin-left:auto;">${data.total} 个发布物</span>
+    </div>
+    <div class="grid">${items}</div>`;
+}
+async function openAgent(code, el){
+  const e = await api('/publish-entries?kind=agent');
+  const it = (e.items||[]).find(x=>x.agent_code===code);
+  const prompts = it ? (it.preset_prompts||[]) : [];
+  const p = prompts[0] || '';
+  if(p){ await navigator.clipboard.writeText(p); toast('已复制启动提示词，粘贴到 DSH 会话即可开始（preset: m10-'+code+' 若已挂载则直接选预设）'); }
+  else toast('该智能体暂无启动提示词');
+}
+let menuEl = null;
+function entryMenu(ev, id, status){
+  ev.stopPropagation();
+  if(menuEl){ menuEl.remove(); menuEl=null; }
+  const r = ev.target.getBoundingClientRect();
+  menuEl = document.createElement('div');
+  menuEl.className='menu'; menuEl.style.top=(r.bottom+window.scrollY+4)+'px'; menuEl.style.left=(r.left-110+window.scrollX)+'px';
+  menuEl.innerHTML = `<div class="mi" onclick="editEntry(${id})">编辑信息</div>
+    <div class="mi" onclick="hideMenu();api('/publish-entries/${id}',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'disabled'})}).then(()=>vGallery())">${status==='disabled'?'重新启用':'停用'}</div>
+    <div class="msep" style="height:0.5px;background:var(--line-2);margin:4px 6px;"></div>
+    <div class="mi dg" onclick="delEntry(${id})">删除</div>`;
+  document.body.appendChild(menuEl);
+  setTimeout(()=>document.addEventListener('click', hideMenu, {once:true}),0);
+}
+function hideMenu(){ if(menuEl){menuEl.remove();menuEl=null;} }
+async function delEntry(id){ hideMenu(); if(!confirm('确认删除该发布条目？（快照按血缘保留，日志留痕）'))return; await api('/publish-entries/'+id,{method:'DELETE'}); toast('已删除'); vGallery(); }
+async function showDetail(id){
+  const e = await api('/publish-entries/'+id);
+  const mask = document.createElement('div'); mask.className='mask'; mask.onclick=()=>{mask.remove();d.remove();};
+  const d = document.createElement('div'); d.className='drawer';
+  d.innerHTML = `<div class="dh"><b>${esc(e.title)}</b><span class="pill st-off">${esc(KIND[e.kind]?KIND[e.kind][1]:e.kind)}</span><span class="dclose" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">✕</span></div>
+  <div class="db">
+    <p style="font-size:13px;color:var(--label-2)">${esc(e.description||'')}</p>
+    ${e.welcome_prompt?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">欢迎语</div><div style="background:#EDF3FE;border-radius:12px;padding:9px 12px;font-size:12px;">${esc(e.welcome_prompt)}</div>`:''}
+    ${(e.preset_prompts||[]).length?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">启动提示词（点击复制）</div>`+e.preset_prompts.map(p=>`<div style="background:#F5F6F7;border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:6px;cursor:pointer;" onclick="navigator.clipboard.writeText(${JSON.stringify(esc(p)).replace(/&quot;/g,'"')});toast('已复制')">${esc(p)}</div>`).join(''):''}
+    <div style="font-size:12px;font-weight:500;margin:14px 0 6px;">元数据</div>
+    <div class="tblcard"><table class="tbl">
+      <tr><td style="width:88px;color:var(--label-3)">分类</td><td>${esc(e.category)}</td></tr>
+      <tr><td style="color:var(--label-3)">状态</td><td>${esc(e.status)}</td></tr>
+      <tr><td style="color:var(--label-3)">来源</td><td><span class="tag">${esc(e.source||'')}</span></td></tr>
+      <tr><td style="color:var(--label-3)">发布时间</td><td class="code">${esc(e.published_at||'')}</td></tr>
+      <tr><td style="color:var(--label-3)">条目 ID</td><td class="code">${e.id}</td></tr>
+    </table></div>
+  </div>
+  <div class="df"><button class="btn info" style="flex:1" onclick="toast('P2：以 preset m10-* 直通打开 DSH 会话')">在 DSH 中打开（预设直通）</button>
+  <button class="btn outl" onclick="editEntry(${e.id})">编辑</button></div>`;
+  document.body.appendChild(mask); document.body.appendChild(d);
+}
+async function editEntry(id){
+  hideMenu();
+  const e = await api('/publish-entries/'+id);
+  const cats = await api('/gallery');
+  const opts = Object.entries(cats.category_counts).map(([c])=>`<option ${c===e.category?'selected':''}>${c==='none'?'未分类':c}</option>`).join('');
+  const mask = document.createElement('div'); mask.className='mask';
+  const m = document.createElement('div'); m.className='modal';
+  m.innerHTML = `<div class="mh">编辑发布物 · ${esc(e.title)}<span style="margin-left:auto;color:var(--label-3);cursor:pointer;" onclick="this.closest('.modal').previousSibling.remove();this.closest('.modal').remove()">✕</span></div>
+  <div class="mb">
+    <div class="field"><label>名称</label><input id="e-title" value="${esc(e.title)}"></div>
+    <div class="field"><label>描述</label><input id="e-desc" value="${esc(e.description||'')}"></div>
+    <div class="frow" style="display:flex;gap:12px;">
+      <div class="field" style="flex:1"><label>分类</label><select id="e-cat" style="width:100%;height:32px;border:0.5px solid var(--line-2);border-radius:12px;">${opts}</select></div>
+      <div class="field" style="flex:1"><label>排序权重</label><input id="e-sort" value="${e.sort||0}"></div>
+    </div>
+    <div class="field"><label>状态</label><div style="display:flex;align-items:center;gap:8px;"><span class="switch ${e.status==='published'?'on':''}" id="e-sw" onclick="this.classList.toggle('on')"></span><span class="small">${e.status==='published'?'已发布':'已停用'}</span></div></div>
+  </div>
+  <div class="mf"><button class="btn ghost" onclick="this.closest('.modal').previousSibling.remove();this.closest('.modal').remove()">取消</button><button class="btn pri" id="e-save">保存</button></div>`;
+  document.body.appendChild(mask); document.body.appendChild(m);
+  m.querySelector('#e-save').onclick = async () => {
+    await api('/publish-entries/'+id, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+      title: m.querySelector('#e-title').value, description: m.querySelector('#e-desc').value,
+      category_code: m.querySelector('#e-cat').value, sort: parseInt(m.querySelector('#e-sort').value)||0,
+      status: m.querySelector('#e-sw').classList.contains('on') ? 'published' : 'disabled'})});
+    mask.remove(); m.remove(); toast('已保存'); go('publish');
+  };
+}
+
+/* ---------- S04 发布管理 ---------- */
+async function vPublish(){
+  head('发布管理','人工兜底：改分类 / 下架 / 删除');
+  document.getElementById('view').innerHTML = `<div id="p-body">加载中…</div>`;
+  const data = await api('/publish-entries?kind=&status=&q='+encodeURIComponent(pState.q));
+  const rows = (data.items||[]).map(i=>`<tr>
+    <td><b style="color:var(--label);font-weight:600;">${esc(i.title)}</b><div class="code" style="color:var(--caption);">entry_${i.id}${i.webapp_id?' / webapp_'+i.webapp_id:''}</div></td>
+    <td><span class="pill st-off"><span class="dot" style="background:${(KIND[i.kind]||['#81858C'])[0]}"></span>${(KIND[i.kind]||['',''])[1]}</span></td>
+    <td>${esc(i.category)}</td>
+    <td>${i.status==='published'?'<span class="pill st-ok">已发布</span>':'<span class="pill st-off">已停用</span>'}</td>
+    <td><span class="tag">${esc(i.source||'')}</span></td>
+    <td class="code">${esc((i.published_at||'').slice(0,16))}</td>
+    <td><div class="rowact" style="display:flex;gap:4px;">
+      <button class="btn sm ghost" onclick="editEntry(${i.id})">编辑</button>
+      <button class="btn sm ghost" onclick="api('/publish-entries/${i.id}/${i.status==='published'?'unpublish':'republish'}',{method:'POST'}).then(()=>vPublish())">${i.status==='published'?'停用':'启用'}</button>
+      <button class="btn sm ghost danger" onclick="delEntry(${i.id}).then(()=>vPublish())">删除</button>
+    </div></td></tr>`).join('');
+  document.getElementById('p-body').innerHTML = `
+    <div style="display:flex;gap:8px;margin-bottom:14px;align-items:center;">
+      <div class="seg">${['','published','disabled'].map(s=>`<button class="s ${pState.status===s?'on':''}" onclick="pState.status='${s}';vPublish()">${s===''?'全部状态':s==='published'?'已发布':'已停用'}</button>`).join('')}</div>
+      <input class="search" placeholder="搜索…" value="${esc(pState.q)}" oninput="pState.q=this.value;clearTimeout(window._qt2);window._qt2=setTimeout(vPublish,300)">
+    </div>
+    <div class="tblcard"><table class="tbl">
+      <tr><th>发布物</th><th>类型</th><th>分类</th><th>状态</th><th>来源</th><th>发布时间</th><th style="width:180px">操作</th></tr>${rows||''}
+    </table></div>
+    <div class="small" style="margin-top:10px;">共 ${data.total} 条 · 删除=日志留痕+快照按血缘保留 · 常规发布请走 DSH 会话</div>`;
+}
+
+/* ---------- S14 统计大屏 ---------- */
+async function vStats(){
+  head('统计大屏','数据源：publish_log · tool_call_log · 知识库计数 · 系统健康（无 LLM 计量）',
+    '<button class="btn sm pri" onclick="document.getElementById(\'app\').requestFullscreen&&document.getElementById(\'app\').requestFullscreen()">全屏投影</button>');
+  let s = {}; try{ s = await api('/stats/dashboard'); }catch(e){ s={}; }
+  const d = s.publish||{}; const t = s.tools||{}; const k = s.knowledge||{};
+  const bars = (d.daily||[]).map((x,i)=>`<i class="${i===(d.daily||[]).length-1?'today':''}${x.count===Math.max(...(d.daily||[]).map(y=>y.count))?' hot':''}" style="height:${Math.max(6,Math.round((x.count/(Math.max(...(d.daily||[]).map(y=>y.count)||1)))*100))}%"></i>`).join('');
+  document.getElementById('view').innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px;">
+      <div class="kpi"><div class="v">${d.total_entries??'-'}</div><div class="k">发布物总数</div></div>
+      <div class="kpi"><div class="v">${d.published??'-'}</div><div class="k">在架发布物</div></div>
+      <div class="kpi"><div class="v">${t.calls7d??'-'}</div><div class="k">MCP 调用（近 7 天）</div></div>
+      <div class="kpi"><div class="v">${t.ok_rate!=null?(t.ok_rate+'%'):'-'}</div><div class="k">工具成功率</div></div>
+    </div>
+    <div style="display:flex;gap:14px;">
+      <div style="flex:1.4;padding:14px 16px;background:var(--bg);border-radius:16px;box-shadow:0 0 0 0.5px var(--line-2);">
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:12px;">发布趋势（近 14 天 · publish_log）</div>
+        <div class="bars">${bars||'<i style="height:6px"></i>'}</div>
+      </div>
+      <div style="flex:1;padding:14px 16px;background:var(--bg);border-radius:16px;box-shadow:0 0 0 0.5px var(--line-2);">
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:12px;">分类分布</div>
+        ${(d.by_category||[]).map(x=>`<div style="font-size:11.5px;color:var(--label-2);margin-bottom:4px;">${esc(x.name)} ${x.count}</div><div class="hbar" style="width:${Math.round((x.count/Math.max(1,d.total_entries||1))*100)}%"></div>`).join('')||'<div class="small">暂无数据</div>'}
+      </div>
+    </div>
+    <div style="display:flex;gap:14px;margin-top:14px;">
+      <div class="tblcard" style="flex:1.4;"><table class="tbl">
+        <tr><th>工具调用 TOP（近 7 天）</th><th>次数</th><th>成功率</th></tr>
+        ${(t.top||[]).map(x=>`<tr><td class="code">${esc(x.tool)}</td><td class="code">${x.calls}</td><td>${x.ok_rate!=null?x.ok_rate+'%':'-'}</td></tr>`).join('')||'<tr><td colspan=3 class="small">暂无调用</td></tr>'}
+      </table></div>
+      <div style="flex:1;padding:14px 16px;background:var(--bg);border-radius:16px;box-shadow:0 0 0 0.5px var(--line-2);">
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:10px;">知识库规模</div>
+        <div style="font-size:12px;color:var(--label-2);display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;"><span>知识库</span><b>${k.bases??'-'}</b></div>
+          <div style="display:flex;justify-content:space-between;"><span>文档</span><b>${k.docs??'-'}</b></div>
+          <div style="display:flex;justify-content:space-between;"><span>chunk</span><b>${k.chunks??'-'}</b></div>
+          <div style="display:flex;justify-content:space-between;"><span>嵌入模型</span><span class="pill st-ok">${esc(k.embedding||'ready')}</span></div>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ---------- S13 系统信息 ---------- */
+async function vSystem(){
+  head('系统信息','全部只读；配置变更走 .env / DSH 设置卡');
+  let s = {}; try{ s = await api('/system-info'); }catch(e){}
+  document.getElementById('view').innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-content:start;">
+    ${Object.entries(s).map(([k,v])=>`<div class="kpi"><div class="k">${esc(k)}</div><div class="v" style="font-size:14.5px;margin-top:6px;">${esc(v.value)}</div><div class="small" style="margin-top:4px;" class="code">${esc(v.detail||'')}</div></div>`).join('') ||
+    '<div class="empty">system-info 接口未就绪（P1）</div>'}
+  </div>`;
+}
+
+/* ---------- 简版配置页（taxonomy/datasources/views/kb/logs） ---------- */
+async function vTable(path, cols, title, sub, listKey){
+  head(title, sub);
+  let data; try{ data = await api(path); }catch(e){ data={items:[]}; }
+  const items = data[listKey] || data.items || [];
+  document.getElementById('view').innerHTML = `<div class="tblcard"><table class="tbl">
+    <tr>${cols.map(c=>`<th>${esc(c.h)}</th>`).join('')}</tr>
+    ${items.map(i=>`<tr>${cols.map(c=>`<td>${esc(typeof c.k==='function'?c.k(i):(i[c.k]??''))}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="9" class="small">暂无数据</td></tr>'}
+  </table></div>`;
+}
+const VIEWS = {
+  gallery: vGallery,
+  publish: vPublish,
+  stats: vStats,
+  system: vSystem,
+  taxonomy: () => vTable('/sys-catalog/categories', [{h:'code',k:'code'},{h:'名称',k:'name'},{h:'id',k:'id'}], '分类与菜单','无授权概念，仅发布匹配与浏览分组（编辑/排序走后续迭代）','categories'),
+  datasources: () => vDatasources(),
+  views: () => vTable('/datasources/views', [{h:'名称',k:'view_name'},{h:'状态',k:'status'}], '视图与模板','五道关：语法/权限/行级/白名单/审计','items'),
+  kb: () => vTable('/kb/bases', [{h:'名称',k:'name'},{h:'id',k:'id'}], '知识库','上传直灌与检索测试走后续迭代；MCP kb_search 已可用','bases'),
+  logs: () => vTable('/publish-logs', [{h:'时间',k:'created_at'},{h:'动作',k:'action'},{h:'来源',k:'actor'},{h:'对象',k:'entry_id'}], '日志','发布日志一条动作一行','items'),
+};
+
+async function vDatasources(){
+  head('数据源','口令 DPAPI（本机当前用户）加密——永不出 M10 侧','<button class="btn sm pri" onclick="dsEdit()">新建数据源</button>');
+  document.getElementById('view').innerHTML = '<div id="ds-body">加载中…</div>';
+  const data = await api('/datasources');
+  const rows = (data.items||[]).map(i=>`<tr>
+    <td><b style="color:var(--label);font-weight:600;">${esc(i.name)}</b><div class="code" style="color:var(--caption);">ds_${i.id} · ${esc(i.code)}</div></td>
+    <td><span class="pill st-off"><span class="dot" style="background:#4176E6"></span>${esc(i.type)}</span></td>
+    <td class="code">${esc(i.host)}:${esc(i.port)} / ${esc(i.database)}</td>
+    <td>${i.last_test_reason==='ok'||i.status==='connected'?'<span class="pill st-ok">连通</span>':i.status==='error'?'<span class="pill st-err">失败</span>':'<span class="pill st-off">'+esc(i.status)+'</span>'}</td>
+    <td class="code">${esc(i.last_test_at||'—')}</td>
+    <td><div class="rowact" style="display:flex;gap:4px;">
+      <button class="btn sm info" onclick="dsTest(${i.id},this)">测试连接</button>
+      <button class="btn sm ghost" onclick="dsEdit(${i.id})">编辑</button>
+      <button class="btn sm ghost danger" onclick="dsDel(${i.id})">删除</button>
+    </div></td></tr>`).join('');
+  document.getElementById('ds-body').innerHTML = `<div class="tblcard"><table class="tbl">
+    <tr><th>名称</th><th>类型</th><th>服务器 / 库</th><th>状态</th><th>最近测试</th><th style="width:190px">操作</th></tr>${rows||'<tr><td colspan="6" class="small">暂无数据源</td></tr>'}
+  </table></div>
+  <div class="small" style="margin-top:10px;">单用户口径：授权全放行；行级过滤保留默认关。口令 DPAPI（本机当前用户）加密，换 Windows 账户需重录。</div>`;
+}
+async function dsTest(id, el){
+  const old = el.textContent; el.textContent = '测试中…'; el.disabled = true;
+  try{ const r = await api(`/datasources/${id}/test`, {method:'POST'});
+    el.textContent = '测试连接'; el.disabled=false;
+    toast('连通 · ' + (r.latency_ms!=null? r.latency_ms+'ms':''));
+    vDatasources();
+  }catch(e){ el.textContent='测试连接'; el.disabled=false; toast('失败：'+e.message); }
+}
+async function dsDel(id){ if(!confirm('确认删除该数据源？（其下视图行同事务删除）'))return; await api('/datasources/'+id,{method:'DELETE'}); toast('已删除'); vDatasources(); }
+async function dsEdit(id){
+  let d = {name:'',code:'',type:'mssql',host:'',port:1433,database:'',auth_type:'sql',username:'',};
+  if(id) d = await api('/datasources/'+id);
+  const mask = document.createElement('div'); mask.className='mask';
+  const w = document.createElement('div'); w.className='drawer';
+  w.innerHTML = `<div class="dh"><b>${id?'编辑':'新建'}数据源${id?' · '+esc(d.name):''}</b><span class="dclose" style="margin-left:auto;cursor:pointer;color:var(--label-3);" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">✕</span></div>
+  <div class="db">
+    <div class="field"><label>名称</label><input id="d-name" value="${esc(d.name)}"></div>
+    <div class="field"><label>类型</label><div class="seg" style="width:100%"><span class="s ${d.type==='mssql'?'on':''}" data-t="mssql">SQL Server</span><span class="s ${d.type==='mysql'?'on':''}" data-t="mysql">MySQL</span><span class="s ${d.type==='postgresql'?'on':''}" data-t="postgresql">PostgreSQL</span></div></div>
+    ${id?'':`<div class="field"><label>code</label><input id="d-code" placeholder="小写字母数字连字符"></div>`}
+    <div class="frow" style="display:flex;gap:12px;">
+      <div class="field" style="flex:1"><label>服务器</label><input id="d-host" value="${esc(d.host||'')}"></div>
+      <div class="field" style="flex:1"><label>数据库</label><input id="d-database" value="${esc(d.database||'')}"></div>
+    </div>
+    <div class="frow" style="display:flex;gap:12px;">
+      <div class="field" style="flex:1"><label>端口</label><input id="d-port" value="${esc(d.port||1433)}"></div>
+      <div class="field" style="flex:1"><label>用户</label><input id="d-username" value="${esc(d.username||'')}"></div>
+    </div>
+    <div class="field"><label>密码</label><input id="d-password" type="password" placeholder="${id?'留空保持不变':''}"><div class="hint">DPAPI（本机当前用户）加密存储；换 Windows 账户需重录</div></div>
+  </div>
+  <div class="df"><button class="btn info" style="flex:1" id="d-testbtn">测试连接</button><button class="btn pri" id="d-save">保存</button></div>`;
+  document.body.appendChild(mask); document.body.appendChild(w);
+  w.querySelectorAll('.seg .s').forEach(s=>s.onclick=()=>{ w.querySelectorAll('.seg .s').forEach(x=>x.classList.remove('on')); s.classList.add('on'); });
+  let lastTest = '';
+  w.querySelector('#d-testbtn').onclick = async function(){
+    this.textContent='测试中…';
+    const body = { name: w.querySelector('#d-name').value||'tmp', code: (w.querySelector('#d-code')?.value)||('tmp-'+Date.now()),
+      type: w.querySelector('.seg .s.on').dataset.t, host: w.querySelector('#d-host').value,
+      port: parseInt(w.querySelector('#d-port').value)||1433, database_name: w.querySelector('#d-database').value,
+      auth_type:'sql', username: w.querySelector('#d-username').value, password: w.querySelector('#d-password').value };
+    try{
+      let dsid = id;
+      if(!dsid){ const c = await api('/datasources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); dsid = c.id; }
+      const r = await api(`/datasources/${dsid}/test`,{method:'POST'});
+      this.textContent='测试连接'; toast('连通 · '+(r.latency_ms!=null?r.latency_ms+'ms':'OK'));
+      if(!id){ w.querySelectorAll('.dh b')[0].textContent='编辑数据源 · '+body.name; }
+    }catch(e){ this.textContent='测试连接'; toast('失败：'+e.message); }
+  };
+  w.querySelector('#d-save').onclick = async () => {
+    const body = { name: w.querySelector('#d-name').value,
+      type: w.querySelector('.seg .s.on').dataset.t, host: w.querySelector('#d-host').value,
+      port: parseInt(w.querySelector('#d-port').value)||1433, database_name: w.querySelector('#d-database').value,
+      auth_type:'sql', username: w.querySelector('#d-username').value };
+    const pwd = w.querySelector('#d-password').value; if(pwd) body.password = pwd;
+    try{
+      if(id) await api('/datasources/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      else { body.code = w.querySelector('#d-code').value || ('ds-'+Date.now()); await api('/datasources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
+      mask.remove(); w.remove(); toast('已保存'); vDatasources();
+    }catch(e){ toast('保存失败：'+e.message); }
+  };
+}
+go(route);
+</script>
+</body>
+</html>

@@ -17,7 +17,8 @@ backend/reports/
 
 # 前端产物
 web/node_modules/
-web/dist/
+web/dist/*
+!web/dist/index.html
 web/.vite/
 
 # 临时文件
