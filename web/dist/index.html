@@ -369,9 +369,47 @@ const VIEWS = {
   taxonomy: () => vTable('/sys-catalog/categories', [{h:'code',k:'code'},{h:'名称',k:'name'},{h:'id',k:'id'}], '分类与菜单','无授权概念，仅发布匹配与浏览分组（编辑/排序走后续迭代）','categories'),
   datasources: () => vDatasources(),
   views: () => vTable('/datasources/views', [{h:'名称',k:'view_name'},{h:'状态',k:'status'}], '视图与模板','五道关：语法/权限/行级/白名单/审计','items'),
-  kb: () => vTable('/kb/bases', [{h:'名称',k:'name'},{h:'id',k:'id'}], '知识库','上传直灌与检索测试走后续迭代；MCP kb_search 已可用','bases'),
+  kb: () => vKb(),
   logs: () => vTable('/publish-logs', [{h:'时间',k:'created_at'},{h:'动作',k:'action'},{h:'来源',k:'actor'},{h:'对象',k:'entry_id'}], '日志','发布日志一条动作一行','items'),
 };
+
+async function vKb(){
+  head('知识库','上传直灌（无管道队列）· 检索测试 · bge-m3 可降级','<button class="btn sm pri" onclick="kbUpload()">上传文档</button>');
+  document.getElementById('view').innerHTML = '<div id="kb-body">加载中…</div>';
+  const bases = await api('/kb/bases');
+  const b = (bases.items||[])[0];
+  let docsHtml = '<div class="small">无知识库——先新建</div>';
+  if(b){
+    const docs = await api(`/kb/bases/${b.id}/docs`);
+    const rows = (docs.items||[]).map(d=>`<tr>
+      <td style="color:var(--label)">${esc(d.file_name)}</td>
+      <td><span class="tag">${esc(d.file_ext||'')}</span></td>
+      <td>${d.parse_status==='done'?'<span class="pill st-ok">已解析</span>':d.parse_status==='failed'?'<span class="pill st-err">失败</span>':`<span class="pill st-warn"><span class="spinner"></span>&nbsp;解析中</span>`}</td>
+      <td class="code">${d.chunk_count||0}</td>
+      <td><button class="btn sm ghost danger" onclick="api('/kb/docs/${d.id}',{method:'DELETE'}).then(()=>vKb())">删除</button></td></tr>`).join('');
+    docsHtml = `<div class="tblcard"><table class="tbl">
+      <tr><th>文件</th><th>格式</th><th>状态</th><th>块数</th><th>操作</th></tr>${rows||'<tr><td colspan="5" class="small">暂无文档</td></tr>'}
+    </table></div>`;
+  }
+  document.getElementById('kb-body').innerHTML = `<div style="font-size:12px;font-weight:500;color:var(--label-3);letter-spacing:1px;margin-bottom:8px;">知识库列表</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">${(bases.items||[]).map(x=>`<div class="kpi" style="min-width:180px;"><div class="v" style="font-size:13.5px;">${esc(x.name)}</div><div class="k">id=${x.id} · ${x.status}</div></div>`).join('')}</div>
+    <div style="font-size:13px;font-weight:600;color:var(--label);margin:14px 0 8px;">文档</div>${docsHtml}
+    <div class="small" style="margin-top:12px;">检索测试与 MCP kb_search 同链路；模型未就绪自动降级关键词。上传接口同步解析直灌。</div>`;
+}
+async function kbUpload(){
+  const inp = document.createElement('input'); inp.type='file';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if(!f) return;
+    const bases = await api('/kb/bases');
+    const bid = (bases.items||[])[0]?.id;
+    if(!bid){ toast('请先新建知识库'); return; }
+    const fd = new FormData(); fd.append('file', f);
+    const r = await fetch(`/api/v1/kb/bases/${bid}/docs`, {method:'POST', body:fd});
+    const j = await r.json();
+    if(j.code===0){ toast('上传成功，同步解析中'); vKb(); } else toast('上传失败：'+j.message);
+  };
+  inp.click();
+}
 
 async function vDatasources(){
   head('数据源','口令 DPAPI（本机当前用户）加密——永不出 M10 侧','<button class="btn sm pri" onclick="dsEdit()">新建数据源</button>');
