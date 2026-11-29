@@ -24,3 +24,5 @@
           PYTHONIOENCODING: utf-8
           M10_EXPORTS_DIR: 'D:\M10-Publisher\work\exports'
         toolCallTimeoutMs: 300000
+    - id: m10-glue
+      name: 'm10-glue'
