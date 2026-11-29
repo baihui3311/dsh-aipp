@@ -1,0 +1,16 @@
+- insert:
+    - id: m10-preset-dsh-inventoryagent
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: m10-dsh-inventoryagent
+        order: 100
+        plugins:
+          - id: m10-mcp
+            name: '@deepseek-ai/dsh-mcp-client'
+            config:
+              serverName: m10
+              transport: stdio
+              command: 'D:\M10-Publisher\.venv\Scripts\python.exe'
+              args: ['-X', 'utf8', '-m', 'app.mcp_stdio']
+              cwd: 'D:\M10-Publisher\backend'
+              toolCallTimeoutMs: 300000

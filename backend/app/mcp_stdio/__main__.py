@@ -19,6 +19,18 @@ import traceback
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "m10-publisher"
+
+SERVER_INSTRUCTIONS = (
+    "M10 发布台工具面（制造业 ERP 伴侣）。常用流："
+    "① 取数 ds_query(datasource_id 缺省=首个数据源，SELECT-only ≤200 行)；"
+    "② 本地文档 doc_read(path 绝对路径，offset 续读)；"
+    "③ 知识检索 kb_search(query, base_ids 缺省全部)；"
+    "④ 发布产物 app_publish(kind: agent=传 prompt_preset；webapp/app/board=传完整单文件 html ≤2MB，"
+    "category_code 用 list_categories 查询匹配，匹配不上自动落未分类)；"
+    "⑤ 交付 report_export(列+行 → html/xlsx/docx/pptx 落盘返回绝对路径，配 present 交付)；"
+    "⑥ 写操作先 guard_check（forbidden 禁止/prompt 需确认）。"
+    "维护用 app_list/app_update/app_unpublish。"
+)
 SERVER_VERSION = "1.0.0"
 
 # ---------------------------------------------------------------------------
@@ -432,6 +444,7 @@ def main() -> int:
                 "protocolVersion": msg.get("params", {}).get("protocolVersion") or PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+                "instructions": SERVER_INSTRUCTIONS,
             }})
         elif method == "notifications/initialized":
             pass

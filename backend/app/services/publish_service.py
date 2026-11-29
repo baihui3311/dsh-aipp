@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import sys
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -116,8 +118,15 @@ def publish(
         code = "dsh-" + "".join(ch for ch in title if ch.isalnum())[:48] or f"dsh-{int(now.timestamp())}"
         row_agent = db.scalar(select(Agent).where(Agent.tenant_id == TENANT, Agent.code == code))
         if row_agent is None:
+            persona = welcome_prompt or ("You are the [{}] agent.".format(title))
+            nl = chr(10)
+            if prompt_preset:
+                persona += nl + nl.join("- " + p for p in prompt_preset)
             row_agent = Agent(
-                tenant_id=TENANT, code=code, name=title, description=description,
+                tenant_id=TENANT, code=code, name=title,
+                category_code=category_code,
+                system_prompt=persona,
+                welcome_prompt=(welcome_prompt or None),
                 status="published", created_by=1,
             )
             db.add(row_agent)
@@ -156,7 +165,46 @@ def publish(
                 detail={"kind": kind, "title": title}, ip=None)
     db.commit()
     db.refresh(entry)
+    if kind == "agent":
+        try:
+            _write_preset_patch(agent_code, title, prompt_preset or [], welcome_prompt)
+        except Exception:  # noqa: BLE001 —— preset 落盘失败不阻断发布
+            logger.exception("preset patch 落盘失败：%s", agent_code)
     return _entry_out(db, entry)
+
+
+def _write_preset_patch(code: str, title: str, prompts: List[str], welcome: Optional[str]) -> Optional[str]:
+    """G2 preset 直通车：agent 发布物同步落 DSH 预设 patch（m10- 前缀，卸载按前缀清理）。"""
+    from pathlib import Path
+    repo_root = Path(__file__).resolve().parents[3]
+    bundle = Path(os.environ.get("M10_BUNDLE_DIR", str(repo_root / "bundle")))
+    pdir = bundle / "presets"
+    pdir.mkdir(parents=True, exist_ok=True)
+    venv_py = Path(sys.executable).resolve()
+    backend = Path(__file__).resolve().parents[2]
+    nl = chr(10)
+    lines_out = [
+        "- insert:",
+        "    - id: m10-preset-" + code,
+        "      name: '@deepseek-ai/dsh-agent-preset'",
+        "      config:",
+        "        id: m10-" + code,
+        "        order: 100",
+        "        plugins:",
+        "          - id: m10-mcp",
+        "            name: '@deepseek-ai/dsh-mcp-client'",
+        "            config:",
+        "              serverName: m10",
+        "              transport: stdio",
+        "              command: '" + str(venv_py) + "'",
+        "              args: ['-X', 'utf8', '-m', 'app.mcp_stdio']",
+        "              cwd: '" + str(backend) + "'",
+        "              toolCallTimeoutMs: 300000",
+    ]
+    out = pdir / ("m10-" + code + ".patch.yml")
+    out.write_text(nl.join(lines_out) + nl, encoding="utf-8")
+    logger.info("preset patch 已落盘：%s（persona 侧由 MCP server instructions 承载）", out)
+    return str(out)
 
 
 def _entry_out(db: Session, e: AppEntry) -> Dict[str, Any]:
