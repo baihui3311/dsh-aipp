@@ -9,7 +9,21 @@ Set-Location $Root
 $VenvDir = Join-Path $Root ".venv"
 if (-not (Test-Path $VenvDir)) {
     Write-Host "[1/5] Creating virtual environment (.venv) ..."
-    & python -m venv $VenvDir
+    # Python 探测：PATH python → py -3.12 → 常见安装路径（覆盖 Store shim / 未入 PATH 的场景）
+    $PyExe = $null
+    try { & python -m venv --help 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { $PyExe = "python" } } catch {}
+    if (-not $PyExe) { try { & py -3.12 --version 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { $PyExe = "py" } } catch {} }
+    if (-not $PyExe) {
+        $candidates = @(
+            (Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"),
+            "C:\Program Files\Python312\python.exe",
+            "C:\Program Files (x86)\Python312\python.exe"
+        )
+        foreach ($c in $candidates) { if (Test-Path $c) { $PyExe = $c; break } }
+    }
+    if (-not $PyExe) { throw "Python 3.12 not found. Install Python 3.12 (python.org) or add it to PATH." }
+    Write-Host "    Using Python: $PyExe"
+    & $PyExe -m venv $VenvDir
     if ($LASTEXITCODE -ne 0) { throw "python -m venv failed. Python 3.12 is required." }
 } else {
     Write-Host "[1/5] .venv already exists, skip creation."
