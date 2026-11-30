@@ -129,3 +129,17 @@ class KbGrant(Base):
     granted_by: Mapped[int] = mapped_column()
     granted_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)
     expire_at: Mapped[Optional[datetime]] = mapped_column(DATETIME2(3), default=None)
+
+
+class KbFolder(Base):
+    """知识库（本地文件夹链接）：发布台形态，链接本机目录，检索为目录内文本全文匹配。"""
+
+    __tablename__ = "kb_folder"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(default=1)
+    name: Mapped[str] = mapped_column(NVARCHAR(100))
+    path: Mapped[str] = mapped_column(NVARCHAR(500))
+    enabled: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)

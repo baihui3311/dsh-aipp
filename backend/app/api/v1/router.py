@@ -16,6 +16,7 @@ from app.api.v1 import (
     datasources,
     i18n,
     kb,
+    kb_folder,
     memory,
     orgs,
     publisher,
@@ -31,6 +32,7 @@ router.include_router(audit.router)
 router.include_router(agents.router)
 router.include_router(apps.router)
 router.include_router(kb.router)
+router.include_router(kb_folder.router)
 router.include_router(orgs.router)
 router.include_router(sysconfigs.router)
 router.include_router(webapps.router)

@@ -1,58 +1,58 @@
-# M10 发布台（DSH 伴侣版 · 单用户）
+# dsh-aipp — M10 工作发布台（DeepSeek Harness 插件）
 
-制造业 ERP 数据/知识资产的**发布与管理系统**：DSH 宿主负责会话与生成，发布台负责
-发布 / 分类 / 卡片画廊 / 数据配置 / 知识库管理。单用户、无登录、无授权概念，
-本机 `127.0.0.1:8000` 直进画廊。
+大家好，这是一个个人开发的 DeepSeek Harness 插件：**dsh-aipp**（AI Publish Platform，工作发布台）。
 
-> 设计基线：《系统功能设计报告（最终版）》+《系统界面设计报告（最终版 · DSH 风格）》（2026-11-29）
+这是一个本地化的 AI 产出发布管理插件：把 DSH 会话中生成的智能体、小程序、应用和数据大屏一键发布成卡片，覆盖发布画廊、分类管理、上架/下线/改分类、发布审计、数据源对接、本地知识库检索和统计大屏等业务流程。插件使用本地 SQLite（WAL）保存数据，无需外部数据库，数据源口令经 Windows DPAPI 加密，支持离线使用。
 
-## 一键安装
+## 主要特点
+
+1. 数据保存在本机，不上传业务数据；数据源口令经 Windows DPAPI（本机当前用户）加密落库，导出与备份不含明文；
+2. 零外部依赖，开箱即用；本地 SQLite 单文件库，安装脚本一键部署，单用户免登录；
+3. 发布全生命周期闭环：DSH 会话一句话发布（MCP stdio 14 个工具）→ 卡片画廊（分类 / 类型 / 搜索）→ 发布管理（上架 / 下线 / 改分类 / 批量操作）→ 全程 publish_log 与 tool_call_log 审计留痕；
+4. 数据与知识双对接：可挂 SQL Server / MySQL / PostgreSQL 数据源做只读取数（已实测对接金蝶 K3 Cloud ERP，1700+ 表），知识库支持本地文件夹链接与全文检索；
+5. 提供 DSH 插件标准入口和安装说明：bundle + glue 插件 + MCP stdio 14 工具 + `/m10` 命令与启动预设；界面支持中英双语切换、Windows 风格多时区、暗色模式与 Ctrl+K 命令面板。
+
+## 功能模块
+
+| 模块 | 说明 |
+|---|---|
+| 发布画廊 | DSH 会话生成的发布物以卡片呈现；分类轨 + 类型筛选（智能体/小程序/应用/数据大屏）+ 搜索 + 命令面板 |
+| 发布管理 | 上架 / 下线 / 改分类 / 批量操作；三写事务（内容 + 目录条目 + 审计） |
+| 分类与菜单 | 新增 / 编辑（抽屉） / 失效 / 删除；code 自动生成；有条目时删除被 40902 阻断 |
+| 数据源 | SQL Server / MySQL / PostgreSQL；连接测试；口令 DPAPI 加密；只读取数 |
+| 知识库 | 本地电脑文件夹链接；目录浏览 + .md/.txt/.csv/.json/.log 全文检索 |
+| 统计大屏 | 发布趋势 / 分类分布 / 工具调用 TOP / 最近发布流（淡色科技风，可全屏投影） |
+| 日志 | 发布日志 + 工具调用日志双留痕 |
+| 系统信息 | 应用库 / 版本 / 嵌入模型 / DSH 挂载 / 数据源 / DPAPI 六宫格 |
+
+## 安装（Windows 本机）
 
 ```powershell
+# 1. 克隆本仓库（默认约定目录 D:\M10-Publisher，如用其他目录需同步修改 bundle/cordis.patch.yml 中的绝对路径）
+git clone https://github.com/baihui3311/aipp.git D:\M10-Publisher
+cd D:\M10-Publisher
+
+# 2. 一键本地安装：创建 venv、安装依赖、初始化 SQLite 库与种子数据、渲染 .env
 powershell -ExecutionPolicy Bypass -File scripts\local_install.ps1
+
+# 3. 启动后端（前端 SPA 由后端同源托管）
+cd backend
+.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# 4. 打开发布台
+# http://127.0.0.1:8000/
 ```
 
-1. 建 `.venv` 并安装 `backend/requirements.txt`（已裁剪：无 faster-whisper/av/apscheduler/redis）
-2. 生成 `.env`（APP_DB_KIND=sqlite；建议补 ERP_* 占位以便种子数据源注册）
-3. `init_db`：最小 schema（~30 表，075 发布台扩列）+ 种子；自检 WARN 仅提示不阻断
-4. `check_seed` 铁律复核
+## DSH 集成入口
 
-可选：嵌入模型 `.\.venv\Scripts\python.exe scripts\download_embedding_model.py`（~2GB；
-不装则 KB 检索自动降级关键词）
+1. **bundle 挂载**：在 DSH profile 的 `package.json` 依赖中加入 `"dsh-plugin-m10": "link:D:/M10-Publisher/bundle"`，并在 `dsh.profile.bundles` 数组加入 `"dsh-plugin-m10"`；
+2. **glue 插件**：`dsh plugin --profile <name> add D:\M10-Publisher\bundle\glue`（提供 `/m10` 命令与 `tools/pre-execute` 写操作确认守卫）；
+3. **MCP 工具面**（14 个）：发布组 `app_publish / app_list / app_update / app_unpublish / list_categories`，数据知识组 `ds_query / guard_check / kb_search / kb_doc_read / memory_save / memory_recall` 等——在 DSH 会话中说「把……发布到某分类」即可发布。
 
-## 一键启动
+## 技术栈
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\local_run.ps1     # http://127.0.0.1:8000 直进画廊
-```
+FastAPI + SQLAlchemy 2.0 + SQLite（WAL）· 无构建依赖的单文件 SPA（DSH token 设计体系）· MCP stdio · Windows DPAPI。
 
-无登录页；顶栏可切组织（sys_dept 三级树）与中/EN 语言；时间戳按显示时区渲染。
+## 免责声明
 
-## DSH 挂载（伴侣形态）
-
-见 `bundle/README.md`。要点：安装 `bundle` 与 `bundle\glue` 两个包进 profile，
-并把二者加入 profile 的 `dsh.profile.bundles` 数组；宿主会话内 `app_publish`
-一键发布（三写事务），`m10-preset-*` 直通 agent 会话，`/m10` 命令列清单。
-
-## 目录
-
-- `backend/app/mcp_stdio/` — MCP stdio 薄壳（14 工具 + resources，零依赖）
-- `backend/app/services/publish_service.py` — 发布编排（三写事务）
-- `bundle/` — DSH bundle（cordis.patch.yml）+ glue 插件 + presets 直通车
-- `web/dist/` — 前端单文件 SPA（DSH 风格，由后端托管）
-- `scripts/migrate_v2.py` — 旧库存量迁移（五类：数据源/KB/发布物/agent/分类）
-
-## 验收/测试
-
-```powershell
-$env:APP_DB_PATH="data/test_m10agent.db"; py scripts/init_db.py
-cd backend; ..\.venv\Scripts\python.exe -m pytest tests -q
-```
-
-当前基线：24 passed（保留域套件 19 + 发布台自有 5：三写事务/preset 直通/分类兜底/画廊筛选/启停删日志）。
-
-## 红线（实现时不可违反）
-
-1. 画廊/管理查询一律 kind 分流单表口径（禁 list_visible_entries 双表 join）
-2. publish_webapp 入口不复用（artifact 强依赖）；发布走 publish_service 三写
-3. 口令永不出 M10 侧 DPAPI；bundle patch env 仅非敏感项
+本项目为个人开发、个人维护，不是 DeepSeek 或其他公司的官方产品，与相关公司不存在隶属或授权关系。

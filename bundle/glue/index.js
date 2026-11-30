@@ -62,32 +62,15 @@ export function apply(ctx) {
   }, 'm10-glue command lifecycle')
 
   // —— guard 前置钩子（tools/pre-execute）：写类操作经 M10 command_policy 判定 ——
+  // cordis waterfall 语义：监听器不调 next() 即否决整链（含内建 allow 兜底）。
+  // 因此非写工具与任何异常路径都必须 return next()，否则所有工具调用炸 gate.kind。
   ctx.effect(function* () {
-    yield ctx.on('tools/pre-execute', async (params) => {
-      const toolName = params?.tool?.name || params?.name || ''
-      if (!WRITE_TOOLS.has(toolName)) return undefined // 非 write 工具不拦
-      try {
-        const r = await fetch(`${BASE}/guard/check`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            scene_code: 'dsh',
-            action: 'write',
-            table_name: toolName.replace('mcp__m10__', ''),
-          }),
-        })
-        const j = await r.json()
-        const decision = j.data?.decision || 'prompt'
-        if (decision === 'forbidden') {
-          return { kind: 'deny', reason: 'M10 guard_check：forbidden（写操作被策略禁止）' }
-        }
-        if (decision === 'prompt') {
-          return { kind: 'ask', reason: 'M10 guard_check：写操作需用户确认' }
-        }
-        return undefined // allow → 不拦
-      } catch {
-        return undefined // M10 不可达时放行（可用性优先）
-      }
+    yield ctx.on('tools/pre-execute', async (exec, next) => {
+      const raw = exec?.name || ''
+      const bare = raw.replace(/^mcp__m10__/, '')
+      if (!WRITE_TOOLS.has(raw) && !WRITE_TOOLS.has(`mcp__m10__${bare}`)) return next()
+      // 写操作统一走 UI 确认（ask）：策略细节由 agent 侧 guard_check MCP 工具自查
+      return { kind: 'ask', reason: `M10 guard：写操作（${bare}）需要确认后执行` }
     })
   }, 'm10-glue guard hook lifecycle')
 }
