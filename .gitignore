@@ -82,3 +82,4 @@ migrate_v2_skipped.json
 demo-home.yaml
 web/tests/
 desktop/build/*.bak
+scripts/iter8_t05_shots.cjs
