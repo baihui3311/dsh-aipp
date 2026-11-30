@@ -64,4 +64,4 @@ if ($LASTEXITCODE -ne 0) { Write-Warning "check_seed reported issues; see log ab
 
 Write-Host ""
 Write-Host "Install complete. Start the app with:  powershell -ExecutionPolicy Bypass -File scripts\local_run.ps1"
-Write-Host "Default login: admin / Admin@123 (change it after first login)."
+Write-Host "Single-user edition: no login required. Open http://127.0.0.1:8000/ after starting the backend."
