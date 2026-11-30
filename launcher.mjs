@@ -29,10 +29,8 @@ function candidateList() {
   // 特殊值 off：显式禁用自动探测（用于验证引导退出路径，或已知环境不想自动挂载）
   if (home && home.trim().toLowerCase() === 'off') return list;
   if (home && home.trim()) list.push({ src: 'env M10_PUBLISHER_HOME', dir: home.trim() });
-  // 整仓 clone：launcher 在仓库根，backend 在同级
-  list.push({ src: '相对路径 ./backend', dir: path.resolve(here, 'backend') });
-  // 兼容 launcher 被放在子目录的布局
-  list.push({ src: '相对路径 ../backend', dir: path.resolve(here, '..', 'backend') });
+  // 整仓 clone：launcher 在仓库根，Publisher home = 仓库根（含 .venv 与 backend/）
+  list.push({ src: '相对路径（仓库根）', dir: here });
   const cfg = path.join(here, 'm10-publisher.home');
   if (existsSync(cfg)) {
     const v = readFileSync(cfg, 'utf8').trim();
