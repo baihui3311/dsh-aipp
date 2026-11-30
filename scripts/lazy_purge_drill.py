@@ -12,7 +12,7 @@
 用法：
     python scripts/lazy_purge_drill.py
     环境变量覆盖：SMOKE_BASE_URL（默认 http://localhost:8100）
-                  NSSM_EXE（默认 C:\\Tools\\nssm\\nssm.exe，缺位回退仓库 setup\\nssm-2.24）
+                  NSSM_EXE（默认 NSSM_EXE 环境变量覆盖（缺位回退仓库 setup\\nssm-2.24）
                   NSSM_SERVICE（默认 m10agent-api）
 
 退出码：0=双场景全过且环境已恢复；1=断言失败（收尾仍会尽力执行）；2=环境不可达。
@@ -50,10 +50,10 @@ GRACE_SECONDS_B = 25       # 场景 B 宽限：启动任务为异步，须留足
 
 
 def resolve_nssm() -> str:
-    """NSSM 可执行路径：环境变量 > C:\\Tools > 仓库自带 setup\\nssm-2.24。"""
+    """NSSM 可执行路径：环境变量 > 仓库自带 setup\\nssm-2.24。"""
     candidates = [
         os.environ.get("NSSM_EXE", ""),
-        r"C:\Tools\nssm\nssm.exe",
+        r"<工具目录>\nssm\nssm.exe",
         str(REPO_ROOT / "setup" / "nssm-2.24" / "win64" / "nssm.exe"),
     ]
     for candidate in candidates:

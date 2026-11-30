@@ -146,10 +146,10 @@ def db_rows(cur: pyodbc.Cursor, sql: str, *params: Any) -> List[pyodbc.Row]:
 
 
 def resolve_nssm() -> str:
-    """NSSM 可执行路径：环境变量 > C:\\Tools > 仓库自带 setup\\nssm-2.24。"""
+    """NSSM 可执行路径：环境变量 > 仓库自带 setup\\nssm-2.24。"""
     candidates = [
         os.environ.get("NSSM_EXE", ""),
-        r"C:\Tools\nssm\nssm.exe",
+        r"<工具目录>\nssm\nssm.exe",
         str(REPO_ROOT / "setup" / "nssm-2.24" / "win64" / "nssm.exe"),
     ]
     for candidate in candidates:

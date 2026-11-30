@@ -16,9 +16,10 @@ $service = 'm10agent-api'
 $python = Join-Path $repoRoot 'backend\m10agent-venv\Scripts\python.exe'
 $healthUrl = 'http://127.0.0.1:8100/health'
 
-# nssm 优先级：仓库 tools\ → 本机 C:\Tools\nssm\ → PATH
+# nssm 优先级：仓库 tools\ → 本机 <工具目录>
+ssm\ → PATH
 $nssm = Join-Path $repoRoot 'tools\nssm.exe'
-if (-not (Test-Path $nssm)) { $nssm = 'C:\Tools\nssm\nssm.exe' }
+if (-not (Test-Path $nssm)) { $nssm = '<工具目录>\nssm\nssm.exe' }
 if (-not (Test-Path $nssm)) { $nssm = 'nssm' }
 
 function Get-ServiceState {

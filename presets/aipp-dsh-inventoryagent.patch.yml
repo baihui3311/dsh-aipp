@@ -1,0 +1,15 @@
+- insert:
+    - id: m10-preset-dsh-inventoryagent
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: aipp-dsh-inventoryagent
+        order: 100
+        plugins:
+          - id: aipp-mcp
+            name: '@deepseek-ai/dsh-mcp-client'
+            config:
+              serverName: m10
+              transport: stdio
+              command: 'node'
+              args: ['launcher.mjs']
+              toolCallTimeoutMs: 300000

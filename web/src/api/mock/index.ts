@@ -3921,7 +3921,7 @@ const mockTaskRuns: MockTaskRun[] = [
     session_id: 106,
     status: 'error',
     error_summary:
-      '查询连接失败：无法连接 ERP 库（10.10.8.21,1433），请检查连接配置后重试。该错误为演示长文案，超过八十字时会折叠展示并支持展开查看完整内容。',
+      '查询连接失败：无法连接 ERP 库，请检查连接配置后重试。该错误为演示长文案，超过八十字时会折叠展示并支持展开查看完整内容。',
     tokens_in: 620,
     tokens_out: 88,
     latency_ms: 5012,

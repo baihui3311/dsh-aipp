@@ -12,7 +12,7 @@
 四段式（export 必须以 SYSTEM、probe/import/restore 以 Administrator 执行）：
   1) probe   (Administrator) 盘点三表密文，逐行试解分类（admin 可解 / 不可解），
              备份全部密文行到 JSON（只含密文，不含明文），产出需迁移清单
-  2) export  (SYSTEM)        对需迁移清单逐行解出，明文 b64 写入 C:\\Windows\\Temp
+  2) export  (SYSTEM)        对需迁移清单逐行解出，明文 b64 写入 <临时目录>
              临时文件（icacls 收紧为 SYSTEM+Administrators），完成写 .done 标记
   3) import  (Administrator) 读临时明文，重加密回写 + 逐行自校验；全部成功才
              粉碎临时文件（覆写零后删除）；任一行失败保留现场以便重试
@@ -152,7 +152,7 @@ def cmd_probe(backup_dir: Path) -> int:
     print(f"Admin 可解：{len(decryptable)} 行；需迁移（当前账户不可解）：{len(need_export)} 行")
     if need_export:
         print(f"需迁移清单：{need_file}")
-        print(f"下一步：以 SYSTEM 执行 export --need {need_file} --temp <C:\\Windows\\Temp\\xxx.json>")
+        print(f"下一步：以 SYSTEM 执行 export --need {need_file} --temp <临时目录>\xxx.json>")
     print(f"密文备份（回滚用，不含明文）：{backup_file}")
     return 0
 

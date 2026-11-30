@@ -2,7 +2,7 @@
 """采购进度监控大屏 - ERP 口径视图部署脚本（部署动作留档，新环境可重跑）。
 
 用法：
-  set KINGDEE_HOST=192.168.0.28 & set KINGDEE_DB=AIS20230313212634 &
+  set KINGDEE_HOST=<ERP 服务器地址> & set KINGDEE_DB=<账套名> &
   set KINGDEE_USER=sa & set KINGDEE_PWD=... &
   python create_views.py            # 建视图 + 自验 4 视图行数
 

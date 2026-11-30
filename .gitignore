@@ -66,3 +66,19 @@ m10agent-venv/
 .venv/
 logs/
 kb_files/
+
+# 市场发布瘦身（2026-11-30）：历史验收/设计报告与企业部署物料不入库
+deploy/
+desktop/pytools/
+iter*验收报告.md
+iter*QA*.md
+iter10-DBA交付文档.md
+overview.md
+M10Agent-开发全程统计报告.html
+界面设计报告-*.html
+系统界面设计报告-*.html
+系统功能设计报告-*.html
+migrate_v2_skipped.json
+demo-home.yaml
+web/tests/
+desktop/build/*.bak

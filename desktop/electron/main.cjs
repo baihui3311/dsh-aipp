@@ -541,7 +541,7 @@ ipcMain.handle('setup:getCurrent', () => serverUrl)
 
 ipcMain.handle('setup:connect', async (_e, input) => {
   const url = normalizeServerUrl(input)
-  if (!url) return { ok: false, msg: '地址格式不正确，例如 192.168.1.10 或 https://192.168.1.10:8443' }
+  if (!url) return { ok: false, msg: '地址格式不正确，例如 <局域网地址> 或 https://<局域网地址>:8443' }
   const r = await probe(url)
   if (!r.ok) return { ok: false, msg: r.msg }
   const savedTo = writeConfig(url)

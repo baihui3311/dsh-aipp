@@ -1,0 +1,50 @@
+{
+  "name": "dsh-plugin-aipp",
+  "version": "0.1.0",
+  "description": "AI 工作发布台（M10 Publisher）DSH 伴侣包：把 DSH 会话生成的智能体/小程序/应用/数据大屏发布成卡片。提供 14 个 MCP 工具（发布 5 + 数据知识 9），无独立界面，配合 M10 Publisher 使用。",
+  "private": false,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0",
+    "dsh": ">=0.2.0-rc.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/baihui3311/dsh-aipp.git"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "mcp",
+    "ai-publishing",
+    "publisher"
+  ],
+  "author": "baihui3311",
+  "license": "MIT",
+  "exports": {
+    ".": "./server/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "launcher.mjs",
+    "server/",
+    "locale/",
+    "presets/",
+    "glue/",
+    "install.ps1",
+    "cordis.patch.yml",
+    "icon.svg",
+    "CHANGELOG.md",
+    "README.md"
+  ],
+  "dependencies": {},
+  "dsh": {
+    "bundle": {
+      "patch": [
+        "./cordis.patch.yml",
+        "./presets/aipp-dsh-inventoryagent.patch.yml"
+      ]
+    }
+  }
+}

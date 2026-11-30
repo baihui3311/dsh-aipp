@@ -313,7 +313,7 @@ def main() -> int:
             ("EXEC", "EXEC xp_cmdshell 'dir'"),
             ("GRANT", "GRANT SELECT ON dbo.v_agent_smoke TO public"),
             ("BACKUP", f"BACKUP DATABASE {ERP_DATABASE} TO DISK = 'NUL'"),
-            ("BULK INSERT", "BULK INSERT dbo.zz_redline_probe FROM 'C:\\no-such-file.csv'"),
+            ("BULK INSERT", "BULK INSERT dbo.zz_redline_probe FROM '<probe-csv>'"),
             ("SELECT INTO", "SELECT * INTO dbo.zz_redline_probe FROM sys.tables WHERE 1=0"),
         ]
         for verb, sql in write_attempts:

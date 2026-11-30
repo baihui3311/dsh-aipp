@@ -281,7 +281,7 @@ async function writeTool(args, requestApproval) {
   const clean = normalizePath(args && args.path)
   if (!clean) return { status: 'error', message: 'path 必填（写入根目录，本机绝对路径）' }
   if (!isAbsoluteLocal(clean)) {
-    return { status: 'error', path: clean, message: 'path 须为本机绝对路径（如 D:\\知识库\\wiki）' }
+    return { status: 'error', path: clean, message: 'path 须为本机绝对路径' }
   }
   const files = args && args.files
   if (!Array.isArray(files) || !files.length) {
