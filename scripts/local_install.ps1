@@ -14,10 +14,14 @@ if (-not (Test-Path $VenvDir)) {
     try { & python -m venv --help 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { $PyExe = "python" } } catch {}
     if (-not $PyExe) { try { & py -3.12 --version 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { $PyExe = "py" } } catch {} }
     if (-not $PyExe) {
+        $pf = ${env:ProgramFiles}
+        $pf86 = ${env:ProgramFiles(x86)}
+        if (-not $pf) { $pf = "Program Files" }
+        if (-not $pf86) { $pf86 = "Program Files (x86)" }
         $candidates = @(
-            (Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"),
-            "C:\Program Files\Python312\python.exe",
-            "C:\Program Files (x86)\Python312\python.exe"
+            (Join-Path $env:LOCALAPPDATA ("Programs\Python\Python312\python.exe")),
+            (Join-Path $pf ("Python312\python.exe")),
+            (Join-Path $pf86 ("Python312\python.exe"))
         )
         foreach ($c in $candidates) { if (Test-Path $c) { $PyExe = $c; break } }
     }
