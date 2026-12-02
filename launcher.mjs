@@ -90,6 +90,7 @@ if (!existsSync(dbFile)) {
     stdio: ['ignore', 'pipe', 'ignore'],
     timeout: 5000,
   });
+  probe.on('error', () => { /* probe failure is ignored */ });
   probe.stdout.on('data', (chunk) => {
     const tables = parseInt(String(chunk).trim(), 10);
     if (!Number.isNaN(tables) && tables === 0) {

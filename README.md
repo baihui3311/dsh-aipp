@@ -45,3 +45,6 @@ FastAPI + SQLAlchemy 2.0 + SQLite（WAL）· 无构建依赖的单文件 SPA（D
 ## 免责声明
 
 本项目为个人开发、个人维护，不是 DeepSeek 或其他公司的官方产品，与相关公司不存在隶属或授权关系。
+
+> 0.1.1 起：知识库 4 处修复位于 Publisher 仓库（backend/），npm 包只含插件壳。
+> 升级插件后请同步 git pull Publisher 最新代码，否则知识库工具仍然不可用。
