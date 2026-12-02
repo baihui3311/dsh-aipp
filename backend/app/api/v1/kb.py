@@ -33,9 +33,29 @@ def _process_doc_sync(doc_id: int) -> None:
 
     单用户串行无竞争；解析/嵌入异常向上抛出由端点统一 500 语义（不吞错）。
     """
-    claim = kb_pipeline_service.claim_one_pending()
-    if claim is not None and int(claim.get("doc_id", -1)) == int(doc_id):
-        kb_pipeline_service.process_claimed_doc(claim)
+    # 2026-12-02: 原实现取 claim["doc_id"], 但 claim_one_pending 返回键是 "id",
+    # 条件恒不成立 -> 文档永不解析; 改为按 id 精确认领
+    from app.core.database import SessionLocal as _SessionLocal
+    from app.models.kb import KbDoc as _KbDoc
+    from sqlalchemy import select as _select
+
+    _db = _SessionLocal()
+    try:
+        _row = _db.scalar(_select(_KbDoc).where(_KbDoc.id == int(doc_id)))
+        if _row is None or _row.parse_status != "pending":
+            return
+        payload = {
+            "id": int(_row.id),
+            "base_id": int(_row.base_id),
+            "file_name": str(_row.file_name),
+            "file_ext": str(_row.file_ext),
+            "storage_path": str(_row.storage_path),
+        }
+    finally:
+        _db.close()
+    if not kb_pipeline_service.claim_doc_by_id(int(doc_id)):
+        return  # 认领失败=已被后台拾取循环接手
+    kb_pipeline_service.process_claimed_doc(payload)
 
 router = APIRouter(prefix="/kb", tags=["kb"])
 

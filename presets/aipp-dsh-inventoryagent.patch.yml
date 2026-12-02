@@ -4,12 +4,5 @@
       config:
         id: aipp-dsh-inventoryagent
         order: 100
-        plugins:
-          - id: aipp-mcp
-            name: '@deepseek-ai/dsh-mcp-client'
-            config:
-              serverName: m10
-              transport: stdio
-              command: 'node'
-              args: ['launcher.mjs']
-              toolCallTimeoutMs: 300000
+        # 注意：此 preset 不再内层声明 m10 MCP 服务器（全局唯一实例由
+        # server/index.js apply() 注册）；preset 下的 agent 直接使用全局 m10 工具。

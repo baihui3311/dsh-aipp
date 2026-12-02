@@ -412,8 +412,12 @@ def search(
                 + FUSION_KEYWORD_WEIGHT * keyword_score
             )
 
-    # 降序 top_k（同分 chunk_id 升序兜底，结果确定性）
-    ranked = sorted(fused, key=lambda cid: (-fused[cid], cid))[:top_k]
+    # 降序 top_k（同分 chunk_id 升序兜底，结果确定性）；零分候选不过滤会把无关条目
+    # 当命中返回（与「零结果=items 空非错误」口径不符），故只保留 fused>0（2026-12-02）
+    ranked = [
+        cid for cid in sorted(fused, key=lambda cid: (-fused[cid], cid))
+        if fused[cid] > 0
+    ][:top_k]
 
     # ---- top_k 回查展示字段（≤20 行小查询，避免大字段随候选全量三读）----
     items: List[SearchItem] = []

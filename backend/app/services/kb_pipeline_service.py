@@ -221,10 +221,16 @@ def process_claimed_doc(doc: Dict[str, Any]) -> None:
     """
     doc_id = int(doc["id"])
     try:
-        if not embedding_service.check_ready():
-            logger.info("嵌入模型未就绪，文档置 blocked_model（doc_id=%s，不计 failed）", doc_id)
-            _update_doc_status(doc_id, "blocked_model")
-            return
+        embedding_ready = embedding_service.check_ready()
+        if not embedding_ready:
+            if settings.kb_embedding_enabled:
+                logger.info("嵌入模型未就绪，文档置 blocked_model（doc_id=%s，不计 failed）", doc_id)
+                _update_doc_status(doc_id, "blocked_model")
+                return
+            # KB_EMBEDDING_ENABLED=false: 明确关闭嵌入时按「仅关键词」口径入库,
+            # embedding 存 NULL(kb_chunk.embedding 本就允许 NULL, 检索侧 vector 路跳过,
+            # 关键词路照常命中), 不再无限等待模型
+            logger.info("嵌入已关闭，按无向量分块入库（doc_id=%s）", doc_id)
         disk_path = kb_files_root() / Path(doc["storage_path"])
         try:
             data = disk_path.read_bytes()
@@ -234,7 +240,10 @@ def process_claimed_doc(doc: Dict[str, Any]) -> None:
         chunks = chunk_units(parsed.units)
         if not chunks:
             raise ParseFailedError("解析产出为空，无法分块")
-        blobs = embedding_service.embed([chunk["content"] for chunk in chunks])
+        blobs = (
+            embedding_service.embed([chunk["content"] for chunk in chunks])
+            if embedding_ready else [None] * len(chunks)
+        )
         _persist_chunks(doc, chunks, blobs, truncated=parsed.truncated)
         logger.info("文档管道完成（doc_id=%s，chunks=%d）", doc_id, len(chunks))
     except EmbeddingNotReadyError:
@@ -249,7 +258,7 @@ def process_claimed_doc(doc: Dict[str, Any]) -> None:
 def _persist_chunks(
     doc: Dict[str, Any],
     chunks: List[Dict[str, Any]],
-    blobs: List[bytes],
+    blobs: List[Optional[bytes]],
     *,
     truncated: bool,
 ) -> None:

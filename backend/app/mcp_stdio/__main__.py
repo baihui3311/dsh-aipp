@@ -233,8 +233,9 @@ def h_kb_search(args):
             from app.models.kb import KbBase
             base_ids = [int(b.id) for b in db.scalars(
                 __import__("sqlalchemy", fromlist=["select"]).select(KbBase).where(KbBase.tenant_id == 1)).all()]
-        rows = kb_search_service.search(db, base_ids, args["query"], top_k=int(args.get("top_k") or 6))
-        return {"results": rows}
+        result = kb_search_service.search(db, base_ids, args["query"], top_k=int(args.get("top_k") or 6))
+        from dataclasses import asdict
+        return {"results": asdict(result)}
     finally:
         db.close()
 
@@ -255,9 +256,20 @@ def h_kb_ingest(args):
         fname = args.get("filename") or "ingest.md"
         data = (args.get("file_text") or "").encode("utf-8")
         out = kb_service.upload_doc(db, int(base_id), fname, data, 1, "mcp")
+        # 2026-12-02: 先提交再解析——同步解析在独立 Session 里按 id 认领,
+        # 未提交时认领必失败, 文档会永久停在 pending
+        db.commit()
         from app.api.v1.kb import _process_doc_sync
         _process_doc_sync(int(out["id"]))
-        return {"ingested": True, "doc_id": int(out["id"]), "base_id": int(base_id)}
+        from app.models.kb import KbDoc
+        doc = db.get(KbDoc, int(out["id"]))
+        return {
+            "ingested": True,
+            "doc_id": int(out["id"]),
+            "base_id": int(base_id),
+            "parse_status": getattr(doc, "parse_status", None),
+            "chunk_count": getattr(doc, "chunk_count", 0),
+        }
     finally:
         db.close()
 

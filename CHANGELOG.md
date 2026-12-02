@@ -1,6 +1,14 @@
 # Changelog
 
+## 0.1.1 - 2026-12-02
+
+- 修复插件包层：MCP 服务器注册改为 server/index.js 官方自注册（ctx.mcpManager.register，路径由 import.meta.url 自身定位，零机器绝对路径）；cordis.patch.yml 与 preset 不再直接/重复 insert dsh-mcp-client（重名会抛错、双进程）。
+- 修复 Publisher KB 链路 4 处：kb_search 返回 dataclass 序列化（asdict）；kb_ingest 先 commit 再解析（原恒 pending）；kb.py 按 id 精确认领（原键名错恒不成立）；kb_pipeline 无嵌入模型时按 KB_EMBEDDING_ENABLED=false 显式降级为无向量入库；kb_search 过滤零分候选。
+- launcher.mjs：空库自检（data/m10agent.db 缺失或 0 表时 stderr 中文引导，不阻断宿主）。
+- 兼容性：patch 与 preset 必须同时去 m10 声明（本次已同步）；出参只增字段不删改。
+
 ## 0.1.0 - 2026-11-30
+ - 2026-11-30
 
 - 首版发布。
 - MCP stdio 挂载 M10 Publisher 14 工具（发布组 5 + 数据知识组 9），stdio 由 `launcher.mjs` 拉起。

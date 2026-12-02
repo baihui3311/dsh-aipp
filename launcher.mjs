@@ -79,6 +79,26 @@ const home = path.resolve(found.dir);
 const pyExe = pythonExe(home);
 const backendDir = path.join(home, 'backend');
 
+// A4 空库自检：data/m10agent.db 缺失或 0 张表 → stderr 中文引导（不阻断宿主）
+const dbFile = path.join(home, 'data', 'm10agent.db');
+if (!existsSync(dbFile)) {
+  console.error(TAG + ' ⚠ Publisher 数据库尚未初始化（data/m10agent.db 不存在）：');
+  console.error(TAG + '   请先运行 ' + home + '\\scripts\\init_db.py（或重跑 install.ps1）。工具调用在初始化前将报错。');
+} else {
+  const probe = spawn(pyExe, ['-c', "import sqlite3;print(len(sqlite3.connect(r'" + dbFile + "').execute('select name from sqlite_master').fetchall()))"], {
+    cwd: backendDir,
+    stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: 5000,
+  });
+  probe.stdout.on('data', (chunk) => {
+    const tables = parseInt(String(chunk).trim(), 10);
+    if (!Number.isNaN(tables) && tables === 0) {
+      console.error(TAG + ' ⚠ Publisher 数据库尚未初始化（0 张表）：');
+      console.error(TAG + '   请先运行 scripts\\init_db.py。工具调用在初始化前将报错。');
+    }
+  });
+}
+
 console.error(TAG + ' M10 Publisher：' + home);
 console.error(TAG + ' 拉起 MCP stdio 服务器（14 工具）…');
 
