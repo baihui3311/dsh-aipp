@@ -83,3 +83,16 @@ demo-home.yaml
 web/tests/
 desktop/build/*.bak
 scripts/iter8_t05_shots.cjs
+
+# 仓库瘦身（2026-12-01）：旧版前端源码/桌面客户端/技能市场/CI 与本地演练脚本移出版本库（本地保留）
+web/*
+!web/dist/
+web/dist/*
+!web/dist/index.html
+desktop/
+skills/
+plugins/
+skill_market/
+.workflow/
+dsh-plugin-aipp-*.tgz
+work/
