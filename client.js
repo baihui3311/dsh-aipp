@@ -4,22 +4,18 @@ window.__ModuleLoader__.load({
 		var module = { exports: {} };
 		var exports = module.exports;
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
-		const jsx = require("react/jsx-runtime");
+		const react = require("react");
 		const NS = "dsh-plugin-aipp";
 		const PANEL_ID = "m10-publisher";
 		const PUBLISHER_URL = "http://127.0.0.1:8000/";
 		const inject = ["slots", "locale"];
 		function PanelIcon() {
-			return jsx("svg", {
-				width: "18", height: "18", viewBox: "0 0 64 64", "aria-hidden": true,
-				children: [
-					jsx("rect", { x: "2", y: "2", width: "60", height: "60", rx: "14", fill: "#4C8BF5" }),
-					jsx("path", { d: "M14 48 L26 22 L36 42 L44 26 L52 48 Z", fill: "#ffffff" })
-				]
-			});
+			return react.createElement("svg", { width: 18, height: 18, viewBox: "0 0 64 64", "aria-hidden": true },
+				react.createElement("rect", { x: 2, y: 2, width: 60, height: 60, rx: 14, fill: "#4C8BF5" }),
+				react.createElement("path", { d: "M14 48 L26 22 L36 42 L44 26 L52 48 Z", fill: "#ffffff" }));
 		}
 		function PublisherFrame() {
-			return jsx("iframe", {
+			return react.createElement("iframe", {
 				src: PUBLISHER_URL,
 				title: "M10 工作发布台",
 				style: { border: "0", width: "100%", height: "100%", display: "block" }

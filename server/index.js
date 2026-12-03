@@ -1,29 +1,23 @@
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const pkgRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 
 export const name = 'dsh-plugin-aipp'
-export const version = '0.1.2'
-export const kind = 'mcp-stdio-mount'
-export const inject = ['mcpManager']
+export const version = '0.1.3'
+export const kind = 'publisher-companion'
+export const inject = []
 
-export function apply(ctx) {
-  ctx.mcpManager.register('m10', {
-    transport: 'stdio',
-    command: 'node',
-    args: [join(pkgRoot, 'launcher.mjs')],
-    cwd: pkgRoot,
-    toolCallTimeoutMs: 300000,
-  })
-}
+// 本条目存在的意义：让 loader 拥有 dsh-plugin-aipp 入口，从而——
+//   1. client 半区（client.js：DSH 左侧菜单「M10 工作发布台」）进入 boot graph；
+//   2. presets/ 里的智能体预设随 bundle patch 生效。
+// MCP stdio 挂载不在这里做：本宿主不存在 mcpManager 服务（0.1.1/0.1.2 的
+// ctx.mcpManager.register 方案会让入口永久 pending、菜单与工具一起消失），
+// 官方形态是 cordis.patch.yml 插入 @deepseek-ai/dsh-mcp-client（见同目录 patch，
+// 由 !!js 表达式按 profile 安装目录定位 launcher.mjs，仓库内零机器绝对路径）。
+
+export function apply(_ctx) {}
 
 export function describe() {
   return { name, version, kind, launcher: './launcher.mjs', tools: 14 }
 }
-
-// 不要在此处 export default：cordis 会把默认导出当作插件定义，而它不含 inject，
-// 会导致 ctx.mcpManager 访问被拒（cannot get property "mcpManager" without inject），
-// apply 抛错后 MCP 服务器静默未挂载（市场仍显示启用中，但 14 个工具全不可用）。
-// 具名导出 name / inject / apply / describe 才是本宿主识别的插件形态，
-// 与工作正常的 dsh-plugin-m10-device-personal 一致。

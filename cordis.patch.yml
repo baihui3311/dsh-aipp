@@ -1,16 +1,33 @@
-# dsh-aipp patch 层：把本包作为插件载入宿主，由 server/index.js 的 apply()
-# 通过 ctx.mcpManager.register('m10', ...) 自注册 MCP stdio 服务器。
+# dsh-aipp patch 层：把本包载入宿主，并按官方形态挂载 MCP stdio 服务器。
+#
+# 入口一（aipp）：loader 条目本身。让 client 半区（左侧菜单「M10 工作发布台」）
+#   进入 boot graph，并使 presets/ 的智能体预设随 bundle patch 生效。
+#   服务器逻辑见 server/index.js（apply 为空——本宿主不存在 mcpManager 服务，
+#   0.1.1/0.1.2 的 ctx.mcpManager.register 自注册方案已作废）。
+#
+# 入口二（aipp-mcp）：@deepseek-ai/dsh-mcp-client 实例（官方推荐挂载形态，
+#   参见宿主 cordis-plugin-development 技能 templates/mcp）。stdio 由包内
+#   launcher.mjs 拉起 M10 Publisher 的 app.mcp_stdio（14 工具）。
+#   launcher 路径用 !!js 表达式在激活时求值：profileContext.dir 是本 profile
+#   安装目录，marketplace/link 安装都在其 node_modules 下；表达式取不到时
+#   回退相对路径（等价 0.1.0 行为，找不到 Publisher 不拖垮宿主）。
 #
 # 前置：本插件是 M10 Publisher（AI 工作发布台）的伴侣包——MCP 工具实际由
 #       Publisher 提供，需先完成 Publisher 前置安装（见 README「前置安装」，
 #       或环境变量 M10_PUBLISHER_HOME 指向 Publisher 安装目录）。
-# 设计：服务器注册路径由 server/index.js 以 import.meta.url 自身定位
-#       （join(pkgRoot, 'launcher.mjs')），仓库内不含任何机器绝对路径；
-#       找不到 Publisher 时 launcher 输出中文引导并优雅退出，不拖垮宿主。
-# 红线：patch env 只放非敏感项；数据源口令永不出 M10 侧 DPAPI（项目红线）。
-# 注意：本文件不得再直接 insert @deepseek-ai/dsh-mcp-client（会与
-#       apply() 里的 register('m10') 重名抛错）；presets 内层亦不得重复声明。
+# 红线：patch env 只放非敏感项；仓库内零机器绝对路径；
+#       数据源口令永不出 M10 侧 DPAPI（项目红线）。
 
 - insert:
     - id: aipp
       name: 'dsh-plugin-aipp'
+    - id: aipp-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: m10
+        transport: stdio
+        command: 'node'
+        args:
+          - !!js >-
+            (() => { try { return process.getBuiltinModule('node:fs').realpathSync(process.getBuiltinModule('node:path').join(profileContext.dir, 'node_modules', 'dsh-plugin-aipp', 'launcher.mjs')); } catch { return 'launcher.mjs'; } })()
+        toolCallTimeoutMs: 300000

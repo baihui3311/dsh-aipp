@@ -1,6 +1,16 @@
 # Changelog
 
+## 0.1.3 - 2026-12-03
+
+- **修复 0.1.2 在本宿主「菜单缺失 / 14 工具全部消失」（0.1.1/0.1.2 请升级）**：本宿主并不存在 `mcpManager` 服务，0.1.1 引入的 `ctx.mcpManager.register` 自注册方案使入口永久 `pending (waiting for service: mcpManager)`——连锁后果：client 半区不进 boot graph（左侧「M10 工作发布台」菜单消失）+ MCP 不挂载（14 工具不可用）。
+- 回归官方挂载形态（宿主 cordis-plugin-development 技能 templates/mcp 同款）：cordis.patch.yml 插入 `@deepseek-ai/dsh-mcp-client`（id: aipp-mcp，serverName: m10，stdio）；launcher.mjs 路径由 `!!js` 表达式激活时求值（`profileContext.dir` + realpath，兼容 marketplace/link 安装；求值失败回退相对路径，不拖垮宿主）。
+- server/index.js 改为纯 loader 条目（`inject: []`，apply 为空）：仅承担 client 半区进 boot graph 与预设生效；`describe()` 保留诊断输出。
+- 修复 client.js 图标崩溃（slot entry crashed: `jsx is not a function`）：本宿主 client 模块表的 `react/jsx-runtime` 导出形态不可直接调用，改用 `react.createElement`（与官方 dsh-connect-workbuddy 同款）。
+- 已实测：宿主启动无 "entry did not activate" 告警；boot graph 含 dsh-plugin-aipp 与 aipp-mcp；首会话拉起 `node launcher.mjs → python -X utf8 -m app.mcp_stdio`，14 工具注册；左侧菜单「M10 工作发布台」可见，点击即 iframe 嵌入 Publisher（http://127.0.0.1:8000/），界面完整渲染。
+
 ## 0.1.2 - 2026-12-02
+
+> 注：本版沿用的 mcpManager 自注册在部分宿主上会让入口 pending（该服务并非所有宿主版本都提供），0.1.3 已回归官方 patch 挂载。
 
 - **修复致命缺陷（0.1.1 不可用，请升级）**：删除 server/index.js 末尾的 `export default { ... }`。cordis 会把默认导出当作插件定义，而该对象不含 `inject`，导致 `ctx.mcpManager` 访问被拒（`cannot get property "mcpManager" without inject`），apply 抛错后 MCP 服务器静默未挂载——表现为市场显示「已安装 / 启用中」，但 14 个工具全部不可用，进程树里没有 `node <插件包>/launcher.mjs`。
 - 具名导出（name / inject / apply / describe）是本宿主识别的唯一插件形态，与 dsh-plugin-m10-device-personal 保持一致。
