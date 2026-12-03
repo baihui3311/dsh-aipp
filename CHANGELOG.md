@@ -7,7 +7,6 @@
 - 已实测：删除后宿主启动即拉起 `node launcher.mjs` → `python -X utf8 -m app.mcp_stdio`，14 工具全部注册成功。
 - 新增 DSH 左侧菜单「M10 工作发布台」：client.js 侧边栏条目 + 主面板 iframe 嵌入 Publisher（http://127.0.0.1:8000/）。
 ## 0.1.1 - 2026-12-02
-## 0.1.1 - 2026-12-02
 
 - 修复插件包层：MCP 服务器注册改为 server/index.js 官方自注册（ctx.mcpManager.register，路径由 import.meta.url 自身定位，零机器绝对路径）；cordis.patch.yml 与 preset 不再直接/重复 insert dsh-mcp-client（重名会抛错、双进程）。
 - 修复 Publisher KB 链路 4 处：kb_search 返回 dataclass 序列化（asdict）；kb_ingest 先 commit 再解析（原恒 pending）；kb.py 按 id 精确认领（原键名错恒不成立）；kb_pipeline 无嵌入模型时按 KB_EMBEDDING_ENABLED=false 显式降级为无向量入库；kb_search 过滤零分候选。
