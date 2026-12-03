@@ -1,10 +1,12 @@
 # Changelog
 
-## 0.1.2 - 2026-12-03
+## 0.1.2 - 2026-12-02
 
 - **修复致命缺陷（0.1.1 不可用，请升级）**：删除 server/index.js 末尾的 `export default { ... }`。cordis 会把默认导出当作插件定义，而该对象不含 `inject`，导致 `ctx.mcpManager` 访问被拒（`cannot get property "mcpManager" without inject`），apply 抛错后 MCP 服务器静默未挂载——表现为市场显示「已安装 / 启用中」，但 14 个工具全部不可用，进程树里没有 `node <插件包>/launcher.mjs`。
 - 具名导出（name / inject / apply / describe）是本宿主识别的唯一插件形态，与 dsh-plugin-m10-device-personal 保持一致。
 - 已实测：删除后宿主启动即拉起 `node launcher.mjs` → `python -X utf8 -m app.mcp_stdio`，14 工具全部注册成功。
+- 新增 DSH 左侧菜单「M10 工作发布台」：client.js 侧边栏条目 + 主面板 iframe 嵌入 Publisher（http://127.0.0.1:8000/）。
+## 0.1.1 - 2026-12-02
 ## 0.1.1 - 2026-12-02
 
 - 修复插件包层：MCP 服务器注册改为 server/index.js 官方自注册（ctx.mcpManager.register，路径由 import.meta.url 自身定位，零机器绝对路径）；cordis.patch.yml 与 preset 不再直接/重复 insert dsh-mcp-client（重名会抛错、双进程）。

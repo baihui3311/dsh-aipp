@@ -1,0 +1,49 @@
+window.__ModuleLoader__.load({
+	id: "dsh-plugin-aipp",
+	factory: (require) => {
+		var module = { exports: {} };
+		var exports = module.exports;
+		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+		const jsx = require("react/jsx-runtime");
+		const NS = "dsh-plugin-aipp";
+		const PANEL_ID = "m10-publisher";
+		const PUBLISHER_URL = "http://127.0.0.1:8000/";
+		const inject = ["slots", "locale"];
+		function PanelIcon() {
+			return jsx("svg", {
+				width: "18", height: "18", viewBox: "0 0 64 64", "aria-hidden": true,
+				children: [
+					jsx("rect", { x: "2", y: "2", width: "60", height: "60", rx: "14", fill: "#4C8BF5" }),
+					jsx("path", { d: "M14 48 L26 22 L36 42 L44 26 L52 48 Z", fill: "#ffffff" })
+				]
+			});
+		}
+		function PublisherFrame() {
+			return jsx("iframe", {
+				src: PUBLISHER_URL,
+				title: "M10 工作发布台",
+				style: { border: "0", width: "100%", height: "100%", display: "block" }
+			});
+		}
+		function apply(ctx) {
+			ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
+				name: "sidebar.panellist",
+				id: PANEL_ID,
+				order: 50,
+				label: () => "M10 工作发布台",
+				locale: NS
+			}, PanelIcon));
+			ctx.slots.inject("main", function* () {
+				yield ctx.slots.register({
+					name: "main",
+					key: PANEL_ID,
+					locale: NS
+				}, PublisherFrame);
+			});
+		}
+		exports.apply = apply;
+		exports.inject = inject;
+		exports.name = "dsh-plugin-aipp";
+		return module.exports;
+	}
+});

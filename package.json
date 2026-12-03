@@ -24,7 +24,8 @@
   "exports": {
     ".": "./server/index.js",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg"
+    "./icon": "./icon.svg",
+    "./client": "./client.js"
   },
   "files": [
     "launcher.mjs",
@@ -45,6 +46,13 @@
         "./cordis.patch.yml",
         "./presets/aipp-dsh-inventoryagent.patch.yml"
       ]
+    },
+    "client": {
+      "inject": [
+        "slots",
+        "locale"
+      ],
+      "platform": "web"
     }
   }
 }
