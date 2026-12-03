@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 - 2026-12-03
+
+- **修复版本回声滞后**：`server/index.js` 的 `version` 常量自 0.1.3 起未随发版同步（0.1.4 只改了 client.js 端口），包内 `describe()` 诊断输出仍报 0.1.3。现改为与 `package.json` 一致的 0.1.5，后续发版随六步流程同步维护。
+- 无功能性变更：0.1.4 的全部行为（Publisher 默认端口 8010、client.js 运行时覆盖 `window.__M10_PUBLISHER_URL__`、MCP 14 工具挂载）保持不变。
+
 ## 0.1.4 - 2026-12-03
 
 - **修复面板打开后显示金蝶「创建/注册 管理中心」而非发布台**：0.1.3 的 client.js 把 Publisher 地址硬编码为 `http://127.0.0.1:8000/`，而 8000 正是金蝶 K3Cloud `ManageSite` 站点的默认端口（`C:\Program Files (x86)\Kingdee\K3Cloud\ManageSite`，绑定 `*:8000` / `*:8443`）。装过 K3Cloud 的机器上，左侧菜单点开就是一个金蝶安装向导。
