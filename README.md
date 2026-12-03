@@ -34,7 +34,7 @@ dsh plugin --profile <name> add <安装目录>
 
 ## 验证
 
-1. 启动 Publisher 后端：`cd <安装目录>\backend && .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000`，浏览器打开发布台 `http://127.0.0.1:8000/`；
+1. 启动 Publisher 后端：`cd <安装目录>\backend && .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010`，浏览器打开发布台 `http://127.0.0.1:8010/`；
 2. 重启 DSH 宿主（或设置环境变量 `M10_PUBLISHER_HOME=<安装目录>` 后重启）；
 3. 新建 DSH 会话，说「列出可发布分类」——走 `list_categories` 工具返回分类表即安装成功。
 

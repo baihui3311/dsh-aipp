@@ -14,7 +14,9 @@
 export const name = 'm10-glue'
 export const inject = ['commands']
 
-const BASE = 'http://127.0.0.1:8000/api/v1'
+// 默认 8010：8000 是金蝶 K3Cloud ManageSite 的默认端口，客户机常被占用。
+// 需要指向其它实例时设置环境变量 M10_PUBLISHER_URL（不含 /api/v1）。
+const BASE = (process.env.M10_PUBLISHER_URL || 'http://127.0.0.1:8010') + '/api/v1'
 
 /** 写类工具/操作清单（guard 前置钩子拦截范围）。 */
 const WRITE_TOOLS = new Set([
@@ -54,7 +56,7 @@ export function apply(ctx) {
         } catch (error) {
           return {
             kind: 'error',
-            text: `M10 发布台不可达（127.0.0.1:8000）：${error instanceof Error ? error.message : String(error)}`,
+            text: `M10 发布台不可达（${BASE}）：${error instanceof Error ? error.message : String(error)}`,
           }
         }
       },

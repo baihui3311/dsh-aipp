@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.4 - 2026-12-03
+
+- **修复面板打开后显示金蝶「创建/注册 管理中心」而非发布台**：0.1.3 的 client.js 把 Publisher 地址硬编码为 `http://127.0.0.1:8000/`，而 8000 正是金蝶 K3Cloud `ManageSite` 站点的默认端口（`C:\Program Files (x86)\Kingdee\K3Cloud\ManageSite`，绑定 `*:8000` / `*:8443`）。装过 K3Cloud 的机器上，左侧菜单点开就是一个金蝶安装向导。
+- Publisher 默认端口改为 **8010**，全链同步：`scripts/local_run.ps1`、`scripts/local_install.ps1`、`install.ps1`、`README.md`、`本地部署说明.md`、`docs/PROGRESS.md`、`backend/app/mcp_stdio/__main__.py`（gallery_url）、`glue/index.js`（API BASE）。
+- `client.js` 支持运行时覆盖：注入 `window.__M10_PUBLISHER_URL__ = "http://127.0.0.1:8090/"` 即可指向任意实例，默认 8010。
+- `glue/` 支持环境变量覆盖：`M10_PUBLISHER_URL`（不含 `/api/v1`）。
+- 已实测（本机 8000 被金蝶 ManageSite 占用的环境）：Publisher 起在 8010，面板 iframe 正常渲染发布台；MCP 14 工具注册不受影响。
+
 ## 0.1.3 - 2026-12-03
 
 - **修复 0.1.2 在本宿主「菜单缺失 / 14 工具全部消失」（0.1.1/0.1.2 请升级）**：本宿主并不存在 `mcpManager` 服务，0.1.1 引入的 `ctx.mcpManager.register` 自注册方案使入口永久 `pending (waiting for service: mcpManager)`——连锁后果：client 半区不进 boot graph（左侧「M10 工作发布台」菜单消失）+ MCP 不挂载（14 工具不可用）。

@@ -181,7 +181,7 @@ def h_app_publish(args):
             actor="dsh",
         )
         return {"published": True, "entry": out,
-                "gallery_url": "http://127.0.0.1:8000/",
+                "gallery_url": "http://127.0.0.1:8010/",
                 "hint": "已在发布台画廊可见；可在 DSH 会话继续用 app_list/app_update 维护"}
     finally:
         db.close()

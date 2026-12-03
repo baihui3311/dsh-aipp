@@ -19,7 +19,7 @@
 - 本插件是 M10 Publisher 的伴侣包：未安装 Publisher 时插件可用性为零（launcher 输出引导），这是设计口径而非缺陷。
 - Publisher 当前为单用户本机口径：后端绑定 127.0.0.1，数据源口令经 Windows DPAPI（CurrentUser）加密——换 Windows 账户需重录数据源口令。
 - 嵌入模型（bge-m3）未就绪时，Publisher 侧知识库检索自动降级为关键词匹配（不阻塞其他功能）。
-- 本插件无独立 UI 面板：界面由 M10 Publisher 提供（http://127.0.0.1:8000/）。
+- 本插件无独立 UI 面板：界面由 M10 Publisher 提供（http://127.0.0.1:8010/）。
 
 ## 后续计划
 

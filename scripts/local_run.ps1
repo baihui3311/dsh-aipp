@@ -1,9 +1,10 @@
 # M10Agent local launcher (SQLite edition).
-# Starts the FastAPI backend on http://127.0.0.1:8000 (UI served from web/dist if present).
-# Usage:  powershell -ExecutionPolicy Bypass -File scripts\local_run.ps1 [-Port 8000]
+# Starts the FastAPI backend on http://127.0.0.1:8010 (UI served from web/dist if present).
+# 默认 8010 而非 8000：8000 是金蝶 K3Cloud ManageSite 的默认端口，客户机上会被 IIS 占用。
+# Usage:  powershell -ExecutionPolicy Bypass -File scripts\local_run.ps1 [-Port 8010]
 
 param(
-    [int]$Port = 8000
+    [int]$Port = 8010
 )
 
 $ErrorActionPreference = "Stop"
