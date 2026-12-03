@@ -6,6 +6,7 @@
 - 回归官方挂载形态（宿主 cordis-plugin-development 技能 templates/mcp 同款）：cordis.patch.yml 插入 `@deepseek-ai/dsh-mcp-client`（id: aipp-mcp，serverName: m10，stdio）；launcher.mjs 路径由 `!!js` 表达式激活时求值（`profileContext.dir` + realpath，兼容 marketplace/link 安装；求值失败回退相对路径，不拖垮宿主）。
 - server/index.js 改为纯 loader 条目（`inject: []`，apply 为空）：仅承担 client 半区进 boot graph 与预设生效；`describe()` 保留诊断输出。
 - 修复 client.js 图标崩溃（slot entry crashed: `jsx is not a function`）：本宿主 client 模块表的 `react/jsx-runtime` 导出形态不可直接调用，改用 `react.createElement`（与官方 dsh-connect-workbuddy 同款）。
+- 菜单图标换黑底（#0A0A0A 圆角 + 白色 M），与发布台左上角黑底 logo 统一。
 - 已实测：宿主启动无 "entry did not activate" 告警；boot graph 含 dsh-plugin-aipp 与 aipp-mcp；首会话拉起 `node launcher.mjs → python -X utf8 -m app.mcp_stdio`，14 工具注册；左侧菜单「M10 工作发布台」可见，点击即 iframe 嵌入 Publisher（http://127.0.0.1:8000/），界面完整渲染。
 
 ## 0.1.2 - 2026-12-02

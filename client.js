@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
 		const inject = ["slots", "locale"];
 		function PanelIcon() {
 			return react.createElement("svg", { width: 18, height: 18, viewBox: "0 0 64 64", "aria-hidden": true },
-				react.createElement("rect", { x: 2, y: 2, width: 60, height: 60, rx: 14, fill: "#4C8BF5" }),
+				react.createElement("rect", { x: 2, y: 2, width: 60, height: 60, rx: 14, fill: "#0A0A0A" }),
 				react.createElement("path", { d: "M14 48 L26 22 L36 42 L44 26 L52 48 Z", fill: "#ffffff" }));
 		}
 		function PublisherFrame() {
