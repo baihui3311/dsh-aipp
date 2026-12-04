@@ -146,14 +146,15 @@ def render_data_file(
     )
 
 
-def render_adhoc_data_file(data: Any, updated_at: str) -> str:
-    """app_publish/app_update 的 data 参数 → JSONP 赋值形态 JS 文本（纯函数可单测）。
+def render_adhoc_data_file(data: Any, updated_at: str, view_name: str = "adhoc") -> str:
+    """data 参数/定时采集 → JSONP 赋值形态 JS 文本（纯函数可单测）。
 
-    与 render_data_file 同约定（M10_DATA_FILES["data"]，meta.view="adhoc"），
-    转义规则一致（ensure_ascii + '</'→'<\\/'），杜绝内容破坏外层 <script> 注入。
+    统一形状 M10_DATA_FILES["data"] = {meta:{updatedAt,view,truncated}, data:<payload>}；
+    转义规则与 render_data_file 一致（ensure_ascii + '</'→'<\\/'），
+    杜绝内容破坏外层 <script> 注入。
     """
     payload = {
-        "meta": {"updatedAt": updated_at, "view": "adhoc", "truncated": False},
+        "meta": {"updatedAt": updated_at, "view": view_name, "truncated": False},
         "data": data,
     }
     body = json.dumps(payload, ensure_ascii=True, allow_nan=False).replace("</", "<\\/")

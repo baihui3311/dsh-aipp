@@ -143,9 +143,9 @@ def run_task(db: Session, task: WebAppRefreshTask) -> Dict[str, Any]:
         if ds is None:
             raise RuntimeError("数据源不存在")
         cols, rows = _run_select(ds, task.sql, int(task.row_limit))
-        content = webapp_service.render_data_file(
-            "data", view_name=(task.sql or "")[:120], columns=cols, rows=rows,
-            truncated=len(rows) >= int(task.row_limit), updated_at=iso_z(now),
+        content = webapp_service.render_adhoc_data_file(
+            {"columns": cols, "rows": rows, "row_count": len(rows)},
+            updated_at=iso_z(now), view_name=(task.sql or "")[:120],
         )
         webapp_service.upsert_webapp_file(db, int(task.webapp_id), "data", content)
         task.last_run_at = now
