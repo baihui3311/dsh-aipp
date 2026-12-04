@@ -31,8 +31,41 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """发布台无后台常驻：调度/管道/效果队/清理已随域删除，仅 yield 占位。"""
-    yield
+    """产物页定时采集线程（自动化任务）：30s 一轮扫描 webapp_refresh_task 到点任务。
+
+    线程持有独立 SessionLocal（与请求池隔离）；异常只记日志不退出循环。
+    """
+    import threading
+    import time as _time
+
+    stop = threading.Event()
+
+    def _collector_loop() -> None:
+        from app.core.database import SessionLocal as _SL
+        from app.services import webapp_refresh_service as _wrs
+
+        _wrs.ensure_ddl(_SL())
+        logger.info("产物页定时采集线程已启动（30s 扫描周期）")
+        while not stop.is_set():
+            try:
+                db = _SL()
+                try:
+                    outcomes = _wrs.run_due(db)
+                    for o in outcomes:
+                        logger.info("采集任务 %s -> %s", o["task_id"], "ok" if o.get("ok") else o.get("error", "")[:120])
+                finally:
+                    db.close()
+            except Exception:
+                logger.exception("产物页定时采集轮询异常")
+            stop.wait(30)
+
+    t = threading.Thread(target=_collector_loop, name="webapp-refresh-collector", daemon=True)
+    t.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        t.join(timeout=5)
 
 
 app = FastAPI(
@@ -98,18 +131,45 @@ from fastapi.responses import HTMLResponse, Response  # noqa: E402
 from app.models.webapp import WebApp as _WebApp  # noqa: E402
 
 
-@app.get("/webapp/{webapp_id}", include_in_schema=False, summary="网页小程序产物页（单文件 HTML 直出）")
+@app.get("/webapp/{webapp_id}", include_in_schema=False, summary="网页小程序产物页（动态网页：自动注入数据脚本与轮询刷新）")
 def webapp_page(webapp_id: int) -> Response:
+    """产物页 = 存储 HTML + 服务端合成的动态层：
+
+    - <head> 前注入 <script src="/webapp/{id}/files/data">（M10_DATA_FILES['data']，
+      页面直接读它渲染；无数据文件时不注入）；
+    - 注入 30s 轮询 /webapp/{id}/latest 的水位守卫，水位变化自动 location.reload()，
+      重载后服务端重新合成最新数据脚本——页面与数据彻底解耦（app_update(data) 在线生效）。
+    """
+    import json as _json
+
     from sqlalchemy import select as _select
 
     from app.core.database import SessionLocal as _SessionLocal
+    from app.services import webapp_service as _webapp_service
 
     db = _SessionLocal()
     try:
         w = db.scalar(_select(_WebApp).where(_WebApp.tenant_id == 1, _WebApp.id == int(webapp_id)))
         if w is None:
             raise HTTPException(status_code=404, detail="webapp 不存在")
-        return HTMLResponse(w.html, headers={"Cache-Control": "no-cache"})
+        wid = int(w.id)
+        latest = _webapp_service.latest(db, wid)
+        ts = (latest.get("files") or {}).get("data") or "none"
+        inject = ""
+        if ts != "none":
+            inject += f'<script src="/webapp/{wid}/files/data"></script>\n'
+        inject += (
+            '<script>(function p(){fetch("/webapp/' + str(wid) + '/latest").then(function(r){return r.json()})'
+            ".then(function(j){var t=((j.data||{}).files||{})[\"data\"]||\"none\";"
+            "if(t!==_M10_TS_)location.reload();else setTimeout(p,30000)})"
+            ".catch(function(){setTimeout(p,30000)})})();</script>"
+        ).replace("_M10_TS_", _json.dumps(ts))
+        html = w.html
+        if "</head>" in html:
+            html = html.replace("</head>", inject + "</head>", 1)
+        else:
+            html = inject + html
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
     finally:
         db.close()
 

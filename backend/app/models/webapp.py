@@ -72,3 +72,26 @@ class WebAppFile(Base):
     kind: Mapped[str] = mapped_column(NVARCHAR(10), default="data")
     content: Mapped[str] = mapped_column(NVARCHAR(None))  # NVARCHAR(MAX)，JS 文本
     updated_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)
+
+class WebAppRefreshTask(Base):
+    """产物页定时采集任务（自动化任务）：datasource+SELECT → webapp_file[data]。
+
+    018 采集任务执行器随域删除后的轻量回归（2026-12-04）：后台线程到点
+    SELECT → render_data_file → upsert_webapp_file（同采集管线，touch 水位）。
+    sql 仅允许 SELECT/WITH 开头（写操作走应用发布/guard 流程）。
+    """
+
+    __tablename__ = "webapp_refresh_task"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(default=1)
+    webapp_id: Mapped[int] = mapped_column(BigInteger)
+    datasource_id: Mapped[int] = mapped_column(BigInteger)
+    sql: Mapped[str] = mapped_column(NVARCHAR(None))  # NVARCHAR(MAX)，SELECT-only
+    interval_minutes: Mapped[int] = mapped_column(default=60)
+    enabled: Mapped[bool] = mapped_column(default=True)
+    row_limit: Mapped[int] = mapped_column(default=500)
+    last_run_at: Mapped[Optional[datetime]] = mapped_column(DATETIME2(3), default=None)
+    last_status: Mapped[Optional[str]] = mapped_column(NVARCHAR(20), default=None)
+    last_error: Mapped[Optional[str]] = mapped_column(NVARCHAR(500), default=None)
+    created_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)

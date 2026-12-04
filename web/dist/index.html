@@ -476,11 +476,60 @@ async function showDetail(id){
       ${logs.slice(0,6).map(l=>`<tr><td class="code" style="white-space:nowrap;">${esc((l.created_at||'').slice(5,16))}</td><td>${actPill(l.action)}</td><td class="code" style="color:var(--caption)">${esc(l.actor||'')}</td></tr>`).join('')}
     </table></div>`:''}
   </div>
+  ${e.kind!=='agent'&&e.webapp_id?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">自动刷新（自动化任务）</div>
+  <div class="tblcard" id="refresh-tasks"><div class="empty" style="padding:10px;font-size:12px;">加载中…</div></div>
+  <div style="display:flex;gap:8px;margin-top:8px;align-items:flex-end;">
+    <div style="flex:2"><label style="font-size:11px;color:var(--label-3)">数据源</label><select id="rt-ds" class="sp" style="width:100%;padding:6px;"></select></div>
+    <div style="flex:1"><label style="font-size:11px;color:var(--label-3)">间隔(分)</label><input id="rt-it" value="60" style="width:100%;padding:6px;"></div>
+    <button class="btn sm pri" onclick="addRefreshTask(${e.webapp_id})">添加采集</button>
+  </div>
+  <textarea id="rt-sql" rows="2" placeholder="SELECT-only，例：SELECT TOP 200 * FROM 视图名" style="width:100%;margin-top:6px;padding:6px;font-size:12px;font-family:monospace;"></textarea>`:''}
   <div class="df">${e.kind==='agent'
     ? `<button class="btn info" style="flex:1" onclick="toast('以 preset m10-* 直通打开 DSH 会话（bundle glue）')">在 DSH 中打开（预设直通）</button>`
     : `<button class="btn info" style="flex:1" onclick="window.open('${e.preview_url}', '_blank')">打开网页</button>`}
   <button class="btn outl" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove();editEntry(${e.id})">编辑</button></div>`;
   document.body.appendChild(mask); document.body.appendChild(d);
+  if (e.kind!=='agent'&&e.webapp_id) loadRefreshTasks(e.webapp_id);
+}
+async function loadRefreshTasks(webappId){
+  try{
+    const [dsData, tData] = await Promise.all([api('/datasources'), api('/webapp-refresh-tasks?webapp_id='+webappId)]);
+    const tasks = tData.items||[];
+    const dss = (dsData.items||dsData)||[];
+    const sel = document.getElementById('rt-ds');
+    if (sel) sel.innerHTML = dss.map(x=>`<option value="${x.id}">${esc(x.name)}${x.status&&x.status!=='connected'?'（'+esc(x.status)+'）':''}</option>`).join('') || '<option value="">无数据源</option>';
+    const box = document.getElementById('refresh-tasks');
+    if (!box) return;
+    box.innerHTML = tasks.length ? `<table class="tbl">${tasks.map(t=>`<tr>
+      <td class="code" style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(t.sql)}">${esc(t.sql.slice(0,42))}</td>
+      <td style="white-space:nowrap;">${t.interval_minutes}分</td>
+      <td><span class="pill ${t.last_status==='ok'?'st-ok':t.last_status==='error'?'st-err':'st-off'}">${t.last_status||'未运行'}</span></td>
+      <td class="code" style="font-size:11px;">${esc((t.last_run_at||'').slice(5,16))}</td>
+      <td style="white-space:nowrap;">
+        <button class="mbtn gh" onclick="runRefreshTask(${t.id},${webappId})">立即采集</button>
+        <button class="mbtn ${t.enabled?'gh':'pri'}" onclick="toggleRefreshTask(${t.id},${!t.enabled},${webappId})">${t.enabled?'停用':'启用'}</button>
+        <button class="mbtn gh" style="color:var(--err);" onclick="delRefreshTask(${t.id},${webappId})">删</button>
+      </td></tr>`).join('')}</table>` : `<div class="empty" style="padding:10px;font-size:12px;">尚未配置。填数据源与 SELECT 后点「添加采集」，到点自动写数据快照。</div>`;
+  }catch(e){ const box = document.getElementById('refresh-tasks'); if (box) box.innerHTML = `<div class="empty" style="padding:10px;font-size:12px;">加载失败：${esc(String(e).slice(0,80))}</div>`; }
+}
+async function addRefreshTask(webappId){
+  const ds = parseInt(document.getElementById('rt-ds').value); const sql = document.getElementById('rt-sql').value.trim();
+  const it = parseInt(document.getElementById('rt-it').value)||60;
+  if (!sql) return toast('请填写采集 SQL');
+  await api('/webapp-refresh-tasks', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({webapp_id:webappId, datasource_id:ds, sql:sql, interval_minutes:it})});
+  toast('已添加，后台到点自动采集'); loadRefreshTasks(webappId);
+}
+async function runRefreshTask(id, webappId){
+  const r = await api('/webapp-refresh-tasks/'+id+'/run', {method:'POST'});
+  toast(r.ok ? `采集成功：${r.rows} 行` : ('采集失败：'+(r.error||'').slice(0,60)));
+  loadRefreshTasks(webappId);
+}
+async function toggleRefreshTask(id, enabled, webappId){
+  await api('/webapp-refresh-tasks/'+id, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({enabled:enabled})});
+  toast(enabled?'已启用':'已停用'); loadRefreshTasks(webappId);
+}
+async function delRefreshTask(id, webappId){
+  await api('/webapp-refresh-tasks/'+id, {method:'DELETE'}); toast('已删除'); loadRefreshTasks(webappId);
 }
 function copyText(t){ try{ navigator.clipboard.writeText(t); }catch(e){} }
 function actPill(a){
