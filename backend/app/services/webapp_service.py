@@ -146,6 +146,23 @@ def render_data_file(
     )
 
 
+def render_adhoc_data_file(data: Any, updated_at: str) -> str:
+    """app_publish/app_update 的 data 参数 → JSONP 赋值形态 JS 文本（纯函数可单测）。
+
+    与 render_data_file 同约定（M10_DATA_FILES["data"]，meta.view="adhoc"），
+    转义规则一致（ensure_ascii + '</'→'<\\/'），杜绝内容破坏外层 <script> 注入。
+    """
+    payload = {
+        "meta": {"updatedAt": updated_at, "view": "adhoc", "truncated": False},
+        "data": data,
+    }
+    body = json.dumps(payload, ensure_ascii=True, allow_nan=False).replace("</", "<\\/")
+    return (
+        "window.M10_DATA_FILES = window.M10_DATA_FILES || {};\n"
+        'window.M10_DATA_FILES["data"] = ' + body + ";\n"
+    )
+
+
 def upsert_webapp_file(
     db: Session, webapp_id: int, name: str, content: str
 ) -> WebAppFile:

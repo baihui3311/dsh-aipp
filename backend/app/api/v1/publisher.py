@@ -67,7 +67,7 @@ def create_entry(
         db, kind=payload.kind, title=payload.title, description=payload.description,
         category_code=payload.category_code, html=payload.html,
         prompt_preset=payload.prompt_preset, welcome_prompt=payload.welcome_prompt,
-        icon_svg=payload.icon_svg, actor="ui",
+        icon_svg=payload.icon_svg, data=payload.data, actor="ui",
     )
     return ok(out)
 
@@ -85,7 +85,8 @@ def update_entry(
         title=payload.title, description=payload.description,
         kind=payload.kind,
         category_code=payload.category_code, icon_svg=payload.icon_svg,
-        sort=payload.sort, html=payload.html, status=payload.status, actor="ui",
+        sort=payload.sort, html=payload.html, data=payload.data,
+        status=payload.status, actor="ui",
     ))
 
 

@@ -26,10 +26,13 @@ SERVER_INSTRUCTIONS = (
     "② 本地文档 doc_read(path 绝对路径，offset 续读)；"
     "③ 知识检索 kb_search(query, base_ids 缺省全部)；"
     "④ 发布产物 app_publish(kind: agent=传 prompt_preset；webapp/app/board=传完整单文件 html ≤2MB，"
-    "category_code 用 list_categories 查询匹配，匹配不上自动落未分类)；"
+    "category_code 用 list_categories 查询匹配，匹配不上自动落未分类；可选 data=JSON 快照 ≤1MB 落数据文件)；"
     "⑤ 交付 report_export(列+行 → html/xlsx/docx/pptx 落盘返回绝对路径，配 present 交付)；"
     "⑥ 写操作先 guard_check（forbidden 禁止/prompt 需确认）。"
     "维护用 app_list/app_update/app_unpublish。"
+    "数据刷新约定：webapp/app/board 页面与数据解耦——HTML 里 fetch('/webapp/{id}/latest') 轮询版本水位，"
+    "有变再注入 <script src='/webapp/{id}/files/data'> 读 M10_DATA_FILES['data'] 渲染；"
+    "会话只需 ds_query 提数后 app_update(entry_id, data=新JSON) 即完成数据更新，HTML 不动。"
 )
 SERVER_VERSION = "1.0.0"
 
@@ -44,7 +47,7 @@ def _schema(props: dict, required: list) -> dict:
 TOOLS = [
     {"name": "list_categories", "description": "列出发布台全部分类（code/name/条目计数），供发布时匹配目标分类",
      "inputSchema": _schema({}, [])},
-    {"name": "app_publish", "description": "发布智能体/小程序/应用/数据大屏到发布台（三写事务：内容+上架+日志）。kind=agent 时传 prompt_preset；其余传 html",
+    {"name": "app_publish", "description": "发布智能体/小程序/应用/数据大屏到发布台（三写事务：内容+上架+日志）。kind=agent 时传 prompt_preset；其余传 html，可选 data=数据快照（JSON ≤1MB，页面经 /latest+/files/data 动态消费）",
      "inputSchema": _schema({
          "kind": {"type": "string", "enum": ["agent", "webapp", "app", "board"]},
          "title": {"type": "string"},
@@ -54,13 +57,15 @@ TOOLS = [
          "prompt_preset": {"type": "array", "items": {"type": "string"}, "description": "kind=agent 时的启动提示词列表"},
          "welcome_prompt": {"type": "string"},
          "icon_svg": {"type": "string"},
+         "data": {"type": "object", "description": "数据快照（JSON 对象/数组，≤1MB）：存为 webapp_file[data]，页面 fetch /webapp/{id}/files/data 注入 M10_DATA_FILES['data'] 渲染，数据与 HTML 解耦"},
      }, ["kind", "title"])},
-    {"name": "app_update", "description": "更新发布条目（元数据；html=重发快照）",
+    {"name": "app_update", "description": "更新发布条目（元数据；html=重发快照；data=只刷数据快照不动 HTML——DSH 会话定时提数更新的推荐方式）",
      "inputSchema": _schema({
          "entry_id": {"type": "integer"},
          "title": {"type": "string"}, "description": {"type": "string"},
          "category_code": {"type": "string"}, "icon_svg": {"type": "string"},
          "sort": {"type": "integer"}, "html": {"type": "string"},
+         "data": {"type": "object", "description": "数据快照（JSON ≤1MB）：仅 webapp/app/board 有效；HTML 不变，/latest 版本水位前跳，在线页面自动感知"},
          "status": {"type": "string", "enum": ["published", "disabled"]},
      }, ["entry_id"])},
     {"name": "app_unpublish", "description": "下架发布条目（可恢复）",
@@ -178,7 +183,7 @@ def h_app_publish(args):
             description=args.get("description"), category_code=args.get("category_code"),
             html=args.get("html"), prompt_preset=args.get("prompt_preset"),
             welcome_prompt=args.get("welcome_prompt"), icon_svg=args.get("icon_svg"),
-            actor="dsh",
+            data=args.get("data"), actor="dsh",
         )
         return {"published": True, "entry": out,
                 "gallery_url": "http://127.0.0.1:8010/",
@@ -196,7 +201,8 @@ def h_app_update(args):
             db, int(args["entry_id"]), title=args.get("title"),
             description=args.get("description"), category_code=args.get("category_code"),
             icon_svg=args.get("icon_svg"), sort=args.get("sort"),
-            html=args.get("html"), status=args.get("status"), actor="dsh")
+            html=args.get("html"), data=args.get("data"),
+            status=args.get("status"), actor="dsh")
     finally:
         db.close()
 

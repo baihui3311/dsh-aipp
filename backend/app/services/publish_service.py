@@ -33,6 +33,26 @@ logger = logging.getLogger(__name__)
 TENANT = 1
 KINDS = ("agent", "webapp", "app", "board")
 UNCATEGORIZED_CODE = "none"
+DATA_MAX_BYTES = 1_000_000  # data 快照 JSON 序列化上限（≤1MB）
+
+
+def _write_data_snapshot(db: Session, webapp_id: int, data: Any) -> str:
+    """data 参数 → JSONP 快照落库（webapp_file，name="data"）+ touch 版本水位。
+
+    与采集任务共用 upsert_webapp_file；页面按在线刷新协议 /latest 轮询 +
+    /files/data 注入 M10_DATA_FILES["data"]。不可序列化或超 1MB 拒绝（40001）。
+    """
+    from app.services import webapp_service
+
+    now = utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        content = webapp_service.render_adhoc_data_file(data, updated_at=now)
+    except (TypeError, ValueError) as exc:
+        raise BizError(BizCode.PARAM_INVALID, f"data 不可 JSON 序列化：{exc}", 400)
+    if len(content.encode("utf-8")) > DATA_MAX_BYTES:
+        raise BizError(BizCode.PARAM_INVALID, f"data 序列化后超 {DATA_MAX_BYTES // 1000}KB 上限", 400)
+    webapp_service.upsert_webapp_file(db, int(webapp_id), "data", content)
+    return now
 
 
 class _FixedOperator:
@@ -100,6 +120,7 @@ def publish(
     prompt_preset: Optional[List[str]] = None,
     welcome_prompt: Optional[str] = None,
     icon_svg: Optional[str] = None,
+    data: Optional[Any] = None,
     actor: str = "dsh",
 ) -> Dict[str, Any]:
     """发布主入口（三写事务）。返回条目出参。"""
@@ -142,6 +163,8 @@ def publish(
         w = _next_webapp(db, title=title, description=description, html=html, source="dsh-session")
         webapp_id = int(w.id)
         agent_code = f"webapp-{webapp_id}"  # NOT NULL+唯一约束占位（弱引用语义）
+        if data is not None:
+            _write_data_snapshot(db, webapp_id, data)
 
     entry = AppEntry(
         tenant_id=TENANT,
@@ -211,6 +234,7 @@ def _entry_out(db: Session, e: AppEntry) -> Dict[str, Any]:
     cat = db.get(AppCategory, e.category_id)
     w = db.get(WebApp, e.webapp_id) if e.webapp_id else None
     a = db.scalar(select(Agent).where(Agent.tenant_id == TENANT, Agent.code == e.agent_code)) if (e.kind == "agent" and e.agent_code) else None
+    from app.services import webapp_service
     return {
         "id": int(e.id),
         "kind": e.kind,
@@ -228,6 +252,7 @@ def _entry_out(db: Session, e: AppEntry) -> Dict[str, Any]:
         "sort": int(e.sort),
         "published_at": e.published_at.isoformat() if e.published_at else None,
         "preview_url": f"/webapp/{e.webapp_id}" if e.webapp_id else None,
+        "data_files": webapp_service.files_brief(db, int(e.webapp_id)) if e.webapp_id else [],
     }
 
 
@@ -253,6 +278,7 @@ def update_entry(
     icon_svg: Optional[str] = None,
     sort: Optional[int] = None,
     html: Optional[str] = None,
+    data: Optional[Any] = None,
     status: Optional[str] = None,
     actor: str = "ui",
 ) -> Dict[str, Any]:
@@ -294,6 +320,11 @@ def update_entry(
             w.html = html
             w.updated_at = utcnow()
             changes["html"] = "重新发布快照"
+    if data is not None:
+        if not e.webapp_id:
+            raise BizError(BizCode.PARAM_INVALID, "kind=agent 无数据快照（data 仅适用于 webapp/app/board）", 400)
+        _write_data_snapshot(db, int(e.webapp_id), data)
+        changes["data"] = "更新数据快照"
     e.updated_at = utcnow()
     if changes:
         _log(db, entry_id, "update" if status != "disabled" else "unpublish", actor, changes)

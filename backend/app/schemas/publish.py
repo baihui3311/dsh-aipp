@@ -1,7 +1,7 @@
 """发布台 schema（gallery / publish-entries / publish-logs）。"""
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -17,6 +17,7 @@ class PublishIn(BaseModel):
     prompt_preset: Optional[List[str]] = None
     welcome_prompt: Optional[str] = None
     icon_svg: Optional[str] = None
+    data: Optional[Any] = Field(None, description="数据快照（JSON，≤1MB）；kind≠agent 时有效，写 webapp_file[data]，页面经 /latest+/files/data 消费")
 
 
 class PublishUpdateIn(BaseModel):
@@ -27,4 +28,5 @@ class PublishUpdateIn(BaseModel):
     icon_svg: Optional[str] = None
     sort: Optional[int] = None
     html: Optional[str] = None
+    data: Optional[Any] = Field(None, description="数据快照（JSON，≤1MB）；仅 webapp/app/board 有 webapp_id 时有效，只刷数据不动 HTML")
     status: Optional[str] = None

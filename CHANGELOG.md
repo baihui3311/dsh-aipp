@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.7 - 2026-12-04
+
+- **新增数据快照支柱（页面不动、数据动）**：`app_publish/app_update`（MCP）与 `POST/PUT /publish-entries`（HTTP）新增可选 `data` 参数（JSON ≤1MB）——写 `webapp_file[data]`（与采集任务同管道：JSONP 赋值形态 + touch 版本水位），HTML 完全不动；`kind=agent` 传 data 拒绝（40001）、超限/不可序列化拒绝（40001）。
+- **在线刷新协议（沿用 018 三方约定）**：页面 fetch `/webapp/{id}/latest` 轮询版本水位，有变注入 `/webapp/{id}/files/data` 读 `M10_DATA_FILES['data']` 渲染；DSH 会话只做提数更新：`ds_query` 取数 → `app_update(entry_id, data=新JSON)`。
+- 条目出参新增 `data_files`（name/updated_at），SPA 详情抽屉显示数据快照版本与消费方式；系统信息页补「数据动态更新」约定说明。
+- 已实测：pytest 30/30（新增 6 例：发布写快照/更新刷水位且 HTML 不变/JSONP 往返/agent 拒绝/超限拒绝/不可序列化拒绝）；HTTP+MCP E2E 全过（发布带 data→/latest 水位→/files/data 注入文本→app_update 水位前跳+内容更新+HTML 未动→agent 40001）。
+
 ## 0.1.6 - 2026-12-04
 
 - **新增发布台 ↔ DSH 宿主联动桥**：嵌入 DSH 时（iframe），发布台「去 DSH 发布」与画廊「打开 / 在 DSH 打开」经 postMessage 驱动宿主——自动切回左侧会话列、打开新会话并预填启动提示词（优先 welcome_prompt，其次 preset_prompts[0]，兜底「打开发布物…」句）。宿主侧 client.js 监听严格校验 `source=m10-publisher`；`layout.selectPanel(null)` + `uiWorkspace.startSession(undefined, {prompt, clearPreviousDraft})` 均软探测，缺服务仅降级不崩。独立访问发布台保持原行为（提示语 / 预览跳转）。
