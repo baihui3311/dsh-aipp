@@ -1032,13 +1032,44 @@ async function vSystem(){
       ${kindCard('board', t('数据可视化看板 / 大屏，适合投屏展示；同为单文件 HTML。','Data dashboard / big-screen board, also single-file HTML.'), t('单文件 HTML（webapp 表）+ 预览链接','Single-file HTML + preview link'), t('「打开」直接展示；适合挂在画廊按分类浏览。','"Open" shows it; browse by category in the gallery.'))}
     </div>
     <div class="small" style="margin-top:6px;font-size:11px;color:var(--label-3);">${t('提示：编辑发布物（卡片「⋯」→ 编辑信息）里可随时改类别，只改分类口径、不动产物关联。','Tip: change kind anytime via Edit — it only relabels, never touches the artifact.')}</div>
-    <div style="font-size:13px;font-weight:600;color:var(--label);margin:16px 0 8px;">${t('发布方法（三种）','How to publish (3 ways)')}</div>
+    <div style="font-size:13px;font-weight:600;color:var(--label);margin:16px 0 8px;">${t('发布方法（按类别详解）','How to publish, by kind')}</div>
     <div class="kpi" style="padding:13px 15px;">
-      <div class="small" style="font-size:12px;color:var(--label-2);line-height:1.8;"><b style="color:var(--label);">${t('① DSH 会话发布（主路径）','1) Publish in a DSH session (main path)')}</b>——${t('在 DSH 对话里说一句话即可，例如：「生成一个库存周报小程序，发布到仓储中心」「把供应商对账应用发布到采购类」。会话结束后产物自动入库并在画廊可见；点左侧「去 DSH 发布」按钮可直接开一个新会话开始。','Say it in a DSH chat, e.g. "build a weekly inventory webapp and publish to Warehouse". Or press "去 DSH 发布" to start a new session right away.')}<br>
-      <b style="color:var(--label);">${t('② MCP 工具发布（程序化）','2) Publish via MCP tool')}</b>——${t('智能体调用 app_publish 工具（参数 kind / title / category_code / html / prompt_preset / welcome_prompt），三写事务 + 审计留痕；app_update / app_unpublish 管理后续状态。','Agents call app_publish (kind/title/category_code/html/…) with three-write transaction and audit; app_update / app_unpublish manage lifecycle.')}<br>
-      <b style="color:var(--label);">${t('③ 人工兜底（发布管理页）','3) Manual fallback (Publishing page)')}</b>——${t('左侧「发布管理」页人工新增/改分类/下线/删除，适合把外部 HTML 上架或紧急处置。','The Publishing page handles manual add / recategorize / offline / delete, e.g. for external HTML.')}
+      <div class="small" style="font-size:12px;color:var(--label-2);line-height:1.8;">${t('入口对四类通用，任选其一：① DSH 会话发布（主路径，说一句话）；② MCP 工具 app_publish（程序化，三写事务+审计留痕）；③ 左侧「发布管理」页人工兜底。差异在产物参数：智能体要提示词不要 HTML，页面三类要完整 HTML。','Entries are the same for all kinds: 1) DSH session (main path); 2) MCP app_publish; 3) manual fallback. Only the payload differs: agents need prompts, pages need full HTML.')}</div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px;">
+      <div class="kpi" style="padding:13px 15px;">
+        <div class="k" style="display:flex;align-items:center;gap:7px;"><span class="dot" style="background:${KIND.agent[0]};width:8px;height:8px;border-radius:50%;display:inline-block;"></span><b style="color:var(--label);">智能体 agent</b></div>
+        <div class="small" style="margin-top:6px;font-size:12px;color:var(--label-2);line-height:1.8;">
+          <b style="color:var(--label);">DSH 会话：</b>${t('直接说，例如「做一个采购价格对比智能体，发布到采购中心，启动提示词是……」。会话会把智能体定义包入库并生成 agent_code。','e.g. "build a price-comparison agent, publish to Procurement". The session stores the agent package and issues agent_code.')}<br>
+          <b style="color:var(--label);">MCP：</b>app_publish(kind="agent", title, category_code, prompt_preset=["启动提示词1", …], welcome_prompt=可选)——${t('不需要 html；prompt_preset 是「在 DSH 打开」时预填的启动提示词，建议 1~3 条。','no html needed; prompt_preset is what "Open in DSH" prefills, 1~3 items recommended.')}<br>
+          <b style="color:var(--label);">${t('发布后','After')}：</b>${t('画廊点「在 DSH 打开」→ 自动切到 DSH 开新会话并填入第一条启动提示词；编辑信息可改启动相关文案。','Gallery "Open in DSH" starts a prefilled session with the first prompt.')}
+        </div>
+      </div>
+      <div class="kpi" style="padding:13px 15px;">
+        <div class="k" style="display:flex;align-items:center;gap:7px;"><span class="dot" style="background:${KIND.webapp[0]};width:8px;height:8px;border-radius:50%;display:inline-block;"></span><b style="color:var(--label);">小程序 webapp</b></div>
+        <div class="small" style="margin-top:6px;font-size:12px;color:var(--label-2);line-height:1.8;">
+          <b style="color:var(--label);">DSH 会话：</b>${t('例：「生成一个库存查询小程序，发布到仓储中心」——会话产出单文件 HTML 并自动入库，预览链接 /webapp/{id}。','e.g. "build an inventory query webapp, publish to Warehouse" — the session produces single-file HTML and publishes it as /webapp/{id}.')}<br>
+          <b style="color:var(--label);">MCP：</b>app_publish(kind="webapp", title, category_code, html="&lt;!DOCTYPE html&gt;…完整单文件文档")——${t('html 为必填（≤2MB），建议自带样式与脚本、不引外网资源；welcome_prompt 可选，作为 DSH 打开时的预填提示词。','html required (≤2MB), self-contained document recommended; optional welcome_prompt prefills DSH open.')}<br>
+          <b style="color:var(--label);">${t('发布后','After')}：</b>${t('画廊点「打开」直接运行；改内容用 app_update 重传 HTML 或编辑信息里更新。','Gallery "Open" runs it; update content via app_update or Edit.')}
+        </div>
+      </div>
+      <div class="kpi" style="padding:13px 15px;">
+        <div class="k" style="display:flex;align-items:center;gap:7px;"><span class="dot" style="background:${KIND.app[0]};width:8px;height:8px;border-radius:50%;display:inline-block;"></span><b style="color:var(--label);">应用 app</b></div>
+        <div class="small" style="margin-top:6px;font-size:12px;color:var(--label-2);line-height:1.8;">
+          <b style="color:var(--label);">${t('发布方式与小程序完全一致','Identical to webapp')}：</b>DSH 会话例「把供应商对账应用发布到采购类」；MCP 用 kind="app" + html。<br>
+          <b style="color:var(--label);">${t('与小程序的差别只在口径','Difference is only the label')}：</b>${t('小程序=轻交互工具页；应用=功能更完整的页面（多视图/流程）。两者存储、运行、按钮形态相同，编辑信息里可互改。','webapp = light tool page; app = fuller multi-view page. Storage, runtime and buttons are identical; switchable in Edit.')}
+        </div>
+      </div>
+      <div class="kpi" style="padding:13px 15px;">
+        <div class="k" style="display:flex;align-items:center;gap:7px;"><span class="dot" style="background:${KIND.board[0]};width:8px;height:8px;border-radius:50%;display:inline-block;"></span><b style="color:var(--label);">数据大屏 board</b></div>
+        <div class="small" style="margin-top:6px;font-size:12px;color:var(--label-2);line-height:1.8;">
+          <b style="color:var(--label);">DSH 会话：</b>${t('例：「生成销售数据大屏，发布到营销中心」——按大屏比例（16:9）出可视化页并入库。','e.g. "build a sales dashboard, publish to Marketing" — produced at screen ratio and published.')}<br>
+          <b style="color:var(--label);">MCP：</b>kind="board" + html，${t('同小程序要求；建议页面自适应分辨率、定时刷新数据脚本内置。','same requirements as webapp; self-adapting layout and built-in refresh recommended.')}<br>
+          <b style="color:var(--label);">${t('发布后','After')}：</b>${t('「打开」直接投屏展示；「统计大屏」页可看全局 KPI 汇总。','"Open" for display; see the Stats screen for gallery-wide KPIs.')}
+        </div>
       </div>
     </div>
+    <div class="small" style="margin-top:10px;font-size:12px;color:var(--label-2);line-height:1.8;"><b style="color:var(--label);">${t('状态管理（各类别通用）','Lifecycle (all kinds)')}</b>——${t('app_update 更新内容、app_unpublish 下线（可恢复）、app_list 查询、卡片「⋯」菜单停用/启用/删除；全部动作在「日志」页留痕。','app_update / app_unpublish / app_list plus card menu actions; everything is logged on the Logs page.')}</div>
   </div>
   <div class="small" style="margin-top:12px;font-size:12px;color:var(--label-3);">版本 v2.0 SPA · 单用户 admin · 数据库 SQLite WAL · 静态构建 web/dist/index.html（逐请求读盘，改后刷新即生效）</div>`;
 }
