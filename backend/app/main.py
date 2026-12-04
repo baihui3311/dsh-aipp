@@ -89,6 +89,59 @@ def health() -> JSONResponse:
 
 
 # ---------------------------------------------------------------------------
+# 网页小程序真实路由（018 全屏页契约）：/webapp/{id} 直接伺服产物 HTML；
+# /latest 版本水位与 /files/{name} 数据文件沿用 api/v1 同款载荷。
+# 须注册在 SPA 兜底之前——否则 /webapp/{id} 落进 index.html（画廊），
+# 「打开」按钮与页面自举 fetch 全部打空（2026-12-04 实测缺陷）。
+# ---------------------------------------------------------------------------
+from fastapi.responses import HTMLResponse, Response  # noqa: E402
+from app.models.webapp import WebApp as _WebApp  # noqa: E402
+
+
+@app.get("/webapp/{webapp_id}", include_in_schema=False, summary="网页小程序产物页（单文件 HTML 直出）")
+def webapp_page(webapp_id: int) -> Response:
+    from sqlalchemy import select as _select
+
+    from app.core.database import SessionLocal as _SessionLocal
+
+    db = _SessionLocal()
+    try:
+        w = db.scalar(_select(_WebApp).where(_WebApp.tenant_id == 1, _WebApp.id == int(webapp_id)))
+        if w is None:
+            raise HTTPException(status_code=404, detail="webapp 不存在")
+        return HTMLResponse(w.html, headers={"Cache-Control": "no-cache"})
+    finally:
+        db.close()
+
+
+@app.get("/webapp/{webapp_id}/latest", include_in_schema=False, summary="产物页版本水位（全屏页轮询）")
+def webapp_page_latest(webapp_id: int) -> JSONResponse:
+    from app.core.database import SessionLocal as _SessionLocal
+    from app.schemas.common import ok as _ok
+    from app.services import webapp_service as _webapp_service
+
+    db = _SessionLocal()
+    try:
+        return JSONResponse(_ok(_webapp_service.latest(db, int(webapp_id))))
+    finally:
+        db.close()
+
+
+@app.get("/webapp/{webapp_id}/files/{name}", include_in_schema=False, summary="产物页数据文件（JSONP .js 原文，script 注入用）")
+def webapp_page_file(webapp_id: int, name: str) -> Response:
+    from app.core.database import SessionLocal as _SessionLocal
+    from app.services import webapp_service as _webapp_service
+
+    db = _SessionLocal()
+    try:
+        f = _webapp_service.get_webapp_file(db, int(webapp_id), name)
+        return Response(f["content"], media_type="application/javascript; charset=utf-8",
+                        headers={"Cache-Control": "no-cache"})
+    finally:
+        db.close()
+
+
+# ---------------------------------------------------------------------------
 # 静态托管：M10_WEB_DIST 显式指定 > backend 上级的 web/dist；缺失则不挂载。
 # 须注册在 v1 路由与 /health 之后（FastAPI 按注册顺序匹配，业务路由优先命中）。
 # ---------------------------------------------------------------------------
