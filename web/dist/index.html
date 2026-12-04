@@ -1036,7 +1036,7 @@ async function vSystem(){
     <div class="kpi" style="margin-top:8px;padding:11px 15px;"><div class="small" style="font-size:12px;color:var(--label-2);line-height:1.7;"><b style="color:var(--label);">${t('数据动态更新（小程序/应用/数据大屏）','Live data updates (webapp/app/board)')}</b>——${t('页面与数据解耦：生成 HTML 时内置自举脚本（fetch /webapp/{id}/latest 轮询版本水位，有变注入 /webapp/{id}/files/data 读 M10_DATA_FILES[\'data\'] 渲染）。之后 DSH 会话只做提数更新：ds_query 取数 → app_update(entry_id, data=新JSON)，HTML 不动、在线页面自动感知（≤1MB/次，版本留痕）。','Pages and data are decoupled: the generated HTML polls /webapp/{id}/latest and injects /webapp/{id}/files/data (M10_DATA_FILES[\'data\']). DSH sessions then only refresh data: ds_query → app_update(entry_id, data=JSON); HTML untouched, live pages pick it up automatically (≤1MB per update).')}</div></div>
     <div style="font-size:13px;font-weight:600;color:var(--label);margin:16px 0 8px;">${t('发布方法（按类别详解）','How to publish, by kind')}</div>
     <div class="kpi" style="padding:13px 15px;">
-      <div class="small" style="font-size:12px;color:var(--label-2);line-height:1.8;">${t('入口对四类通用，任选其一：① DSH 会话发布（主路径，说一句话）；② MCP 工具 app_publish（程序化，三写事务+审计留痕）；③ 左侧「发布管理」页人工兜底。差异在产物参数：智能体要提示词不要 HTML，页面三类要完整 HTML。','Entries are the same for all kinds: 1) DSH session (main path); 2) MCP app_publish; 3) manual fallback. Only the payload differs: agents need prompts, pages need full HTML.')}</div>
+      <div class="small" style="font-size:12px;color:var(--label-2);line-height:1.8;">${t('入口对四类通用，任选其一：① DSH 会话发布（主路径，说一句话）；② MCP 工具 app_publish（程序化，三写事务+审计留痕）；③ 左侧「发布管理」页人工兜底。差异在产物参数：智能体要提示词不要 HTML；页面三类要完整 HTML，可选 data=数据快照（JSON ≤1MB）实现「页面不动、数据动」。','Entries are the same for all kinds: 1) DSH session (main path); 2) MCP app_publish; 3) manual fallback. Payload differs: agents need prompts; pages need full HTML plus an optional data snapshot (JSON ≤1MB) for page-static, data-live updates.')}</div>
     </div>
     <div style="display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px;">
       <div class="kpi" style="padding:13px 15px;">
@@ -1051,14 +1051,14 @@ async function vSystem(){
         <div class="k" style="display:flex;align-items:center;gap:7px;"><span class="dot" style="background:${KIND.webapp[0]};width:8px;height:8px;border-radius:50%;display:inline-block;"></span><b style="color:var(--label);">小程序 webapp</b></div>
         <div class="small" style="margin-top:6px;font-size:12px;color:var(--label-2);line-height:1.8;">
           <b style="color:var(--label);">DSH 会话：</b>${t('例：「生成一个库存查询小程序，发布到仓储中心」——会话产出单文件 HTML 并自动入库，预览链接 /webapp/{id}。','e.g. "build an inventory query webapp, publish to Warehouse" — the session produces single-file HTML and publishes it as /webapp/{id}.')}<br>
-          <b style="color:var(--label);">MCP：</b>app_publish(kind="webapp", title, category_code, html="&lt;!DOCTYPE html&gt;…完整单文件文档")——${t('html 为必填（≤2MB），建议自带样式与脚本、不引外网资源；welcome_prompt 可选，作为 DSH 打开时的预填提示词。','html required (≤2MB), self-contained document recommended; optional welcome_prompt prefills DSH open.')}<br>
-          <b style="color:var(--label);">${t('发布后','After')}：</b>${t('画廊点「打开」直接运行；改内容用 app_update 重传 HTML 或编辑信息里更新。','Gallery "Open" runs it; update content via app_update or Edit.')}
+          <b style="color:var(--label);">MCP：</b>app_publish(kind="webapp", title, category_code, html="&lt;!DOCTYPE html&gt;…完整单文件文档", data=可选)——${t('html 为必填（≤2MB），建议自带样式与脚本、不引外网资源；welcome_prompt 可选，作为 DSH 打开时的预填提示词；data 可选（JSON ≤1MB）落数据快照，页面经 /latest+/files/data 动态消费。','html required (≤2MB), self-contained recommended; optional welcome_prompt prefills DSH open; optional data (JSON ≤1MB) stores a data snapshot consumed via /latest + /files/data.')}<br>
+          <b style="color:var(--label);">${t('发布后','After')}：</b>${t('画廊点「打开」直接运行；改内容用 app_update 重传 HTML 或编辑信息里更新；只刷数据用 app_update(entry_id, data=新JSON)，HTML 不动、在线页面自动感知。','Gallery "Open" runs it; update content via app_update or Edit; refresh data only via app_update(entry_id, data=JSON) — HTML untouched, live pages pick it up.')}
         </div>
       </div>
       <div class="kpi" style="padding:13px 15px;">
         <div class="k" style="display:flex;align-items:center;gap:7px;"><span class="dot" style="background:${KIND.app[0]};width:8px;height:8px;border-radius:50%;display:inline-block;"></span><b style="color:var(--label);">应用 app</b></div>
         <div class="small" style="margin-top:6px;font-size:12px;color:var(--label-2);line-height:1.8;">
-          <b style="color:var(--label);">${t('发布方式与小程序完全一致','Identical to webapp')}：</b>DSH 会话例「把供应商对账应用发布到采购类」；MCP 用 kind="app" + html。<br>
+          <b style="color:var(--label);">${t('发布方式与小程序完全一致','Identical to webapp')}：</b>DSH 会话例「把供应商对账应用发布到采购类」；MCP 用 kind="app" + html（可选 data=数据快照）；数据刷新同款 app_update(entry_id, data=新JSON)。<br>
           <b style="color:var(--label);">${t('与小程序的差别只在口径','Difference is only the label')}：</b>${t('小程序=轻交互工具页；应用=功能更完整的页面（多视图/流程）。两者存储、运行、按钮形态相同，编辑信息里可互改。','webapp = light tool page; app = fuller multi-view page. Storage, runtime and buttons are identical; switchable in Edit.')}
         </div>
       </div>
@@ -1066,12 +1066,12 @@ async function vSystem(){
         <div class="k" style="display:flex;align-items:center;gap:7px;"><span class="dot" style="background:${KIND.board[0]};width:8px;height:8px;border-radius:50%;display:inline-block;"></span><b style="color:var(--label);">数据大屏 board</b></div>
         <div class="small" style="margin-top:6px;font-size:12px;color:var(--label-2);line-height:1.8;">
           <b style="color:var(--label);">DSH 会话：</b>${t('例：「生成销售数据大屏，发布到营销中心」——按大屏比例（16:9）出可视化页并入库。','e.g. "build a sales dashboard, publish to Marketing" — produced at screen ratio and published.')}<br>
-          <b style="color:var(--label);">MCP：</b>kind="board" + html，${t('同小程序要求；建议页面自适应分辨率、定时刷新数据脚本内置。','same requirements as webapp; self-adapting layout and built-in refresh recommended.')}<br>
+          <b style="color:var(--label);">MCP：</b>kind="board" + html（可选 data=数据快照），${t('同小程序要求；建议页面自适应分辨率、数据经 /latest+/files/data 动态加载、定时刷新脚本内置。','same requirements as webapp; self-adapting layout, data via /latest + /files/data, built-in refresh recommended.')}<br>
           <b style="color:var(--label);">${t('发布后','After')}：</b>${t('「打开」直接投屏展示；「统计大屏」页可看全局 KPI 汇总。','"Open" for display; see the Stats screen for gallery-wide KPIs.')}
         </div>
       </div>
     </div>
-    <div class="small" style="margin-top:10px;font-size:12px;color:var(--label-2);line-height:1.8;"><b style="color:var(--label);">${t('状态管理（各类别通用）','Lifecycle (all kinds)')}</b>——${t('app_update 更新内容、app_unpublish 下线（可恢复）、app_list 查询、卡片「⋯」菜单停用/启用/删除；全部动作在「日志」页留痕。','app_update / app_unpublish / app_list plus card menu actions; everything is logged on the Logs page.')}</div>
+    <div class="small" style="margin-top:10px;font-size:12px;color:var(--label-2);line-height:1.8;"><b style="color:var(--label);">${t('状态管理（各类别通用）','Lifecycle (all kinds)')}</b>——${t('app_update 更新内容或数据（data=JSON 只刷数据快照）、app_unpublish 下线（可恢复）、app_list 查询（出参含 data_files 版本）、卡片「⋯」菜单停用/启用/删除；全部动作在「日志」页留痕。','app_update (content or data=JSON snapshot), app_unpublish, app_list (with data_files versions) plus card menu actions; everything is logged on the Logs page.')}</div>
   </div>
   <div class="small" style="margin-top:12px;font-size:12px;color:var(--label-3);">版本 v2.0 SPA · 单用户 admin · 数据库 SQLite WAL · 静态构建 web/dist/index.html（逐请求读盘，改后刷新即生效）</div>`;
 }
