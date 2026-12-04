@@ -22,6 +22,7 @@ class PublishIn(BaseModel):
 class PublishUpdateIn(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
+    kind: Optional[str] = Field(None, description="类别（agent/webapp/app/board），改的是分类口径，不动 agent_code/webapp_id 产物关联")
     category_code: Optional[str] = None
     icon_svg: Optional[str] = None
     sort: Optional[int] = None

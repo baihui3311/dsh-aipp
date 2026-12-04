@@ -83,6 +83,7 @@ def update_entry(
     return ok(publish_service.update_entry(
         db, entry_id,
         title=payload.title, description=payload.description,
+        kind=payload.kind,
         category_code=payload.category_code, icon_svg=payload.icon_svg,
         sort=payload.sort, html=payload.html, status=payload.status, actor="ui",
     ))

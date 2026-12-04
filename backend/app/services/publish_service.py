@@ -248,6 +248,7 @@ def update_entry(
     *,
     title: Optional[str] = None,
     description: Optional[str] = None,
+    kind: Optional[str] = None,
     category_code: Optional[str] = None,
     icon_svg: Optional[str] = None,
     sort: Optional[int] = None,
@@ -266,6 +267,14 @@ def update_entry(
                 a.name = e.display_name
     if description is not None:
         e.description = description
+    if kind is not None:
+        k = (kind or "").strip().lower()
+        if k not in KINDS:
+            raise BizError(BizCode.PARAM_INVALID, f"kind 仅支持 {'/'.join(KINDS)}", 400)
+        if k != e.kind:
+            # 只改分类口径；agent_code/webapp_id 产物关联保持不变（改回原类别即可还原产物按钮形态）
+            e.kind = k
+            changes["kind"] = k
     if category_code is not None:
         e.category_id = _resolve_category(db, category_code)
         changes["category"] = category_code
