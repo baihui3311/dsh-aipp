@@ -39,6 +39,39 @@ window.__ModuleLoader__.load({
 					locale: NS
 				}, PublisherFrame);
 			});
+			// 发布台 SPA（iframe）→ 宿主桥：切回会话列 + 新会话（可选预填启动提示词）。
+			// layout/uiWorkspace 经 ctx.get 软探测（不声明 inject，缺服务时仅降级不崩）。
+			ctx.effect(() => {
+				const backToConversation = () => {
+					const layout = ctx.get("layout");
+					if (layout && typeof layout.selectPanel === "function") layout.selectPanel(null);
+				};
+				const startSession = (prompt) => {
+					const ws = ctx.get("uiWorkspace");
+					if (!(ws && typeof ws.startSession === "function")) return false;
+					ws.startSession(undefined, prompt === undefined
+						? { clearPreviousDraft: true }
+						: { prompt: prompt, clearPreviousDraft: true });
+					return true;
+				};
+				const onMessage = (ev) => {
+					const d = ev && ev.data;
+					if (!d || d.source !== "m10-publisher") return;
+					try {
+						if (d.type === "m10:new-session") {
+							backToConversation();
+							if (!startSession(undefined)) console.error("[dsh-plugin-aipp] uiWorkspace 不可用，未能打开新会话");
+						} else if (d.type === "m10:open-app" && typeof d.prompt === "string" && d.prompt.trim()) {
+							backToConversation();
+							if (!startSession(d.prompt.trim())) console.error("[dsh-plugin-aipp] uiWorkspace 不可用，未能打开新会话");
+						}
+					} catch (e) {
+						console.error("[dsh-plugin-aipp] 发布台桥动作失败：", e);
+					}
+				};
+				window.addEventListener("message", onMessage);
+				return () => window.removeEventListener("message", onMessage);
+			}, "dsh-plugin-aipp: publisher bridge");
 		}
 		exports.apply = apply;
 		exports.inject = inject;

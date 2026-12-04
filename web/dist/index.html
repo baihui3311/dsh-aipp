@@ -208,6 +208,16 @@
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
 function toast(t){ $toast.textContent=t; $toast.style.display='block'; clearTimeout(toast._h); toast._h=setTimeout(()=>{$toast.style.display='none';},2600); }
+/* ---------- DSH 宿主桥（iframe 内嵌于 DSH 时经 postMessage 驱动宿主；独立访问回落原行为） ---------- */
+const IN_DSH = (() => { try { return window.parent !== window; } catch(e){ return false; } })();
+function dshPost(msg){ if(!IN_DSH) return false; try { window.parent.postMessage(Object.assign({source:'m10-publisher'}, msg), '*'); return true; } catch(e){ return false; } }
+function goDashPublish(){ if(dshPost({type:'m10:new-session'})) toast('已切换到 DSH 新会话'); else toast('在 DSH 会话中说「…发布到某分类」即可发布'); }
+function openEntryArt(id){
+  const it = (G_ITEMS||[]).find(x=>x.id===id); if(!it) return;
+  const prompt = it.welcome_prompt || (it.preset_prompts||[])[0] || ('打开发布物「'+(it.title||'')+'」：'+it.preview_url+'，展示执行结果');
+  if(dshPost({type:'m10:open-app', prompt:prompt, title:it.title||''})){ toast('已切换到 DSH 新会话，启动提示词已填入'); return; }
+  location.href = it.preview_url;
+}
 async function api(path, opt){
   const r = await fetch('/api/v1'+path, opt);
   const j = await r.json();
@@ -295,6 +305,7 @@ function tzMenu(ev){
 function tzClose(){ document.querySelectorAll('.menu').forEach(x=>{ if(x.textContent.indexOf('UTC+')>-1 || x.textContent.indexOf('本机时区')>-1 || x.textContent.indexOf('System time zone')>-1) x.remove(); }); }
 function setTZ(z){ TZ = z; localStorage.setItem('m10pub.tz', z); routeTo(route); }
 const gState = {cat:'all', kind:'all', q:'', expandAll:false};
+let G_ITEMS = [];
 const pState = {status:'', q:''};
 let CATS = [];            // [{id,code,name,enabled,entry_count,icon_svg,sort}]
 let catMap = {};          // code -> name
@@ -313,7 +324,7 @@ function renderFrame(){
   $app.innerHTML = `
   <div class="side">
     <div class="logo"><span class="mark"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAO2ElEQVR4nNVbaYwVxRY+Vd13mWGYVUVFHQUXXImIGyoyqIDiiLsSNe4LY1AmJmKMPKIvQUkkMUYxJvzABX68uGZQcQMkGncURUVZ3HfQGVxm+s6d2y9feU+nbt2qvsuMb6mk093VXdXnnO9sdbpbUHHziGggfzyOiM4nojYi2o+IGohI0hA0IUTRsd4nZfFjcN12r9GXE0L0SCk3CSFWCyH+1dPTsw4XJk6c6K1du5Z5+2uMg/lDiGg+EbUTUWooGHYxqvfp/aYgbGNcc2KM7/vkeR719/cHnud1/fLLL7cT0YaWlhZv+/btkRCEhfkOIlokpUzncjnK9wltq5jhOEJtY8x7eQ+GMGZgYIDCMCyYCwzz+cDAQCiECNE8z/NqamoomUz2dXd339TT07NY1wTJ4/OM3iGlvJ+IwHxWE4wsh3kmHhsINY+x1zddENiYQXM8n//++++0Y8cOxbx+Hcz/8ccf1N3dTb/99hvmEUIImUgkPPTX19dnly5dmk4mk/fX1dXdAeYbGxvBs2IMDILZWb7vz8vlcv1EFOaFUhbKLoaxMVPcx2N0puPG8z19fX00Z84cuu+++2jYsGFKCOgH8729vdTe3k4PP/wwXX755RQEgeqHptTW1tL8+fP9SZMmhbNnz+5Pp9PzmpqaZnV3d2ehCYoeIhpDREFeELm8AKwbVIs3KWW0eZ6nNt/3w0QiUbAlk8kwlUqpLZ1OR1tNTY3aamtro23YsGHRVldXFzY0NKj529raQm4LFixQtLS0tITNzc3quWvWrFHXtmzZEjY2NobDhw8Px48fH27dulX1B0GAXe6NN97Ijh49Okgmk+BZQAMw2YJkMpnMH4uhRtmm1nF95nX4optvvlnt+/v76ZprrqG99tqLMpmMejZrSDabVWaCc7CzdetW6ujooPfff1+dP/vss6KzsxM8JpuamhaAXwhgLLx9JpOJ1N5myy6GdS8dZ8suRm3P4fGJREIxNHHiRJoyZUr07JaWFrrqqqvUNXZ+7Aswjs3j0EMPpZUrV1JnZydt2rSJrr32Wlq/fr3f29sLrWofMWLEWFB/USqV8vPxMxYRl/MaLMqmQHVBA3XYPvqBMFAHg1dffTXtueeeSiPYj3A0gDZcccUV9OKLL9Jpp50Gpuniiy9W9zY3N2N8rra21pdSXiSFEJPzXlVUinK5jMah7BrDnv2oo46i008/XT1/+fLldP3116vru+66K11yySXK60NTuEFg6XSa1qxZQ3fddRd9+umn6vzzzz9X9zGvuE9KORkC2DcfU0U1IaoclE2GyxmP+4H2DTfcoAgH+vDqQPDPP/9UjFx33XVKEECWNQD9qVSKNm/eTHfffXfkEyAEDUQWwL5Qg/o8o8KViOjHlfTFXY8bDwGAyXHjxtFZZ52lUIVGQK25gdE99tiDLrzwQlq4cKG6rs8BhhEu88mcSZPIP6feZ+SrIdQ81jWnWubZ/GDHQBhogol3331XocmaMnbsWMUg7nnwwQeVFkAonCFiwzgbINrzhI+HVcv8YFB2EQV6kNgcdthhdOmll6q+9957j9ra2tQ1mMP27dvpzjvvVKFx7733pvPOO49+/fVXNRc0Rzcrs5k0S5ejstmny5bLieW2aFJAiNYHJuEA33nnHeUHFi1apK41NTWpzA52v3TpUtq4caNyboj369atoy+//JLefPNN5St0k4iNVrW1teFQoGyaEVTRhbLe73omGEfy0traSl988UXk6VnFofK77LKL2v/888/K5ocPH64Ex0yXpY11dXVhnFqWq+IgWD9nr+tSvVJz8jnMgc0UDYJgdBEZOGGCYIC8nhOUY5YCObPNeVXCPBo8MghjhL799ltFkK7qlcyJcRz26uvro3kR92Hv+vK3FG1xmi2w2ChlAraJ2J7gmY899ljq6uqKPC9QuPfee2nevHm00047KUYqmZ/TWexXrFhB+++/v0IbTH/yySd0xhlnRFpRqXBNDZeVZHFmopSvuNDZZ5+twhUIhOpDJWfNmkUHH3xwpMKVOFfMg3X/zJkz6aCDDooSGfQjvz/uuOOUt9fXAaUcrk4DC0PiWrWrPFwDKkD41FNPLVBF9MNbz507N1qbm/Pb5mb0MR4ODis5ju08L44vuOCCaMFjA8xk2AWk+OvcLjFX/q8zAHSh/vDUrLJoYBimAM3ASg52yzU6V6rN8+M+3I88f+TIkZEfYY3DsydPnkyjR4+OhFsS5fiVqYxFOS5XB3GoxKCxnesN991yyy0FYVJn2lxQMfpwqFi6Msq6DeM6MkAskNi8SqEcayIUg7LNLHRCd999d7VOZ3RM5qEFxx9/vHJaPT09yjfElcBwHehfdtllkfM0PT0LEtqFuM+aVwJld59XxSoPagcnBGeErEzPuW0NKSsTG/ccqPSoUaOUAEz0dQHgGiLDMcccU+AMq3LookS5y3UdjdVfX3GZxAJFEAubhhYgu7PNCfTBzJVXXkmNjY1W9LmxuZ1zzjlODXA59CINHzlyZJQHsDmYx2aiBPVHXo6iA/ZmjV5v7MG3bdtGU6dOjQoY+hjMj0wSJvXMM8+oCGLSYs6Ja0h7AcJPP/2kBGsKP44n7dnSqo4uj81laHh3MF9K/XENiO28887KsYFo9tw6OpgTZS44uDj0dRBw77Rp09TS2YwGLrUv0hIRE/PNEKXfy2Uql/rrDfcDNZgBEhsQrKskzpE0nXvuuU7bNxsDM2PGDKqrqyuoA9iYjnHosqwQxXuoKtbgcIDMnNn05EXXAqj2jTfeqJydnk/gnIsfNvTN+ZhO9B1wwAF05JFHFmWccQ69KBGSJVRHd1RAC8UJSN2lqny/3jg5mj59Ok2YMEE5PNgtCD/88MNVPxjS1/Fx8+nOEFrAaxBX2HZGA1FBIQMNRKPUHNewQPrqq68i9EzkUObmY9gy0IdwTXPisZiL1/l6Y+2bNGmSykb1Enmp5K4gDMoKqrRIQVGq1gngBmbQnnvuOZo9e3YRwZwcHX300cqHfP/99yqVPuWUU5y2j35UhlevXl3wDGYKWgBtPOmkk5Q26esOG9MWPmWsrejOCg9AHg5b1QkxEXnhhRdUierDDz9U89iQhYDw2hqen+1ZbxxdXnvtNfVqa+3atZEQ9cYIIxzqL01N1XflB9JmKzb1QQPBrP4mIUzwZ599pmp5WL4uW7bMqgW4b5999qFHHnlEaYCLMTCD2h8So7fffpt++OGHImHpzhBldH19UJJ5mY8Crvxfd47w1GPGjFHVWpcA0J566imV7CBHWLVqFX333XdWhHEOU9Df6pjCRIET5XDMhUTq5Zdfti68+BzgsDMslc1GWiIcS0d9EOwKAoCd4dhUf/becH5Qf9gkHoAPFp544gkr0TbT0K+hQUP4GBr10ksvWX0Fn5944olqCQ1n6Ap9lrAv4xxERCiY4pWfiT4zB4S+/vprZSo8BqktZ3+2iOBCH+8C3nrrLVUPRB/sG2VwlMRM4fE5FlwI0ewMy/k4Q5aKAow+MrUDDzywoPBhIvD0009HOTnGQhAIYUDOpgVx7dFHHy3I7kAHohA0DM0UJjfkE7yWsDJcrBnSlh0VCAQqhVDFYceG2Mcff6y8NVDnB6MhYsAM2DbjWv6FJX300Uf0+uuvK/R1hMHYq6++qpIoTq+5sZ/ByhN+irWg7CggHM4PkzY0NCj719E2G9AHQvraHA0C2bBhg3JmaBAmmHFt/BocfsbMTKFR33zzjTINmxbweNQoWZglo4Ao8YECUl9IFGHLXPayOcDZIVGxLUoYmcceeyxKp20hl53tli1bFMqwZ9Yukz42KbOx0FGF2m233QreS7gE4Zs1N33Pdb+TTz5ZnZvv3Pgczg8xGi8xGDldSGAGqCEsotrL6OiN3+ogd4CWwOubjg5zQchwkD/++CONGDGiABTdGZ5wwgn0+OOPFxVXWADcfJNpfY+BiMEIL7qEmTE2EXh62DoLzSZQ3HfbbbcVEWA+F8/Q0S8i2PdVZQmZId4Km6AwbagTgC4XTXwsXRkTf2szfvx4FVtNAfAESHdh47rzM+diNUYogyODLfOGc+7Dnt8pupIzNAj7lVdeiQSiNx4DZ4iXKOAhzhdIVwbI6gR7glojFGLPG9QU25NPPlmwFI1zOmazaYLOhA0cNAgKX3198MEH0YdTOm18jqoVm5tzzgkTJhS4Ul0VoV74JA3ouAiGLZp2qDNiY9pldq7jIrXN0wat41BpewZAg4PW6TDp880H6cdQL3yNob/rNydC4sMPiEPaZfulBOESKH9FhnWHa15+02TSoTc/Lgowg6ZgbEzaGC7FXDnMx11HSLU9p1z6BEAul9BKGa6UURvx1cxZLn2898sh/u+yZXPuapkfjNn5NgJsk5YSVLnMDwXKQwmIj8/ecRw3aamJ/tdRdvWFYRhCADt832/I/2aivqAcDKEmwdUQZwrNZLgamoxj/NcgBgYGdsAENieTySPwQwFzXw3z1aBs9tnM7m8yG/zEITKZzGYEyVWJROII/C9QiTr9t1EeJCD4kwUZ4ypowLK+vr5OKaVXzaSVMv+fQrmE8GQQBNlcLrdMPv/88+vDMOxqaGjA1WzcewEmslTF1VWI1Imy1QNs4+Pm1+sE5f6/AB4bGxvxuXzXQw89tN5vbW0VnufdGgTBdPxmBmeofzo/VChXqs6uvsGYHbx+IpEQQRBkhBC3gnfZ2toqV6xYsTGTycypr6/Hf4aoeYdDhXK1P1rw5qpWlaLJch2eP9vU1OT19vbOWbJkycaOjo6/kJ42bZq/cuXKbHt7+x3Nzc3z8JEifpyUUvr/byg7rmc9z/NR29y2bds/lyxZ8o/29na/q6srG93Bv5OeeeaZHel0elE6nU5jpcW/znKzMT1YQocihBrH0a+zcO5gPAiCviAIbnrggQcWL1y40Js7d64qbxcwxEKYMWPGITU1NfOFEO2pVCqFtTf/kTEIFMpGeTACZbNBmMt/zxBIKbv6+/tvX7x48QbzD3KhC0AXAo5nzpw5TghxfhiG+G1zvzAMGxBCqiF0qFAuJVD+fd7zvE1SSvX7/D333KN+n9eR5/Zv1GoP08jGwgoAAAAASUVORK5CYII=" style="width:30px;height:30px;border-radius:8px;display:block;"></span><span><b>${LANG==='en'?'Work Publisher':'工作发布台'}</b><span class="en">${LANG==='en'?'M10 · WORK PUBLISHER':'PUBLISHER'}</span></span></div>
-    <button class="newbtn" onclick="toast('在 DSH 会话中说「…发布到某分类」即可发布')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>去 DSH 发布</button>
+    <button class="newbtn" onclick="goDashPublish()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>去 DSH 发布</button>
     ${NAV.map(n=>n.cap ? `<div class="nav-cap">${LANG==='en'?(n.capEn||n.cap):n.cap}</div>` :
       `<div class="nav-item ${route===n.id?'active':''}" onclick="go('${n.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">${n.icon}</svg>${LANG==='en'?(n.en||n.name):n.name}</div>`).join('')}
     <div class="nav-foot"><span class="okdot"></span><span id="foot-info">v2.0 · SQLite WAL · ${esc(tzShort())}</span></div>
@@ -363,6 +374,7 @@ async function vGallery(){
   const data = await api('/gallery?category='+gState.cat+'&kind='+gState.kind+'&q=');   // q 前端过滤（服务端只匹配 code）
   const q = gState.q.trim().toLowerCase();
   const allItems = data.items;
+  G_ITEMS = allItems;
   const items = q ? allItems.filter(i =>
       (i.title||'').toLowerCase().includes(q) ||
       (i.description||'').toLowerCase().includes(q) ||
@@ -393,7 +405,7 @@ async function vGallery(){
       <span><div class="tt">${esc(i.title)}</div><div class="ds">${esc(i.description||'')}</div></span></div>
       <div class="body"><span class="pill st-off"><span class="dot" style="background:${color}"></span>${label}</span><span class="tag">${esc(catName(i.category))}</span><span class="tag">${esc(srcName(i.source))}</span></div>
       <div class="foot"><span class="when">${fmtMD(i.published_at)}</span>
-      ${i.kind==='agent' ? `<button class="mbtn info" onclick="event.stopPropagation();openAgent('${esc(i.agent_code||'')}')">在 DSH 打开</button>` : `<button class="mbtn pri" onclick="event.stopPropagation();location.href='${i.preview_url}'">打开</button>`}
+      ${i.kind==='agent' ? `<button class="mbtn info" onclick="event.stopPropagation();openAgent('${esc(i.agent_code||'')}')">在 DSH 打开</button>` : `<button class="mbtn pri" onclick="event.stopPropagation();openEntryArt(${i.id})">打开</button>`}
       <button class="mbtn gh" onclick="event.stopPropagation();showDetail(${i.id})">详情</button>
       <button class="dots" onclick="event.stopPropagation();entryMenu(event,${i.id},'${i.status}')">⋯</button></div></div>`;
   }).join('')+`</div>` : `<div class="empty" style="flex:1"><div class="art">🚀</div><b>${t('还没有发布物','No published items yet')}</b><br>${t('在 DSH 会话中说一句话即可发布，例如：','Say it in a DSH session to publish, e.g.:')}<div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><span class="tag" style="cursor:pointer;font-size:12px;padding:4px 10px;" onclick="navigator.clipboard.writeText('生成一个库存周报小程序，发布到计划类');toast('已复制，粘贴到 DSH 会话即可')">「生成一个库存周报小程序，发布到计划类」</span><span class="tag" style="cursor:pointer;font-size:12px;padding:4px 10px;" onclick="navigator.clipboard.writeText('把供应商对账应用发布到采购类');toast('已复制，粘贴到 DSH 会话即可')">「把供应商对账应用发布到采购类」</span></div></div>`;
@@ -410,6 +422,8 @@ async function openAgent(code){
   const it = (e.items||[]).find(x=>x.agent_code===code);
   const prompts = it ? (it.preset_prompts||[]) : [];
   const p = prompts[0] || '';
+  const aprompt = p || ('打开智能体「'+((it&&it.title)||code)+'」，按其预设能力开始工作');
+  if(dshPost({type:'m10:open-app', prompt:aprompt, title:(it&&it.title)||code})){ if(p) copyText(p); toast('已切换到 DSH 新会话，启动提示词已填入'); return; }
   if(p){ await navigator.clipboard.writeText(p); toast('已复制启动提示词，粘贴到 DSH 会话即可开始（preset: m10-'+code+' 若已挂载则直接选预设）'); }
   else toast('该智能体暂无启动提示词');
 }
