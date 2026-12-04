@@ -214,9 +214,7 @@ function dshPost(msg){ if(!IN_DSH) return false; try { window.parent.postMessage
 function goDashPublish(){ if(dshPost({type:'m10:new-session'})) toast('已切换到 DSH 新会话'); else toast('在 DSH 会话中说「…发布到某分类」即可发布'); }
 function openEntryArt(id){
   const it = (G_ITEMS||[]).find(x=>x.id===id); if(!it) return;
-  const prompt = it.welcome_prompt || (it.preset_prompts||[])[0] || ('打开发布物「'+(it.title||'')+'」：'+(it.preview_url||('/entry/'+it.id))+'，展示执行结果');
-  if(dshPost({type:'m10:open-app', prompt:prompt, title:it.title||''})){ toast('已切换到 DSH 新会话，启动提示词已填入'); return; }
-  location.href = it.preview_url;
+  window.open(it.preview_url || ('/entry/'+it.id), '_blank');
 }
 async function api(path, opt){
   const r = await fetch('/api/v1'+path, opt);
