@@ -1008,9 +1008,37 @@ async function vSystem(){
   head(t('系统信息','System Info'), t('全部只读；配置变更走 .env / DSH 设置卡','Read-only; changes go through .env / DSH settings card'));
   let s = {}; try{ s = await api('/system-info'); }catch(e){}
   const entries = Object.entries(s);
+  const kindCard = (k, what, form, use) => {
+    const [c,label] = KIND[k];
+    return `<div class="kpi" style="padding:13px 15px;">
+      <div class="k" style="display:flex;align-items:center;gap:7px;"><span class="dot" style="background:${c};width:8px;height:8px;border-radius:50%;display:inline-block;"></span><b style="color:var(--label);">${label}</b><span class="code" style="color:var(--caption);font-size:11px;">${k}</span></div>
+      <div class="small" style="margin-top:7px;font-size:12px;color:var(--label-2);line-height:1.6;">${what}</div>
+      <div class="small" style="margin-top:5px;font-size:12px;color:var(--label-2);line-height:1.6;"><b style="color:var(--label);">产物：</b>${form}</div>
+      <div class="small" style="margin-top:5px;font-size:12px;color:var(--label-2);line-height:1.6;"><b style="color:var(--label);">发布后：</b>${use}</div>
+    </div>`;
+  };
   document.getElementById('view').innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-content:start;">
     ${entries.map(([k,v])=>`<div class="kpi"><div class="k">${esc(k)}</div><div class="v" style="font-size:14.5px;margin-top:6px;">${esc(v.value)}</div><div class="small code" style="margin-top:4px;color:var(--caption);font-size:11px;">${esc(v.detail||'')}</div></div>`).join('') ||
     '<div class="empty">system-info 接口未就绪</div>'}
+  </div>
+  <div style="margin-top:18px;">
+    <div style="font-size:13px;font-weight:600;color:var(--label);margin-bottom:8px;">${t('发布台是什么','What is the Publisher')}</div>
+    <div class="kpi" style="padding:13px 15px;"><div class="small" style="font-size:12px;color:var(--label-2);line-height:1.7;">${t('工作发布台是 DSH 会话产物的统一发布出口：在 DSH 会话里生成的智能体、小程序、应用、数据大屏，一句话或一键发布到这里，形成可分类、可检索、可下线、有审计留痕的发布物画廊（左侧「发布画廊」）。发布物按「类别 × 分类」两个维度组织：类别说明它是什么形态，分类（采购中心、计划控制…）说明它属于哪个业务域。','The Publisher is the unified outlet for DSH session outputs: agents, webapps, apps and dashboards generated in DSH sessions are published here into a categorised, searchable gallery with audit trails.')}</div></div>
+    <div style="font-size:13px;font-weight:600;color:var(--label);margin:16px 0 8px;">${t('四个类别的区别','The four kinds')}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start;">
+      ${kindCard('agent', t('在 DSH 会话里运行的智能体定义包（无页面），带 agent_code 与启动提示词。','An agent package that runs in DSH sessions (no page); has agent_code and preset prompts.'), t('智能体定义包（agent 表）+ 预设提示词','Agent definition + preset prompts'), t('画廊点「在 DSH 打开」→ 自动开新会话并填入启动提示词。','Gallery "Open in DSH" starts a session prefilled with its prompt.'))}
+      ${kindCard('webapp', t('轻量交互单页：表单、查询、小工具。','Lightweight interactive single page: forms, queries, small tools.'), t('单文件 HTML（webapp 表）+ 预览链接 /webapp/{id}','Single-file HTML + preview link'), t('画廊点「打开」→ 直接打开产物页面；在 DSH 打开则填入欢迎语开新会话。','Gallery "Open" runs the page; in DSH it opens a prefilled session.'))}
+      ${kindCard('app', t('功能更完整的页面应用；存储与运行形态和小程序相同，仅业务口径不同。','Fuller page apps; technically identical to webapp, different business label.'), t('单文件 HTML（webapp 表）+ 预览链接','Single-file HTML + preview link'), t('同小程序：「打开」直接运行，「在 DSH 打开」开新会话。','Same as webapp: "Open" runs it; DSH open starts a session.'))}
+      ${kindCard('board', t('数据可视化看板 / 大屏，适合投屏展示；同为单文件 HTML。','Data dashboard / big-screen board, also single-file HTML.'), t('单文件 HTML（webapp 表）+ 预览链接','Single-file HTML + preview link'), t('「打开」直接展示；适合挂在画廊按分类浏览。','"Open" shows it; browse by category in the gallery.'))}
+    </div>
+    <div class="small" style="margin-top:6px;font-size:11px;color:var(--label-3);">${t('提示：编辑发布物（卡片「⋯」→ 编辑信息）里可随时改类别，只改分类口径、不动产物关联。','Tip: change kind anytime via Edit — it only relabels, never touches the artifact.')}</div>
+    <div style="font-size:13px;font-weight:600;color:var(--label);margin:16px 0 8px;">${t('发布方法（三种）','How to publish (3 ways)')}</div>
+    <div class="kpi" style="padding:13px 15px;">
+      <div class="small" style="font-size:12px;color:var(--label-2);line-height:1.8;"><b style="color:var(--label);">${t('① DSH 会话发布（主路径）','1) Publish in a DSH session (main path)')}</b>——${t('在 DSH 对话里说一句话即可，例如：「生成一个库存周报小程序，发布到仓储中心」「把供应商对账应用发布到采购类」。会话结束后产物自动入库并在画廊可见；点左侧「去 DSH 发布」按钮可直接开一个新会话开始。','Say it in a DSH chat, e.g. "build a weekly inventory webapp and publish to Warehouse". Or press "去 DSH 发布" to start a new session right away.')}<br>
+      <b style="color:var(--label);">${t('② MCP 工具发布（程序化）','2) Publish via MCP tool')}</b>——${t('智能体调用 app_publish 工具（参数 kind / title / category_code / html / prompt_preset / welcome_prompt），三写事务 + 审计留痕；app_update / app_unpublish 管理后续状态。','Agents call app_publish (kind/title/category_code/html/…) with three-write transaction and audit; app_update / app_unpublish manage lifecycle.')}<br>
+      <b style="color:var(--label);">${t('③ 人工兜底（发布管理页）','3) Manual fallback (Publishing page)')}</b>——${t('左侧「发布管理」页人工新增/改分类/下线/删除，适合把外部 HTML 上架或紧急处置。','The Publishing page handles manual add / recategorize / offline / delete, e.g. for external HTML.')}
+      </div>
+    </div>
   </div>
   <div class="small" style="margin-top:12px;font-size:12px;color:var(--label-3);">版本 v2.0 SPA · 单用户 admin · 数据库 SQLite WAL · 静态构建 web/dist/index.html（逐请求读盘，改后刷新即生效）</div>`;
 }
