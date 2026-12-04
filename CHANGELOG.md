@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.8 - 2026-12-04
+
+- **新增产物页数据自动刷新（自动化任务）**：`webapp_refresh_task` 表（幂等直灌）+ 采集服务（SELECT-only 校验、≤500 行、错误落 `last_status/last_error` 不中断调度）+ main.py 后台采集线程（30s 扫描到点任务，独立 Session）；端点 CRUD + `POST /{id}/run` 立即采集；SPA 详情抽屉「自动刷新（自动化任务）」区（列表/添加/启停/立即采集/删除，仅页面类显示）。
+- **新增 `/webapp/{id}` 真实路由（018 契约落地）**：此前产物页 URL 全部落 SPA 兜底（打开=画廊）；现直出产物 HTML，并服务端合成动态层——注入 `files/data` 数据脚本 + `/latest` 30s 轮询水位自动刷新。
+- **数据快照形状统一为 `{meta, data:<载荷>}`**：`app_publish(data)` 与定时采集两写入方共用 `render_adhoc_data_file`；修复采集覆写后动态页读 `s.data` 落空卡「加载中…」。
+- **画廊「打开」与详情抽屉按钮按类别分流**：小程序/应用/数据大屏一律 `window.open` 直接开产物网页；智能体保留 DSH 联动（切会话+预填启动提示词）。
+- 系统信息页「发布方法」与数据快照能力对齐（按四类详解 + 数据动态更新约定）。
+- 已实测：pytest 34/34（新增采集 4 例）；真实 ERP（K3 T_BD_Inventory 297 笔 + 仓位维表 join）逐类重建画廊并三页浏览器联测；定时采集 10 分钟自动刷新链路验证。
+
 ## 0.1.7 - 2026-12-04
 
 - **新增数据快照支柱（页面不动、数据动）**：`app_publish/app_update`（MCP）与 `POST/PUT /publish-entries`（HTTP）新增可选 `data` 参数（JSON ≤1MB）——写 `webapp_file[data]`（与采集任务同管道：JSONP 赋值形态 + touch 版本水位），HTML 完全不动；`kind=agent` 传 data 拒绝（40001）、超限/不可序列化拒绝（40001）。
