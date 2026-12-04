@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6 - 2026-12-04
+
+- **新增发布台 ↔ DSH 宿主联动桥**：嵌入 DSH 时（iframe），发布台「去 DSH 发布」与画廊「打开 / 在 DSH 打开」经 postMessage 驱动宿主——自动切回左侧会话列、打开新会话并预填启动提示词（优先 welcome_prompt，其次 preset_prompts[0]，兜底「打开发布物…」句）。宿主侧 client.js 监听严格校验 `source=m10-publisher`；`layout.selectPanel(null)` + `uiWorkspace.startSession(undefined, {prompt, clearPreviousDraft})` 均软探测，缺服务仅降级不崩。独立访问发布台保持原行为（提示语 / 预览跳转）。
+- **编辑发布物支持改类别**：编辑弹窗新增「类别」下拉（智能体/小程序/应用/数据大屏 + 四类差异说明）；`PUT /publish-entries/{id}` 支持 kind（非法值 40001），只改分类口径、不动 agent_code/webapp_id 产物关联；变更写 publish_log 审计留痕。
+- 系统信息页新增「发布台是什么 / 四个类别的区别 / 发布方法（按类别详解）」指南（中英双语）。
+- 已实测：DSH 面板 iframe 嵌入 Publisher（8010）、桥两动作（切面板+新会话+composer 预填）、负向（无 source 忽略）、SPA 三按钮真实点击消息、类别改/回滚/非法值/审计日志；pytest 24/24。
+
 ## 0.1.5 - 2026-12-03
 
 - **修复版本回声滞后**：`server/index.js` 的 `version` 常量自 0.1.3 起未随发版同步（0.1.4 只改了 client.js 端口），包内 `describe()` 诊断输出仍报 0.1.3。现改为与 `package.json` 一致的 0.1.5，后续发版随六步流程同步维护。
