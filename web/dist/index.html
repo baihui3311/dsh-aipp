@@ -476,7 +476,9 @@ async function showDetail(id){
       ${logs.slice(0,6).map(l=>`<tr><td class="code" style="white-space:nowrap;">${esc((l.created_at||'').slice(5,16))}</td><td>${actPill(l.action)}</td><td class="code" style="color:var(--caption)">${esc(l.actor||'')}</td></tr>`).join('')}
     </table></div>`:''}
   </div>
-  <div class="df"><button class="btn info" style="flex:1" onclick="toast('以 preset m10-* 直通打开 DSH 会话（bundle glue）')">在 DSH 中打开（预设直通）</button>
+  <div class="df">${e.kind==='agent'
+    ? `<button class="btn info" style="flex:1" onclick="toast('以 preset m10-* 直通打开 DSH 会话（bundle glue）')">在 DSH 中打开（预设直通）</button>`
+    : `<button class="btn info" style="flex:1" onclick="window.open('${e.preview_url}', '_blank')">打开网页</button>`}
   <button class="btn outl" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove();editEntry(${e.id})">编辑</button></div>`;
   document.body.appendChild(mask); document.body.appendChild(d);
 }
