@@ -93,7 +93,12 @@ class _FakeClient:
         return False
 
     def get(self, url, headers=None, params=None):
-        _FakeClient.requests.append({"url": url, "headers": dict(headers or {}), "params": dict(params or {})})
+        return self.request("GET", url, headers=headers, params=params)
+
+    def request(self, method, url, headers=None, params=None, json=None):
+        _FakeClient.requests.append({"url": url, "method": method,
+                                     "headers": dict(headers or {}), "params": dict(params or {}),
+                                     "json": json})
         if _FakeClient.raise_exc is not None:
             raise _FakeClient.raise_exc
         item = _FakeClient.script.pop(0) if _FakeClient.script else _FakeClient.script_last
@@ -531,6 +536,117 @@ def test_22_tables_payload_has_conn_and_groups(db, conn, conn2, http):
     # 端点面同载荷
     ov = svc.tables(db)
     assert all(k in ov["items"][0] for k in ("conn_id", "conn_code", "conn_name", "conn_status"))
+
+
+def test_23_bad_rows_path_fails_loud(db, conn, http):
+    """显式行集路径取不到值 → 报错并给出顶层键（真实接口错 data.tables 写成 tables 的实测坑），不得静默 0 行。"""
+    http.script_last = (200, {"code": 0, "message": "ok", "data": {"tables": _rows(4)}})
+    job = svc.create_job(db, datasource_id=conn["id"], code="miss", name="错路径",
+                         path="/d/tables", target_table="api_mes_api_miss", rows_path="tables")
+    with pytest.raises(BizError) as exc:
+        svc.dry_run(db, job["id"])
+    assert exc.value.code == 40001
+    assert "取不到值" in exc.value.message and "data" in exc.value.message
+    assert exc.value.data == {"reason": "bad_rows_path"}
+
+    r = svc.run_job(db, job["id"])
+    assert r["ok"] is False and r["reason"] == "bad_rows_path"
+    assert "bad_rows_path" not in r["error"]
+    with land.warehouse().connect() as c:
+        assert land.table_exists(c, "api_mes_api_miss") is False   # 报错不建表、不动已有数据
+
+    # 路径改成正确的信封位置后，同一份响应即可落库
+    svc.update_job(db, job["id"], rows_path="data.tables")
+    r2 = svc.run_job(db, job["id"])
+    assert r2["ok"] is True and r2["rows_written"] == 4
+
+    # 路径命中但确为空数组 → 仍属真正的空结果，走空结果保护（跳过而非报错）
+    http.script_last = (200, {"code": 0, "message": "ok", "data": {"tables": []}})
+    r3 = svc.run_job(db, job["id"])
+    assert r3.get("skipped") is True and r3["rows_written"] == 0
+
+
+def test_24_post_body_paging(db, conn, http):
+    """POST 请求体模板：占位符整段命中时保留原类型（ERP 的 pageIndex 要数字），并按页码循环取全。"""
+    http.script = [(200, {"data": {"list": _rows(10)}}), (200, {"data": {"list": _rows(4, start=11)}})]
+    job = svc.create_job(db, datasource_id=conn["id"], code="post1", name="工单分页(POST)",
+                         path="/Scarpiece/GetScarpieceList", method="POST",
+                         body={"pageIndex": "{{page}}", "pageSize": "{{size}}", "BillCode": "",
+                               "CreateDateB": None},
+                         rows_path="data.list", page_mode="page",
+                         page_param={"page_param": "pageIndex", "size_param": "pageSize", "size": 10},
+                         target_table="api_mes_api_post1")
+    r = svc.run_job(db, job["id"])
+    assert r["ok"] is True and r["rows_written"] == 14, r
+    posted = [q for q in _FakeClient.requests if q.get("method") == "POST"]
+    assert len(posted) == 2, _FakeClient.requests
+    assert posted[0]["json"] == {"pageIndex": 1, "pageSize": 10, "BillCode": "", "CreateDateB": None}
+    assert posted[1]["json"]["pageIndex"] == 2 and isinstance(posted[1]["json"]["pageIndex"], int)
+    runs = svc.list_runs(db, job["id"])["items"]
+    assert runs[0]["url_redacted"].startswith("POST ") and "body=" in runs[0]["url_redacted"]
+
+    # 同一批数据换 upsert 重跑：主键去重，表内不翻倍
+    http.script = []
+    http.script_last = (200, {"data": {"list": _rows(14, start=1)}})
+    svc.update_job(db, job["id"], write_mode="upsert", pk_columns=["FInterID"])
+    r2 = svc.run_job(db, job["id"])
+    assert r2["ok"] is True
+    with land.warehouse().connect() as c:
+        n, u = c.exec_driver_sql('SELECT COUNT(*), COUNT(DISTINCT "FInterID") FROM api_mes_api_post1').fetchone()
+    assert int(n) == int(u) == 14, (n, u)
+
+
+def test_25_method_body_validation(db, conn):
+    """请求方法白名单 + 请求体必须是 JSON 对象（防把凭据/数组塞进 body）。"""
+    with pytest.raises(BizError) as exc:
+        svc.create_job(db, datasource_id=conn["id"], code="m1", name="方法非法", path="/a", method="PUT")
+    assert exc.value.code == 40001 and "GET" in exc.value.message
+    with pytest.raises(BizError) as exc2:
+        svc.create_job(db, datasource_id=conn["id"], code="m2", name="体非对象", path="/b",
+                       method="POST", body=[1, 2])
+    assert exc2.value.code == 40001
+    j = svc.create_job(db, datasource_id=conn["id"], code="m3", name="默认GET", path="/c")
+    assert j["method"] == "GET" and j["body"] is None
+    u = svc.update_job(db, j["id"], method="post", body={"a": 1})
+    assert u["method"] == "POST" and u["body"] == {"a": 1}
+
+
+def test_26_post_body_auto_paging_keys(db, conn, http):
+    """模板没写页码占位时，按分页参数名自动补 pageIndex/pageSize（真实 ERP 接口少不了一对一）。"""
+    http.script = [(200, {"data": {"list": _rows(10)}}), (200, {"data": {"list": _rows(3, start=11)}})]
+    job = svc.create_job(db, datasource_id=conn["id"], code="post2", name="工单分页(自动补页码)",
+                         path="/Scarpiece/GetScarpieceList", method="POST",
+                         body={"BillCode": "", "Status": ""}, rows_path="data.list",
+                         page_mode="page",
+                         page_param={"page_param": "pageIndex", "size_param": "pageSize", "size": 10},
+                         target_table="api_mes_api_post2")
+    r = svc.run_job(db, job["id"])
+    assert r["ok"] is True and r["rows_written"] == 13, r
+    posted = [q for q in _FakeClient.requests if q.get("method") == "POST"]
+    assert posted[0]["json"] == {"BillCode": "", "Status": "", "pageIndex": 1, "pageSize": 10}
+    assert posted[1]["json"]["pageIndex"] == 2
+
+
+def test_27_watermark_param_stays_raw(db, conn, http):
+    """{{watermark}} 进查询参数必须保持原样：':' 曾被编码成 %3A，真实接口直接 400（2026-12-05 增量实测）。"""
+    http.script = [(200, {"data": {"items": _rows(3)}}), (200, {"data": {"items": []}})]
+    job = svc.create_job(db, datasource_id=conn["id"], code="wm1", name="水位参数",
+                         path="/report", query={"from": "{{watermark}}"}, rows_path="data.items",
+                         write_mode="incremental", pk_columns=["FInterID"], watermark_column="FWhen",
+                         target_table="api_mes_api_wm1")
+    r1 = svc.run_job(db, job["id"])
+    assert r1["ok"] is True and r1["watermark"], r1
+    wm = r1["watermark"]
+    assert ":" in wm and "%3A" not in wm
+    r2 = svc.run_job(db, job["id"])
+    sent = [q for q in _FakeClient.requests if q["params"].get("from")]
+    assert len(sent) >= 1
+    assert sent[-1]["params"]["from"] == wm, sent[-1]["params"]     # 原样，无 %3A
+
+    # 路径里的占位符仍按 URL 编码（路径段语义），参数/请求体保持原样
+    assert "%3A" in svc._render("/x/{{watermark}}", {"watermark": "a:b"})
+    assert "%3A" not in svc._render_raw("{{watermark}}", {"watermark": "a:b"})
+    assert "%3A" not in sent[-1]["params"]["from"]
 
 
 def test_20_bad_table_name_rejected(db, conn):

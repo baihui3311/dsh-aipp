@@ -723,7 +723,7 @@ def list_grants(db: Session, ds_id: int) -> List[Dict[str, Any]]:
             "username": f"admin:{g.user_id}",
             "datasource_id": g.datasource_id,
             "datasource_name": ds_name,
-            "created_at": g.created_at.isoformat() if g.created_at else None,
+            "created_at": iso_z(g.created_at),
         }
         for g, ds_name in rows
     ]
@@ -762,7 +762,7 @@ def bind_grant(
         "username": user.username,
         "datasource_id": ds_id,
         "datasource_name": ds.name,
-        "created_at": g.created_at.isoformat() if g.created_at else None,
+        "created_at": iso_z(g.created_at),
     }
 
 
@@ -804,7 +804,7 @@ def list_table_regs(db: Session, ds_id: int) -> List[Dict[str, Any]]:
         {
             "id": r.id,
             "table_name": r.table_name,
-            "created_at": r.created_at.isoformat() if r.created_at else None,
+            "created_at": iso_z(r.created_at),
         }
         for r in rows
     ]

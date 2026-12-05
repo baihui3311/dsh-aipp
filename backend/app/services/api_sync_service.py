@@ -44,6 +44,7 @@ logger = logging.getLogger(__name__)
 
 WRITE_MODES = ("replace", "append", "upsert", "incremental")
 PAGE_MODES = ("none", "offset", "page", "cursor")
+HTTP_METHODS = ("GET", "POST")
 CODE_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 PLACEHOLDER_RE = re.compile(r"\{\{([a-zA-Z_][a-zA-Z0-9_]*)\}\}")
 
@@ -56,6 +57,8 @@ CREATE TABLE IF NOT EXISTS api_sync_job (
     description TEXT NULL,
     datasource_id INTEGER NOT NULL,
     path TEXT NOT NULL,
+    method TEXT NOT NULL DEFAULT 'GET',
+    body_json TEXT NULL,
     query_json TEXT NULL,
     rows_path TEXT NULL,
     page_mode TEXT NOT NULL DEFAULT 'none',
@@ -169,8 +172,23 @@ def ensure_ddl(db: Session) -> None:
     db.execute(text(DDL_JOB))
     db.execute(text(DDL_RUN))
     db.commit()
+    _add_job_columns(db)   # 老库补列（2026-12-05 增 method/body_json：ERP 取数接口多为 POST）
     if _widen_ds_type_check():
         db.expire_all()   # 表重建后让会话重新读取元数据
+
+
+def _add_job_columns(db: Session) -> None:
+    """幂等补列：已存在的 api_sync_job 不会因 CREATE TABLE IF NOT EXISTS 拿到新列。"""
+    if not settings.is_sqlite:
+        return
+    have = {str(r[1]) for r in db.execute(text("PRAGMA table_info(api_sync_job)")).fetchall()}
+    if not have:
+        return
+    if "method" not in have:
+        db.execute(text("ALTER TABLE api_sync_job ADD COLUMN method TEXT NOT NULL DEFAULT 'GET'"))
+    if "body_json" not in have:
+        db.execute(text("ALTER TABLE api_sync_job ADD COLUMN body_json TEXT NULL"))
+    db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -420,6 +438,7 @@ def _job_out(j: ApiSyncJob) -> Dict[str, Any]:
     return {
         "id": int(j.id), "code": j.code, "name": j.name, "description": j.description,
         "datasource_id": int(j.datasource_id), "path": j.path,
+        "method": (j.method or "GET").upper(), "body": _safe_json(j.body_json),
         "query": _safe_json(j.query_json), "rows_path": j.rows_path,
         "page_mode": j.page_mode, "page_param": _safe_json(j.page_param_json),
         "target_table": j.target_table, "columns": _safe_json(j.columns_json),
@@ -478,9 +497,17 @@ def list_jobs(db: Session, *, datasource_id: Optional[int] = None,
 def _validate_job_shape(*, code: str, path: str, write_mode: str, page_mode: str,
                         pk_columns: List[str], watermark_column: Optional[str],
                         target_table: str, interval_minutes: int, max_rows: int,
-                        columns: Optional[List[Dict[str, Any]]]) -> None:
+                        columns: Optional[List[Dict[str, Any]]],
+                        method: str = "GET", body: Optional[Any] = None) -> None:
     if not CODE_RE.fullmatch(code or ""):
         raise BizError(BizCode.PARAM_INVALID, "作业 code 不合法（小写字母开头的字母数字下划线，2~64 位）", 400)
+    if str(method or "GET").upper() not in HTTP_METHODS:
+        raise BizError(BizCode.PARAM_INVALID, f"请求方法仅支持 {' / '.join(HTTP_METHODS)}", 400)
+    if body is not None:
+        if not isinstance(body, dict):
+            raise BizError(BizCode.PARAM_INVALID, "请求体须为 JSON 对象（如 {\"pageIndex\":1}）", 400)
+        if len(json.dumps(body, ensure_ascii=False)) > 8000:
+            raise BizError(BizCode.PARAM_INVALID, "请求体过大（上限 8000 字符）", 400)
     try:
         land.check_table(target_table)
     except ValueError as exc:
@@ -534,6 +561,7 @@ def _validate_path(path: str) -> str:
 
 def create_job(db: Session, *, datasource_id: int, code: str, name: str, path: str,
                description: Optional[str] = None, query: Optional[Dict[str, Any]] = None,
+               method: str = "GET", body: Optional[Dict[str, Any]] = None,
                rows_path: Optional[str] = None, page_mode: str = "none",
                page_param: Optional[Dict[str, Any]] = None, target_table: Optional[str] = None,
                columns: Optional[List[Dict[str, Any]]] = None, write_mode: Optional[str] = None,
@@ -551,6 +579,7 @@ def create_job(db: Session, *, datasource_id: int, code: str, name: str, path: s
         code=code, path=path, write_mode=mode, page_mode=page_mode, pk_columns=pks,
         watermark_column=watermark_column, target_table=table,
         interval_minutes=int(interval_minutes), max_rows=int(max_rows), columns=columns,
+        method=method, body=body,
     )
     dup = db.scalar(select(ApiSyncJob).where(
         ApiSyncJob.tenant_id == 1,
@@ -562,6 +591,8 @@ def create_job(db: Session, *, datasource_id: int, code: str, name: str, path: s
     j = ApiSyncJob(
         tenant_id=1, code=code, name=name, description=description,
         datasource_id=int(ds.id), path=_validate_path(path),
+        method=str(method or "GET").upper(),
+        body_json=json.dumps(body, ensure_ascii=False) if body else None,
         query_json=json.dumps(query, ensure_ascii=False) if query else None,
         rows_path=(rows_path or None), page_mode=page_mode,
         page_param_json=json.dumps(page_param, ensure_ascii=False) if page_param else None,
@@ -586,7 +617,8 @@ def update_job(db: Session, job_id: int, **fields: Any) -> Dict[str, Any]:
     j = _load_job(db, job_id)
     ds = _api_ds_or_404(db, j.datasource_id)
     extras = _conn_extras(ds)
-    editable = ("name", "description", "path", "query", "rows_path", "page_mode", "page_param",
+    editable = ("name", "description", "path", "query", "method", "body", "rows_path", "page_mode",
+                "page_param",
                 "target_table", "columns", "write_mode", "pk_columns", "watermark_column",
                 "empty_protect", "max_rows", "interval_minutes", "enabled", "datasource_id")
     unknown = set(fields) - set(editable) - {"code"}
@@ -603,11 +635,14 @@ def update_job(db: Session, job_id: int, **fields: Any) -> Dict[str, Any]:
     interval = int(data.get("interval_minutes", j.interval_minutes))
     max_rows = int(data.get("max_rows", j.max_rows))
     cols = data.get("columns")
+    mth = str(data.get("method") or j.method or "GET").upper()
+    bd = data.get("body") if data.get("body") is not None else _safe_json(j.body_json)
     _validate_job_shape(
         code=j.code, path=str(data.get("path") or j.path), write_mode=mode, page_mode=page_mode,
         pk_columns=pks, watermark_column=wm, target_table=table,
         interval_minutes=interval, max_rows=max_rows,
         columns=[c for c in cols] if cols else None,
+        method=mth, body=bd,
     )
     if "target_table" in data and table != j.target_table:
         clash = db.scalar(select(ApiSyncJob).where(
@@ -619,6 +654,10 @@ def update_job(db: Session, job_id: int, **fields: Any) -> Dict[str, Any]:
         j.path = _validate_path(str(data["path"]))
     if "query" in data:
         j.query_json = json.dumps(data["query"], ensure_ascii=False)
+    if "method" in data:
+        j.method = mth
+    if "body" in data:
+        j.body_json = json.dumps(data["body"], ensure_ascii=False) if data["body"] else None
     if "page_param" in data:
         j.page_param_json = json.dumps(data["page_param"], ensure_ascii=False)
     if "columns" in data:
@@ -705,28 +744,51 @@ class FetchError(Exception):
 
 
 def _render(text_value: str, values: Dict[str, Any]) -> str:
+    """路径占位符替换：值做 URL 编码（路径段里的中文/特殊字符必须转义）。"""
     def repl(m: re.Match) -> str:
         key = m.group(1)
         return urllib.parse.quote(str(values.get(key, "") if values.get(key) is not None else ""), safe="")
     return PLACEHOLDER_RE.sub(repl, text_value)
 
 
-def _pick(payload: Any, dotted: Optional[str]) -> List[Any]:
-    """rows_path 定位行集；留空回退既有 _api_extract_rows 自动识别。"""
+def _render_raw(text_value: str, values: Dict[str, Any]) -> str:
+    """查询参数/请求体占位符替换：不做 URL 编码——httpx 会编码参数，请求体值必须原样
+    （水位时间戳里的 ':' 曾被编成 %3A，真实接口直接 400；2026-12-05 增量水位实测）。"""
+    def repl(m: re.Match) -> str:
+        v = values.get(m.group(1))
+        return "" if v is None else str(v)
+    return PLACEHOLDER_RE.sub(repl, text_value)
+
+
+def _top_keys(payload: Any) -> Any:
+    """错误提示用：响应体顶层结构（只给键名，绝不回显内容）。"""
+    return sorted(payload.keys())[:10] if isinstance(payload, dict) else f"<{type(payload).__name__}>"
+
+
+def _pick(payload: Any, dotted: Optional[str], status: Optional[int] = None) -> List[Any]:
+    """rows_path 定位行集；留空回退既有 _api_extract_rows 自动识别。
+
+    路径取不到值必须报错，不能静默当 0 行——运维会把「接口换了信封」误读成「源没数据」；
+    只有路径命中且值确为空数组时才算真正的空结果（走空结果保护）。
+    """
     if not dotted:
         from app.services.preview_executor import _api_extract_rows
         rows = _api_extract_rows(payload)
         return rows if isinstance(rows, list) else [rows]
     cur = payload
-    for part in dotted.split("."):
-        if isinstance(cur, dict):
-            cur = cur.get(part)
-        elif isinstance(cur, list) and part.isdigit():
-            cur = cur[int(part)] if int(part) < len(cur) else None
+    parts = dotted.split(".")
+    for idx, part in enumerate(parts):
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+            cur = cur[int(part)]
         else:
-            cur = None
-        if cur is None:
-            return []
+            raise FetchError(
+                "bad_rows_path",
+                f"行集路径 {dotted} 取不到值（第 {idx + 1} 段「{part}」不存在；顶层结构="
+                f"{_top_keys(payload)}；路径相对原始响应体，如 data.items；留空则自动识别）",
+                status,
+            )
     if isinstance(cur, list):
         return cur
     return [cur]
@@ -757,6 +819,20 @@ def _page_values(page_param: Dict[str, Any], page_idx: int, cursor: Optional[str
     }
 
 
+def _render_body(node: Any, values: Dict[str, Any]) -> Any:
+    """递归渲染请求体模板（占位符与路径一致，用双大括号 {{x}}）：整段就是一个占位符时保留原类型。"""
+    if isinstance(node, dict):
+        return {k: _render_body(v, values) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_render_body(v, values) for v in node]
+    if isinstance(node, str):
+        one = PLACEHOLDER_RE.fullmatch(node.strip())
+        if one and one.group(1) in values:
+            return values[one.group(1)]   # "pageIndex": "{{page}}" → 1（ERP 的 .NET 反序列化要数字）
+        return _render_raw(node, values)
+    return node
+
+
 def fetch(db: Session, ds: Datasource, job: Dict[str, Any], *,
           max_rows: Optional[int] = None, max_pages: Optional[int] = None,
           watermark: Optional[str] = None) -> Tuple[List[Any], Dict[str, Any]]:
@@ -781,9 +857,11 @@ def fetch(db: Session, ds: Datasource, job: Dict[str, Any], *,
     page_param = job.get("page_param") or {}
     query = dict(job.get("query") or {})
     if watermark is not None:
-        query = {k: _render(str(v), {"watermark": watermark}) for k, v in query.items()}
+        query = {k: _render_raw(str(v), {"watermark": watermark}) for k, v in query.items()}
 
     mode = job.get("page_mode") or "none"
+    method = str(job.get("method") or "GET").upper()
+    body_tpl = job.get("body") if isinstance(job.get("body"), dict) else None
     rows: List[Any] = []
     total_bytes = 0
     http_status: Optional[int] = None
@@ -804,7 +882,7 @@ def fetch(db: Session, ds: Datasource, job: Dict[str, Any], *,
                 values = _page_values(page_param, page_idx, cursor)
                 values["watermark"] = watermark or ""
                 path = _render(str(job.get("path") or ""), values)
-                params = {k: _render(str(v), values) for k, v in query.items()}
+                params = {k: _render_raw(str(v), values) for k, v in query.items()}
                 if mode == "offset":
                     params[str(page_param.get("offset_param") or "offset")] = values["offset"]
                     params[str(page_param.get("size_param") or "limit")] = values["size"]
@@ -813,7 +891,20 @@ def fetch(db: Session, ds: Datasource, job: Dict[str, Any], *,
                     params[str(page_param.get("size_param") or "pageSize")] = values["size"]
                 elif mode == "cursor" and cursor:
                     params[str(page_param.get("cursor_param") or "cursor")] = cursor
-                resp = client.get(f"{base}/{path.lstrip('/')}", headers=headers, params=params)
+                send_body = _render_body(body_tpl, values) if body_tpl else None
+                if mode == "page" and isinstance(send_body, dict):
+                    # 模板没自己写页码占位时，按分页参数名补进 body（POST 分页接口常态）
+                    tpl_txt = json.dumps(body_tpl, ensure_ascii=False)
+                    if not any(ph in tpl_txt for ph in ("{{page}}", "{{offset}}", "{{cursor}}")):
+                        pp = str(page_param.get("page_param") or "pageIndex")
+                        sp = str(page_param.get("size_param") or "pageSize")
+                        send_body.setdefault(pp, values["page"])
+                        send_body.setdefault(sp, values["size"])
+                if method == "GET":
+                    resp = client.get(f"{base}/{path.lstrip('/')}", headers=headers, params=params)
+                else:
+                    resp = client.request(method, f"{base}/{path.lstrip('/')}", headers=headers,
+                                          params=params, json=send_body)
                 pages += 1
                 http_status = resp.status_code
                 total_bytes += len(resp.content)
@@ -822,7 +913,13 @@ def fetch(db: Session, ds: Datasource, job: Dict[str, Any], *,
                 if resp.status_code >= 500:
                     raise FetchError("db_denied", f"服务端拒绝（HTTP {resp.status_code}）", resp.status_code)
                 if resp.status_code >= 400:
-                    raise FetchError("db_denied", f"请求失败（HTTP {resp.status_code}）", resp.status_code)
+                    # 4xx/5xx 带上响应体提示（截断）：真实接口的 400 多是参数/时间格式问题，
+                    # 只有状态码根本没法排查
+                    try:
+                        _hint = json.dumps(resp.json(), ensure_ascii=False)[:150]
+                    except ValueError:
+                        _hint = resp.text[:150]
+                    raise FetchError("db_denied", f"请求失败（HTTP {resp.status_code}）：{_hint}", resp.status_code)
                 try:
                     payload = resp.json()
                 except ValueError:
@@ -831,7 +928,7 @@ def fetch(db: Session, ds: Datasource, job: Dict[str, Any], *,
                         "bad_payload",
                         f"响应不是 JSON（疑似登录页或 HTML）：{snippet}", resp.status_code) from None
                 last_payload = payload
-                batch = _pick(payload, job.get("rows_path"))
+                batch = _pick(payload, job.get("rows_path"), resp.status_code)
                 rows.extend(batch)
                 if mode == "cursor":
                     cursor = _next_cursor(payload, page_param.get("cursor_path"))
@@ -862,7 +959,12 @@ def fetch(db: Session, ds: Datasource, job: Dict[str, Any], *,
     except Exception as exc:  # noqa: BLE001 保守归 unreachable
         raise FetchError("unreachable", f"请求失败：{type(exc).__name__}", None) from exc
 
-    url_redacted = f"GET {base}/{_render(str(job.get('path') or ''), _page_values(page_param, 1, None)).lstrip('/')}"
+    shown_path = _render(str(job.get("path") or ""), _page_values(page_param, 1, None)).lstrip("/")
+    url_redacted = f"{method} {base}/{shown_path}"
+    if body_tpl:
+        # 请求体无凭据（认证头在连接上），原样留痕便于复现取数条件
+        url_redacted += " body=" + json.dumps(_render_body(body_tpl, _page_values(page_param, 1, None)),
+                                             ensure_ascii=False)[:220]
     meta = {
         "http_status": http_status, "pages": pages, "bytes": total_bytes,
         "truncated": bool(truncated), "url_redacted": url_redacted[:500],

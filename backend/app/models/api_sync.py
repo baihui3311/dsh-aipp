@@ -34,6 +34,8 @@ class ApiSyncJob(Base):
     description: Mapped[Optional[str]] = mapped_column(NVARCHAR(500), default=None)
     datasource_id: Mapped[int] = mapped_column(default=1)     # 连接（datasource.type='api'）
     path: Mapped[str] = mapped_column(NVARCHAR(300))          # 端点路径（API_PATH_PATTERN 复核）
+    method: Mapped[str] = mapped_column(NVARCHAR(10), default="GET")   # GET / POST（ERP 取数接口多为 POST）
+    body_json: Mapped[Optional[str]] = mapped_column(NVARCHAR(), default=None)  # POST 请求体模板（支持 {watermark} 占位）
     query_json: Mapped[Optional[str]] = mapped_column(NVARCHAR(), default=None)
     rows_path: Mapped[Optional[str]] = mapped_column(NVARCHAR(120), default=None)
     page_mode: Mapped[str] = mapped_column(NVARCHAR(20), default="none")

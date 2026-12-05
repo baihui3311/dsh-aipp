@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import utcnow
+from app.schemas.common import iso_z
 from app.core.errors import BizCode, BizError
 from app.models.agent import Agent
 from app.models.catalog import AppCategory, AppEntry
@@ -73,7 +74,11 @@ from app.models.publish import PublishLog as _PublishLog  # noqa: E402  （延�
 
 
 def _resolve_category(db: Session, category_code: Optional[str]) -> int:
-    """code 精确 → 名称模糊 → 未分类（none）→ 任意首个。"""
+    """code 精确 → 名称模糊 → 未分类（none，缺则建行）。
+
+    绝不退到「任意首个分类」：真实数据实测时 code='buy' 未命中曾被塞进 id=1 的采购中心，
+    与 MCP 契约「匹配不上自动落未分类」相反（画廊里发布物出现在错误的业务分类下）。
+    """
     if category_code:
         row = db.scalar(select(AppCategory).where(AppCategory.tenant_id == TENANT, AppCategory.code == category_code))
         if row is None:
@@ -85,12 +90,13 @@ def _resolve_category(db: Session, category_code: Optional[str]) -> int:
     fallback = db.scalar(
         select(AppCategory).where(AppCategory.tenant_id == TENANT, AppCategory.code == UNCATEGORIZED_CODE)
     )
-    if fallback is not None:
-        return int(fallback.id)
-    first = db.scalar(select(AppCategory).where(AppCategory.tenant_id == TENANT).order_by(AppCategory.id).limit(1))
-    if first is None:
-        raise BizError(BizCode.PARAM_INVALID, "无任何分类，请先在分类管理新建", 400)
-    return int(first.id)
+    if fallback is None:
+        fallback = AppCategory(tenant_id=TENANT, code=UNCATEGORIZED_CODE, name="未分类",
+                               icon_svg="", sort=999, enabled=True)
+        db.add(fallback)
+        db.flush()
+        logger.info("未分类种子缺失，已自动补建 app_category(code=%s)", UNCATEGORIZED_CODE)
+    return int(fallback.id)
 
 
 def _next_webapp(
@@ -242,6 +248,7 @@ def _entry_out(db: Session, e: AppEntry) -> Dict[str, Any]:
         "description": e.description,
         "category_id": int(e.category_id),
         "category": cat.name if cat else "未分类",
+        "category_code": (cat.code if cat else UNCATEGORIZED_CODE),
         "status": e.publish_status,
         "source": e.source,
         "webapp_id": int(e.webapp_id) if e.webapp_id else None,
@@ -250,7 +257,7 @@ def _entry_out(db: Session, e: AppEntry) -> Dict[str, Any]:
         "preset_prompts": json.loads(e.preset_prompts_json) if e.preset_prompts_json else [],
         "icon_svg": e.icon_svg,
         "sort": int(e.sort),
-        "published_at": e.published_at.isoformat() if e.published_at else None,
+        "published_at": iso_z(e.published_at),
         "preview_url": f"/webapp/{e.webapp_id}" if e.webapp_id else None,
         "data_files": webapp_service.files_brief(db, int(e.webapp_id)) if e.webapp_id else [],
     }
@@ -308,7 +315,9 @@ def update_entry(
         e.icon_svg = icon_svg
     if sort is not None:
         e.sort = int(sort)
-    if status == "disabled":
+    if status in ("disabled", "offline"):
+        # 读侧返回的是库内值 'offline'（CK_ae_status 枚举），写侧两种写法都要认：
+        # 否则前端把自己读到的状态回填时会被静默忽略（2026-12-05 真实 UI 回归实测）
         e.publish_status = "offline"
         changes["status"] = "offline"
     elif status == "published":

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import CurrentUser, get_current_user, get_db
 from app.models.publish import PublishLog
-from app.schemas.common import ok
+from app.schemas.common import ok, iso_z
 from app.schemas.publish import PublishIn, PublishUpdateIn
 from app.services import publish_service
 
@@ -148,7 +148,7 @@ def publish_logs(
         "items": [
             {"id": int(r.id), "entry_id": int(r.entry_id) if r.entry_id else None,
              "action": r.action, "actor": r.actor,
-             "detail": r.detail_json, "created_at": r.created_at.isoformat() if r.created_at else None}
+             "detail": r.detail_json, "created_at": iso_z(r.created_at)}
             for r in rows
         ],
     })

@@ -151,7 +151,7 @@ def query_logs(db: Session, *, filters: AuditFilters, page: int, size: int) -> D
         raise BizError(BizCode.PARAM_INVALID, "size 仅支持 20 或 50", 400)
     conds = _conditions(filters)
     total = int(db.scalar(select(func.count()).select_from(AuditLog).where(*conds)) or 0)
-    rows = db.execute(_paged_stmt(conds, (page - 1) * size, size)).all()
+    rows = db.scalars(_paged_stmt(conds, (page - 1) * size, size)).all()
     return {
         "total": total,
         "page": page,
@@ -206,7 +206,9 @@ def export_csv(
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(CSV_HEADER)
-    for log, username, _name in db.execute(_paged_stmt(conds, None, None)).all():
+    # 发布台版单用户：无 sys_user 关联（原三列 JOIN 形态已剥离），操作者恒为 admin
+    for log in db.scalars(_paged_stmt(conds, None, None)).all():
+        username = "admin"
         writer.writerow(
             [
                 log.id,

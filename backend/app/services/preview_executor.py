@@ -380,11 +380,11 @@ def _validate_table_name(table: str) -> str:
 
 
 def _quoted_ident(table: str, ds_type: str) -> str:
-    """标识符引用（对象名已过白名单或注册快照，双保险）：mssql []，mysql ``，pg ""。"""
+    """标识符引用（对象名已过白名单或注册快照，双保险）：mssql []，mysql ``，pg/sqlite ""。"""
     parts = table.split(".")
     if ds_type == "mysql":
         return ".".join(f"`{p}`" for p in parts)
-    if ds_type == "postgresql":
+    if ds_type in ("postgresql", "sqlite"):
         return ".".join(f'"{p}"' for p in parts)
     return ".".join(f"[{p}]" for p in parts)
 
@@ -399,7 +399,7 @@ def _select_stmt(table: str, top_n: int, offset: int = 0, ds_type: str = "mssql"
     仅含库内对象名与行数常量，无凭据）——失败时随错误结构化回传「哪条语句失败」。"""
     quoted = _quoted_ident(table, ds_type)
     n = max(1, int(top_n))
-    if ds_type in ("mysql", "postgresql"):
+    if ds_type in ("mysql", "postgresql", "sqlite"):
         return f"SELECT * FROM {quoted} LIMIT {n} OFFSET {max(0, int(offset))}"
     if offset > 0:
         return (
@@ -817,6 +817,68 @@ def _run_api_query(
     }
 
 
+def _run_table_query_sqlite(
+    ds: Datasource, table: str, top_n: int, detect_overflow: bool, offset: int = 0
+) -> Dict[str, Any]:
+    """sqlite 表直查（warehouse 落库表消费面）：sqlite_master 实名白名单 → LIMIT/OFFSET → 同序列化口径。"""
+    engine = engine_registry.get_engine(ds)
+    quoted = _quoted_ident(table, "sqlite")
+    target = f"{ds.code} · {table}"
+    try:
+        connection = engine.connect()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("表直查目标库连接失败：ds=%s type=sqlite %s", ds.code, exc)
+        raise BizError(
+            BizCode.DS_UNREACHABLE,
+            f"数据源 {ds.code} 连接失败：{_connect_reason(exc, ds.type)}",
+            504,
+            data={"target": target, "statement": _select_stmt(table, top_n, offset, "sqlite")},
+        ) from exc
+    started = time.monotonic()
+    with connection as conn:
+        exists = conn.execute(sa_text(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table','view') AND name = :n"
+        ), {"n": table}).scalar()
+        if not exists:
+            raise BizError(
+                BizCode.NOT_FOUND,
+                f"数据源 {ds.code} 中不存在名为 {table} 的表或视图。请先用 list_tables 确认表名",
+                404,
+                data={"target": target, "statement": _select_stmt(table, top_n, offset, "sqlite")},
+            )
+        fetch_n = top_n + 1 if detect_overflow else top_n
+        try:
+            result = conn.execute(
+                sa_text(f"SELECT * FROM {quoted} LIMIT :n OFFSET :o"),
+                {"n": fetch_n, "o": max(0, int(offset))},
+            )
+            column_names = [str(name) for name in result.keys()]
+            raw_rows = result.fetchall()
+        except Exception as exc:  # noqa: BLE001
+            if _is_timeout(exc, ds.type):
+                raise _PreviewTimeoutError() from exc
+            logger.warning("表直查失败：ds=%s table=%s %s", ds.code, table, exc)
+            raise BizError(
+                BizCode.INTERNAL_ERROR,
+                f"表 {target} 查询失败：{_db_reason(exc)}",
+                500,
+                data={"target": target, "statement": _select_stmt(table, fetch_n, offset, "sqlite")},
+            ) from exc
+    latency_ms = int((time.monotonic() - started) * 1000)
+    overflow = detect_overflow and len(raw_rows) > top_n
+    if overflow:
+        raw_rows = raw_rows[:top_n]
+    columns = [{"name": name, "data_type": "unknown"} for name in column_names]
+    rows: List[List[Any]] = [[_cell(value) for value in tuple(row)] for row in raw_rows]
+    return {
+        "columns": columns,
+        "rows": rows,
+        "row_count": len(rows),
+        "latency_ms": latency_ms,
+        "overflow": overflow,
+    }
+
+
 def _run_table_query(
     ds: Datasource, table: str, top_n: int, detect_overflow: bool, offset: int = 0
 ) -> Dict[str, Any]:
@@ -828,6 +890,8 @@ def _run_table_query(
         return _run_api_query(ds, table, top_n, detect_overflow, offset)
     if ds.type in ("mysql", "postgresql"):
         return _run_sql_query(ds, table, top_n, detect_overflow, offset, kind="table")
+    if ds.type == "sqlite":
+        return _run_table_query_sqlite(ds, table, top_n, detect_overflow, offset)
     engine = engine_registry.get_engine(ds)
     quoted = _quoted_ident(table, ds.type)
     target = f"{ds.code} · {table}"
@@ -910,11 +974,45 @@ def _run_table_query(
     }
 
 
+def _run_list_tables_sqlite(ds: Datasource) -> List[Dict[str, Any]]:
+    """sqlite 表清单（warehouse 落库库消费面）：sqlite_master + 逐表 COUNT（前 500 张，其余行数置 None）。"""
+    engine = engine_registry.get_engine(ds)
+    target = f"{ds.code} · 表清单"
+    try:
+        connection = engine.connect()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("表清单目标库连接失败：ds=%s type=sqlite %s", ds.code, exc)
+        raise BizError(
+            BizCode.DS_UNREACHABLE,
+            f"数据源 {ds.code} 连接失败：{_connect_reason(exc, ds.type)}",
+            504,
+            data={"target": target},
+        ) from exc
+    with connection as conn:
+        names = [str(r[0]) for r in conn.execute(sa_text(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        )).fetchall()]
+        out: List[Dict[str, Any]] = []
+        for i, name in enumerate(names):
+            row_count = None
+            if i < 500:
+                try:
+                    row_count = int(conn.execute(sa_text(
+                        f"SELECT COUNT(*) FROM {_quoted_ident(name, 'sqlite')}"
+                    )).scalar() or 0)
+                except Exception:  # noqa: BLE001  锁中/虚拟表等异常情况行数留空
+                    row_count = None
+            out.append({"name": name, "table_type": "BASE TABLE", "row_count": row_count})
+    return out
+
+
 def _run_list_tables(ds: Datasource) -> List[Dict[str, Any]]:
     """列出目标库当前用户可读的基础表（BASE TABLE）+ 行数估计（sys.dm_db_partition_stats）。
-    多类型：mysql/postgresql → _run_list_tables_sql（information_schema/pg_class）。"""
+    多类型：mysql/postgresql → _run_list_tables_sql（information_schema/pg_class）；sqlite → sqlite_master。"""
     if ds.type in ("mysql", "postgresql"):
         return _run_list_tables_sql(ds)
+    if ds.type == "sqlite":
+        return _run_list_tables_sqlite(ds)
     engine = engine_registry.get_engine(ds)
     target = f"{ds.code} · 表清单"
     try:

@@ -51,9 +51,14 @@ class JobIn(BaseModel):
     code: str = Field(pattern=CODE_PATTERN)
     name: str = Field(min_length=1, max_length=64)
     path: str = Field(min_length=1, max_length=300)
+    method: str = Field(default="GET", description="GET / POST")
+    body: Optional[Dict[str, Any]] = Field(default=None, description="POST 请求体模板（{{page}}/{{size}}/{{watermark}} 占位）")
     description: Optional[str] = Field(default=None, max_length=500)
     query: Optional[Dict[str, Any]] = None
-    rows_path: Optional[str] = Field(default=None, max_length=120)
+    rows_path: Optional[str] = Field(
+        default=None, max_length=120,
+        description="行集点分路径，相对原始响应体（如 data.items）；留空自动识别；路径取不到值会报错而非落 0 行",
+    )
     page_mode: str = Field(default="none")
     page_param: Optional[Dict[str, Any]] = None
     target_table: Optional[str] = Field(default=None, max_length=64)
@@ -73,6 +78,8 @@ class JobUpdateIn(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=64)
     description: Optional[str] = Field(default=None, max_length=500)
     path: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    method: Optional[str] = Field(default=None, description="GET / POST")
+    body: Optional[Dict[str, Any]] = Field(default=None, description="POST 请求体模板（{{page}}/{{size}}/{{watermark}} 占位）")
     query: Optional[Dict[str, Any]] = None
     rows_path: Optional[str] = Field(default=None, max_length=120)
     page_mode: Optional[str] = None
@@ -104,6 +111,12 @@ class DryRunIn(BaseModel):
     code: Optional[str] = Field(default=None, pattern=CODE_PATTERN)
     name: Optional[str] = None
     path: Optional[str] = None
+    method: Optional[str] = Field(default=None, description="GET / POST（ERP 取数接口多为 POST）")
+    body: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description='POST 请求体模板，值可用 {{page}}/{{size}}/{{offset}}/{{cursor}}/{{watermark}} 占位；'
+                    '整段就是一个占位符时按原类型注入（如 "pageIndex": "{{page}}" → 数字）',
+    )
     query: Optional[Dict[str, Any]] = None
     rows_path: Optional[str] = None
     page_mode: Optional[str] = None

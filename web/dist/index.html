@@ -185,7 +185,7 @@
   .big::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(65,118,230,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(65,118,230,.04) 1px,transparent 1px);background-size:26px 26px;pointer-events:none;}
   .big .bk{background:#fff;border:0.5px solid var(--line-2);border-radius:14px;padding:13px 16px;position:relative;box-shadow:0 1px 2px rgba(15,23,42,.03);}
   .big .bk .v{font-size:24px;font-weight:800;color:var(--label);letter-spacing:-.5px;font-variant-numeric:tabular-nums;}
-  .big .bk .k{font-size:11px;color:var(--label-3);margin-top:2px;}
+  .big .bk .k{font-size:11px;color:var(--label-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .big h5{font-size:12px;color:var(--label-3);font-weight:600;margin-bottom:10px;}
   .big .bbars{display:flex;align-items:flex-end;gap:5px;height:96px;}
   .big .bbars i{flex:1;background:#DCE7FA;border-radius:4px 4px 0 0;min-height:4px;}
@@ -243,7 +243,7 @@ function toast(t){ $toast.textContent=t; $toast.style.display='block'; clearTime
 /* ---------- DSH 宿主桥（iframe 内嵌于 DSH 时经 postMessage 驱动宿主；独立访问回落原行为） ---------- */
 const IN_DSH = (() => { try { return window.parent !== window; } catch(e){ return false; } })();
 function dshPost(msg){ if(!IN_DSH) return false; try { window.parent.postMessage(Object.assign({source:'m10-publisher'}, msg), '*'); return true; } catch(e){ return false; } }
-function goDashPublish(){ if(dshPost({type:'m10:new-session'})) toast('已切换到 DSH 新会话'); else toast('在 DSH 会话中说「…发布到某分类」即可发布'); }
+function goDashPublish(){ if(dshPost({type:'m10:new-session'})) toast(t('已切换到 DSH 新会话','Switched to a new DSH session')); else toast(t('在 DSH 会话中说「…发布到某分类」即可发布','In a DSH session say "… publish to <category>"')); }
 function openEntryArt(id){
   const it = (G_ITEMS||[]).find(x=>x.id===id); if(!it) return;
   window.open(it.preview_url || ('/entry/'+it.id), '_blank');
@@ -256,8 +256,23 @@ async function api(path, opt){
 }
 const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const KIND = {agent:['#4176E6','智能体'], webapp:['#0D9488','小程序'], app:['#7C3AED','应用'], board:['#DD8629','数据大屏']};
+const KIND_EN = {agent:'Agent', webapp:'Mini app', app:'App', board:'Board'};
 const SRC = {'dsh-session':'DSH 会话', 'ui':'ui 手动', 'mcp':'MCP'};
-const ST = {published:['st-ok','已发布'], disabled:['st-off','已下线'], draft:['st-warn','草稿']};
+const SRC_EN = {'dsh-session':'DSH session', 'ui':'ui manual', 'mcp':'MCP'};
+const ST = {published:['st-ok','已发布'], offline:['st-off','已下线'], disabled:['st-off','已下线'], draft:['st-warn','草稿']};
+const ST_EN = {published:'Published', offline:'Offline', disabled:'Offline', draft:'Draft'};
+const kindLabel = k => t((KIND[k]||[0,k])[1], KIND_EN[k]||k);
+const srcName = s => (SRC[s] ? t(SRC[s], SRC_EN[s]||s) : (s||''));
+const stName = s => { const e = ST[s]||['st-off', s]; return [e[0], t(e[1], ST_EN[s]||s)]; };
+const AUTH_LBL_EN = {none:'No auth', bearer:'Bearer Token', basic:'Basic user/password'};
+const MODE_LBL_EN = {replace:'Full replace', append:'Append', upsert:'Upsert by PK', incremental:'Incremental watermark'};
+const PAGE_LBL_EN = {none:'No paging', offset:'Offset', page:'Page number', cursor:'Cursor'};
+const REASON_LBL_EN = {unreachable:'Unreachable', auth_failed:'Auth failed', db_denied:'Denied',
+                       bad_rows_path:'Rows path miss', bad_payload:'Not JSON'};
+const authLabel = k => (AUTH_LBL[k] ? t(AUTH_LBL[k], AUTH_LBL_EN[k]||k) : (k||''));
+const modeLabel = k => (MODE_LBL[k] ? t(MODE_LBL[k], MODE_LBL_EN[k]||k) : (k||'—'));
+const pageLabel = k => (PAGE_LBL[k] ? t(PAGE_LBL[k], PAGE_LBL_EN[k]||k) : (k||''));
+const reasonLabel = k => (REASON_LBL[k] ? t(REASON_LBL[k], REASON_LBL_EN[k]||k) : '');
 const ICONS = {
   agent:'<rect x="4" y="7" width="16" height="12" rx="3"/><circle cx="9" cy="13" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="13" r="1.3" fill="currentColor" stroke="none"/><path d="M12 7V4M8 4h8"/>',
   webapp:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9h18"/>',
@@ -322,6 +337,13 @@ function fmtMD(s){
   if (isNaN(d)) return esc(String(s).slice(5,10));
   try { return new Intl.DateTimeFormat(LANG === 'en' ? 'en-US' : 'zh-CN', { timeZone: TZ, month: '2-digit', day: '2-digit' }).format(d); } catch(e){ return esc(String(s).slice(5,10)); }
 }
+function fmtTime(s){
+  /* 紧凑时间流（统计页发布记录等）：只显示 HH:MM，但仍按所选时区换算 */
+  if(!s) return '—';
+  const d = new Date(s);
+  if (isNaN(d)) return esc(String(s));
+  try { return new Intl.DateTimeFormat(LANG === 'en' ? 'en-US' : 'zh-CN', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).format(d); } catch(e){ return esc(String(s)); }
+}
 function tzMenu(ev){
   tzClose();
   const m = document.createElement('div'); m.className = 'menu'; m.style.width = '300px';
@@ -340,10 +362,7 @@ let G_ITEMS = [];
 const pState = {status:'', q:''};
 let CATS = [];            // [{id,code,name,enabled,entry_count,icon_svg,sort}]
 let catMap = {};          // code -> name
-const catName = c => (catMap[c] || (c==='none'?'未分类':c));
-const srcName = s => SRC[s] || s || '';
-const stName = s => (ST[s]||['st-off',s]);
-
+const catName = c => (catMap[c] || (c==='none' ? t('未分类','Uncategorized') : (c||'')));
 async function loadCats(){
   try{ const d = await api('/sys/categories'); CATS = d.items||[]; }
   catch(e){ CATS = []; }
@@ -438,17 +457,17 @@ async function vGallery(){
   const rest = CATS.filter(c=>(counts[c.code]||0)===0);
   const restRows = (gState.expandAll ? rest : rest.slice(0,4)).map(c=>catRow(c.code,counts[c.code])).join('');
   const rail = `<div class="catrail">
-    <div class="cathd">分类 · ${CATS.length+1}</div>
+    <div class="cathd">${t("分类","Categories")} · ${CATS.length+1}</div>
     ${catrow('all', t('全部分类','All'), data.total, gState.cat==='all')}
     ${hot.length?`<div class="catgrp">${t('常用（有发布物）','Frequent (has items)')}</div>`:''}
     ${hot.map(c=>catRow(c.code, counts[c.code])).join('')}
-    ${rest.length?`<div class="catgrp">${t('其他','Others')}} · ${rest.length}</div>${restRows}
+    ${rest.length?`<div class="catgrp">${t('其他','Others')} · ${rest.length}</div>${restRows}
       ${rest.length>4?`<div style="padding:4px 10px"><a href="javascript:void(0)" onclick="gState.expandAll=!gState.expandAll;vGallery()">${gState.expandAll?t('收起','Collapse'):t('展开全部 '+rest.length+' 类 ▾','Expand all '+rest.length+' ▾')}</a></div>`:''}`:''}
   </div>`;
   const cards = items.length ? `<div class="grid">`+items.map(i=>{
-    const [color,label] = KIND[i.kind]||['#81858C',i.kind];
+    const color = (KIND[i.kind]||['#81858C'])[0]; const label = kindLabel(i.kind);
     const ic = ICONS[i.kind]||ICONS.app;
-    return `<div class="pcard" style="${i.status==='disabled'?'opacity:.5':''}">
+    return `<div class="pcard" style="${i.status!=='published'?'opacity:.5':''}">
       <div class="top"><span class="tile ${KIND[i.kind]?i.kind:'other'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.7">${ic}</svg></span>
       <span><div class="tt">${esc(i.title)}</div><div class="ds">${esc(i.description||'')}</div></span></div>
       <div class="body"><span class="pill st-off"><span class="dot" style="background:${color}"></span>${label}</span><span class="tag">${esc(catName(i.category))}</span><span class="tag">${esc(srcName(i.source))}</span></div>
@@ -456,11 +475,11 @@ async function vGallery(){
       ${i.kind==='agent' ? `<button class="mbtn info" onclick="event.stopPropagation();openAgent('${esc(i.agent_code||'')}')">在 DSH 打开</button>` : `<button class="mbtn pri" onclick="event.stopPropagation();openEntryArt(${i.id})">打开</button>`}
       <button class="mbtn gh" onclick="event.stopPropagation();showDetail(${i.id})">详情</button>
       <button class="dots" onclick="event.stopPropagation();entryMenu(event,${i.id},'${i.status}')">⋯</button></div></div>`;
-  }).join('')+`</div>` : `<div class="empty" style="flex:1"><div class="art">🚀</div><b>${t('还没有发布物','No published items yet')}</b><br>${t('在 DSH 会话中说一句话即可发布，例如：','Say it in a DSH session to publish, e.g.:')}<div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><span class="tag" style="cursor:pointer;font-size:12px;padding:4px 10px;" onclick="navigator.clipboard.writeText('生成一个库存周报小程序，发布到计划类');toast('已复制，粘贴到 DSH 会话即可')">「生成一个库存周报小程序，发布到计划类」</span><span class="tag" style="cursor:pointer;font-size:12px;padding:4px 10px;" onclick="navigator.clipboard.writeText('把供应商对账应用发布到采购类');toast('已复制，粘贴到 DSH 会话即可')">「把供应商对账应用发布到采购类」</span></div></div>`;
+  }).join('')+`</div>` : `<div class="empty" style="flex:1"><div class="art">🚀</div><b>${t('还没有发布物','No published items yet')}</b><br>${t('在 DSH 会话中说一句话即可发布，例如：','Say it in a DSH session to publish, e.g.:')}<div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><span class="tag" style="cursor:pointer;font-size:12px;padding:4px 10px;" onclick="navigator.clipboard.writeText('生成一个库存周报小程序，发布到计划类');toast(t('已复制，粘贴到 DSH 会话即可','Copied — paste into a DSH session'))">「生成一个库存周报小程序，发布到计划类」</span><span class="tag" style="cursor:pointer;font-size:12px;padding:4px 10px;" onclick="navigator.clipboard.writeText('把供应商对账应用发布到采购类');toast(t('已复制，粘贴到 DSH 会话即可','Copied — paste into a DSH session'))">「把供应商对账应用发布到采购类」</span></div></div>`;
   body.innerHTML = `<div class="gwrap">${rail}<div style="flex:1;min-width:0;">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
       <input class="search" style="min-width:190px;" placeholder="${t('搜索发布物…（标题/描述/分类）','Search items… (title/desc/category)')}" value="${esc(gState.q)}" oninput="gState.q=this.value;clearTimeout(window._qt);window._qt=setTimeout(vGallery,280)">
-      <div class="seg">${['all','agent','webapp','app','board'].map(k=>`<button class="s ${gState.kind===k?'on':''}" onclick="gState.kind='${k}';vGallery()">${k==='all'?t('全部类型','All types'):KIND[k][1]}</button>`).join('')}</div>
+      <div class="seg">${['all','agent','webapp','app','board'].map(k=>`<button class="s ${gState.kind===k?'on':''}" onclick="gState.kind='${k}';vGallery()">${k==='all'?t('全部类型','All types'):kindLabel(k)}</button>`).join('')}</div>
       <span style="font-size:12px;color:var(--label-3);margin-left:auto;">${shownTotal} ${t('个发布物','items')}${q?' / '+data.total:''}</span>
     </div>
     ${cards}</div></div>`;
@@ -471,9 +490,9 @@ async function openAgent(code){
   const prompts = it ? (it.preset_prompts||[]) : [];
   const p = prompts[0] || '';
   const aprompt = p || ('打开智能体「'+((it&&it.title)||code)+'」，按其预设能力开始工作');
-  if(dshPost({type:'m10:open-app', prompt:aprompt, title:(it&&it.title)||code})){ if(p) copyText(p); toast('已切换到 DSH 新会话，启动提示词已填入'); return; }
-  if(p){ await navigator.clipboard.writeText(p); toast('已复制启动提示词，粘贴到 DSH 会话即可开始（preset: m10-'+code+' 若已挂载则直接选预设）'); }
-  else toast('该智能体暂无启动提示词');
+  if(dshPost({type:'m10:open-app', prompt:aprompt, title:(it&&it.title)||code})){ if(p) copyText(p); toast(t('已切换到 DSH 新会话，启动提示词已填入','Switched to a new DSH session with the prompt filled')); return; }
+  if(p){ await navigator.clipboard.writeText(p); toast(t('已复制启动提示词，粘贴到 DSH 会话即可开始（preset: ','Prompt copied — paste it into a DSH session to start (preset: ') + code + t(' 若已挂载则直接选预设）','; auto-selected if mounted)')); }
+  else toast(t('该智能体暂无启动提示词','This agent has no preset prompt'));
 }
 let menuEl = null;
 function entryMenu(ev, id, status){
@@ -483,14 +502,14 @@ function entryMenu(ev, id, status){
   menuEl = document.createElement('div');
   menuEl.className='menu'; menuEl.style.top=(r.bottom+window.scrollY+4)+'px'; menuEl.style.left=(r.left-110+window.scrollX)+'px';
   menuEl.innerHTML = `<div class="mi" onclick="hideMenu();editEntry(${id})">编辑信息</div>
-    <div class="mi" onclick="hideMenu();api('/publish-entries/${id}',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'${status==='disabled'?'published':'disabled'}'})}).then(()=>{toast('已更新');vGallery()})">${status==='disabled'?'重新启用':'停用'}</div>
+    <div class="mi" onclick="hideMenu();api('/publish-entries/${id}',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'${status==='published'?'offline':'published'}'})}).then(()=>{toast(t('已更新','Updated'));vGallery()})">${status==='published'?t('停用','Disable'):t('重新启用','Re-enable')}</div>
     <div class="msep" style="height:0.5px;background:var(--line-2);margin:4px 6px;"></div>
     <div class="mi dg" onclick="hideMenu();delEntry(${id}).then(()=>vGallery())">删除</div>`;
   document.body.appendChild(menuEl);
   setTimeout(()=>document.addEventListener('click', hideMenu, {once:true}),0);
 }
 function hideMenu(){ if(menuEl){menuEl.remove();menuEl=null;} }
-async function delEntry(id){ if(!confirm('确认删除该发布条目？（快照按血缘保留，日志留痕）'))return Promise.reject('cancel'); await api('/publish-entries/'+id,{method:'DELETE'}); toast('已删除'); }
+async function delEntry(id){ if(!confirm(t('确认删除该发布条目？（快照按血缘保留，日志留痕）','Delete this entry? (snapshot kept by lineage, logged)')))return Promise.reject('cancel'); await api('/publish-entries/'+id,{method:'DELETE'}); toast(t('已删除','Deleted')); }
 const ACTION_ST = {publish:'publish', republish:'republish', unpublish:'unpublish', create:'create', delete:'delete', update:'update'};
 async function logsFor(entryId){
   try{ const d = await api('/publish-logs'); return (d.items||[]).filter(x=>x.entry_id===entryId); }catch(e){ return []; }
@@ -500,44 +519,44 @@ async function showDetail(id){
   const mask = document.createElement('div'); mask.className='mask'; mask.onclick=()=>{mask.remove();d.remove();};
   const d = document.createElement('div'); d.className='drawer';
   const [stc,stl] = stName(e.status);
-  const tlStep = e.status==='published' ? ['create','publish'] : e.status==='disabled' ? ['create','publish','unpublish'] : ['create'];
-  d.innerHTML = `<div class="dh"><b>${esc(e.title)}</b><span class="pill st-off">${esc(KIND[e.kind]?KIND[e.kind][1]:e.kind)}</span><span class="pill ${stc}">${esc(stl)}</span><span class="dclose" style="margin-left:auto;cursor:pointer;color:var(--label-3);" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">✕</span></div>
+  const tlStep = e.status==='published' ? ['create','publish'] : e.status==='offline' ? ['create','publish','unpublish'] : ['create'];
+  d.innerHTML = `<div class="dh"><b>${esc(e.title)}</b><span class="pill st-off">${esc(kindLabel(e.kind))}</span><span class="pill ${stc}">${esc(stl)}</span><span class="dclose" style="margin-left:auto;cursor:pointer;color:var(--label-3);" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">✕</span></div>
   <div class="db">
     <div class="tl">
-      <div class="st done">创建</div>
-      <div class="st ${tlStep.length>1?'done':''}">发布</div>
-      <div class="st ${e.status==='published'?'cur':''}">在线</div>
-      <div class="st ${e.status==='disabled'?'cur':''}">下线</div>
-      <div class="st">删除</div>
+      <div class="st done">${t("创建","Created")}</div>
+      <div class="st ${tlStep.length>1?'done':''}">${t("发布","Published")}</div>
+      <div class="st ${e.status==='published'?'cur':''}">${t("在线","Live")}</div>
+      <div class="st ${e.status==='offline'?'cur':''}">${t("下线","Offline")}</div>
+      <div class="st">${t("删除","Deleted")}</div>
     </div>
     <p style="font-size:13px;color:var(--label-2)">${esc(e.description||'')}</p>
-    ${e.welcome_prompt?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">欢迎语</div><div style="background:var(--ds-50);border-radius:12px;padding:9px 12px;font-size:12px;">${esc(e.welcome_prompt)}</div>`:''}
-    ${(e.preset_prompts||[]).length?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">启动提示词（点击复制）</div>`+e.preset_prompts.map(p=>`<div style="background:var(--platform);border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:6px;cursor:pointer;" onclick="copyText(decodeURIComponent(${encodeURIComponent(JSON.stringify(p))}));toast('已复制')">${esc(p)}</div>`).join(''):''}
-    <div style="font-size:12px;font-weight:500;margin:14px 0 6px;">元数据</div>
+    ${e.welcome_prompt?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">${t("欢迎语","Welcome prompt")}</div><div style="background:var(--ds-50);border-radius:12px;padding:9px 12px;font-size:12px;">${esc(e.welcome_prompt)}</div>`:''}
+    ${(e.preset_prompts||[]).length?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">${t("启动提示词（点击复制）","Preset prompts (click to copy)")}</div>`+e.preset_prompts.map(p=>`<div style="background:var(--platform);border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:6px;cursor:pointer;" onclick="copyText(decodeURIComponent(${encodeURIComponent(JSON.stringify(p))}));toast(t('已复制','Copied'))">${esc(p)}</div>`).join(''):''}
+    <div style="font-size:12px;font-weight:500;margin:14px 0 6px;">${t("元数据","Metadata")}</div>
     <div class="tblcard"><table class="tbl">
-      ${(e.data_files||[]).length?`<tr><td style="width:88px;color:var(--label-3)">数据快照</td><td>${e.data_files.map(f=>`${esc(f.name)} <span class="code" style="color:var(--caption)">${esc(f.updated_at)}</span>`).join('；')}<div style="font-size:11px;color:var(--caption);margin-top:3px;">页面注入 /webapp/${e.webapp_id}/files/${esc((e.data_files[0]||{}).name||'data')} 读 M10_DATA_FILES['data']；/latest 轮询版本水位</div></td></tr>`:''}
-      <tr><td style="width:88px;color:var(--label-3)">分类</td><td>${esc(catName(e.category))} <span class="code" style="color:var(--caption)">${esc(e.category)}</span></td></tr>
-      <tr><td style="color:var(--label-3)">状态</td><td><span class="pill ${stc}">${esc(stl)}</span></td></tr>
-      <tr><td style="color:var(--label-3)">来源</td><td><span class="tag">${esc(srcName(e.source))}</span></td></tr>
-      <tr><td style="color:var(--label-3)">发布时间</td><td class="code">${fmtDT(e.published_at)}</td></tr>
-      <tr><td style="color:var(--label-3)">条目 ID</td><td class="code">${e.id}</td></tr>
+      ${(e.data_files||[]).length?`<tr><td style="width:88px;color:var(--label-3)">${t("数据快照","Data snapshot")}</td><td>${e.data_files.map(f=>`${esc(f.name)} <span class="code" style="color:var(--caption)">${esc(fmtDT(f.updated_at))}</span>`).join('；')}<div style="font-size:11px;color:var(--caption);margin-top:3px;">页面注入 /webapp/${e.webapp_id}/files/${esc((e.data_files[0]||{}).name||'data')} 读 M10_DATA_FILES['data']；/latest ${t("轮询版本水位","polls the version watermark")}</div></td></tr>`:''}
+      <tr><td style="width:88px;color:var(--label-3)">${t("分类","Category")}</td><td>${esc(catName(e.category))}${e.category_code && e.category_code !== e.category ? ' <span class="code" style="color:var(--caption)">'+esc(e.category_code)+'</span>' : ''}</td></tr>
+      <tr><td style="color:var(--label-3)">${t("状态","Status")}</td><td><span class="pill ${stc}">${esc(stl)}</span></td></tr>
+      <tr><td style="color:var(--label-3)">${t("来源","Source")}</td><td><span class="tag">${esc(srcName(e.source))}</span></td></tr>
+      <tr><td style="color:var(--label-3)">${t("发布时间","Published at")}</td><td class="code">${fmtDT(e.published_at)}</td></tr>
+      <tr><td style="color:var(--label-3)">${t("条目 ID","Entry ID")}</td><td class="code">${e.id}</td></tr>
     </table></div>
-    ${logs.length?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">发布日志</div><div class="tblcard"><table class="tbl">
-      ${logs.slice(0,6).map(l=>`<tr><td class="code" style="white-space:nowrap;">${esc((l.created_at||'').slice(5,16))}</td><td>${actPill(l.action)}</td><td class="code" style="color:var(--caption)">${esc(l.actor||'')}</td></tr>`).join('')}
+    ${logs.length?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">${t("发布日志","Publish log")}</div><div class="tblcard"><table class="tbl">
+      ${logs.slice(0,6).map(l=>`<tr><td class="code" style="white-space:nowrap;">${esc(fmtDT(l.created_at))}</td><td>${actPill(l.action)}</td><td class="code" style="color:var(--caption)">${esc(l.actor||'')}</td></tr>`).join('')}
     </table></div>`:''}
-    ${e.kind!=='agent'&&e.webapp_id?`<div style="font-size:12px;font-weight:500;margin:18px 0 6px;">自动刷新（自动化任务）</div>
+    ${e.kind!=='agent'&&e.webapp_id?`<div style="font-size:12px;font-weight:500;margin:18px 0 6px;">${t("自动刷新（自动化任务）","Auto refresh (scheduled)")}</div>
   <div class="tblcard" id="refresh-tasks"><div class="empty" style="padding:10px;font-size:12px;">加载中…</div></div>
   <div style="display:flex;gap:8px;margin-top:8px;align-items:flex-end;">
     <div style="flex:2"><label style="font-size:11px;color:var(--label-3)">数据源</label><select id="rt-ds" class="sp" style="width:100%;padding:6px;"></select></div>
-    <div style="flex:1"><label style="font-size:11px;color:var(--label-3)">间隔(分)</label><input id="rt-it" value="60" style="width:100%;padding:6px;"></div>
-    <button class="btn sm pri" onclick="addRefreshTask(${e.webapp_id})">添加采集</button>
+    <div style="flex:1"><label style="font-size:11px;color:var(--label-3)">${t("间隔(分)","Interval (min)")}</label><input id="rt-it" value="60" style="width:100%;padding:6px;"></div>
+    <button class="btn sm pri" onclick="addRefreshTask(${e.webapp_id})">${t("添加采集","Add collector")}</button>
   </div>
   <textarea id="rt-sql" rows="2" placeholder="SELECT-only，例：SELECT TOP 200 * FROM 视图名" style="width:100%;margin-top:6px;padding:6px;font-size:12px;font-family:monospace;"></textarea>`:''}
   </div>
   <div class="df">${e.kind==='agent'
-    ? `<button class="btn info" style="flex:1" onclick="toast('以 preset m10-* 直通打开 DSH 会话（bundle glue）')">在 DSH 中打开（预设直通）</button>`
+    ? `<button class="btn info" style="flex:1" onclick="toast('${t("以 preset m10-* 直通打开 DSH 会话","Opens a DSH session via preset m10-*")}')">${t("在 DSH 中打开（预设直通）","Open in DSH (preset direct)")}</button>`
     : `<button class="btn info" style="flex:1" onclick="window.open('${e.preview_url}', '_blank')">打开网页</button>`}
-  <button class="btn outl" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove();editEntry(${e.id})">编辑</button></div>`;
+  <button class="btn outl" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove();editEntry(${e.id})">${t("编辑","Edit")}</button></div>`;
   document.body.appendChild(mask); document.body.appendChild(d);
   if (e.kind!=='agent'&&e.webapp_id) loadRefreshTasks(e.webapp_id);
 }
@@ -554,20 +573,20 @@ async function loadRefreshTasks(webappId){
       <td class="code" style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(t.sql)}">${esc(t.sql.slice(0,42))}</td>
       <td style="white-space:nowrap;">${t.interval_minutes}分</td>
       <td><span class="pill ${t.last_status==='ok'?'st-ok':t.last_status==='error'?'st-err':'st-off'}">${t.last_status||'未运行'}</span></td>
-      <td class="code" style="font-size:11px;">${esc((t.last_run_at||'').slice(5,16))}</td>
+      <td class="code" style="font-size:11px;" title="${esc(t.last_run_at?fmtDT(t.last_run_at):'')}">${t.last_run_at?esc(fmtMD(t.last_run_at)+' '+fmtTime(t.last_run_at)):'—'}</td>
       <td style="white-space:nowrap;">
-        <button class="mbtn gh" onclick="runRefreshTask(${t.id},${webappId})">立即采集</button>
-        <button class="mbtn ${t.enabled?'gh':'pri'}" onclick="toggleRefreshTask(${t.id},${!t.enabled},${webappId})">${t.enabled?'停用':'启用'}</button>
-        <button class="mbtn gh" style="color:var(--err);" onclick="delRefreshTask(${t.id},${webappId})">删</button>
-      </td></tr>`).join('')}</table>` : `<div class="empty" style="padding:10px;font-size:12px;">尚未配置。填数据源与 SELECT 后点「添加采集」，到点自动写数据快照。</div>`;
+        <button class="mbtn gh" onclick="runRefreshTask(${t.id},${webappId})">${t("立即采集","Run now")}</button>
+        <button class="mbtn ${t.enabled?'gh':'pri'}" onclick="toggleRefreshTask(${t.id},${!t.enabled},${webappId})">${t.enabled?t("停用","Disable"):t("启用","Enable")}</button>
+        <button class="mbtn gh" style="color:var(--err);" onclick="delRefreshTask(${t.id},${webappId})">${t("删","Del")}</button>
+      </td></tr>`).join('')}</table>` : `<div class="empty" style="padding:10px;font-size:12px;">${t("尚未配置。填数据源与 SELECT 后点「添加采集」，到点自动写数据快照。","Not configured yet. Pick a datasource, enter a SELECT and click Add collector; snapshots refresh on schedule.")}</div>`;
   }catch(e){ const box = document.getElementById('refresh-tasks'); if (box) box.innerHTML = `<div class="empty" style="padding:10px;font-size:12px;">加载失败：${esc(String(e).slice(0,80))}</div>`; }
 }
 async function addRefreshTask(webappId){
   const ds = parseInt(document.getElementById('rt-ds').value); const sql = document.getElementById('rt-sql').value.trim();
   const it = parseInt(document.getElementById('rt-it').value)||60;
-  if (!sql) return toast('请填写采集 SQL');
+  if (!sql) return toast(t('请填写采集 SQL','Enter the collection SQL'));
   await api('/webapp-refresh-tasks', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({webapp_id:webappId, datasource_id:ds, sql:sql, interval_minutes:it})});
-  toast('已添加，后台到点自动采集'); loadRefreshTasks(webappId);
+  toast(t('已添加，后台到点自动采集','Added; the scheduler collects on schedule')); loadRefreshTasks(webappId);
 }
 async function runRefreshTask(id, webappId){
   const r = await api('/webapp-refresh-tasks/'+id+'/run', {method:'POST'});
@@ -579,7 +598,7 @@ async function toggleRefreshTask(id, enabled, webappId){
   toast(enabled?'已启用':'已停用'); loadRefreshTasks(webappId);
 }
 async function delRefreshTask(id, webappId){
-  await api('/webapp-refresh-tasks/'+id, {method:'DELETE'}); toast('已删除'); loadRefreshTasks(webappId);
+  await api('/webapp-refresh-tasks/'+id, {method:'DELETE'}); toast(t('已删除','Deleted')); loadRefreshTasks(webappId);
 }
 function copyText(t){ try{ navigator.clipboard.writeText(t); }catch(e){} }
 function actPill(a){
@@ -592,30 +611,32 @@ async function editEntry(id){
   const [e, catsData] = await Promise.all([api('/publish-entries/'+id), CATS.length?Promise.resolve({items:CATS}):api('/sys/categories')]);
   const cats = catsData.items||[];
   if(!CATS.length){ CATS=cats; cats.forEach(c=>catMap[c.code]=c.name); }
-  const opts = cats.map(c=>`<option value="${esc(c.code)}" ${c.code===e.category?'selected':''}>${esc(c.name)}</option>`).join('') + `<option value="none" ${e.category==='none'?'selected':''}>未分类</option>`;
-  const kindOpts = Object.keys(KIND).map(k=>`<option value="${k}" ${k===e.kind?'selected':''}>${KIND[k][1]}</option>`).join('');
+  /* 接口 category 是名称，比对必须用 category_code（曾因名称≠code 导致下拉永远预置到第一项） */
+  const cur = e.category_code || Object.keys(catMap).find(k=>catMap[k]===e.category) || 'none';
+  const opts = cats.map(c=>`<option value="${esc(c.code)}" ${c.code===cur?'selected':''}>${esc(c.name)}</option>`).join('') + `<option value="none" ${cur==='none'?'selected':''}>未分类</option>`;
+  const kindOpts = Object.keys(KIND).map(k=>`<option value="${k}" ${k===e.kind?'selected':''}>${kindLabel(k)}</option>`).join('');
   const mask = document.createElement('div'); mask.className='mask';
   const m = document.createElement('div'); m.className='modal';
   m.innerHTML = `<div class="mh">编辑发布物 · ${esc(e.title)}<span style="margin-left:auto;color:var(--label-3);cursor:pointer;" onclick="this.closest('.modal').previousSibling.remove();this.closest('.modal').remove()">✕</span></div>
   <div class="mb">
-    <div class="field"><label>名称</label><input id="e-title" value="${esc(e.title)}"></div>
-    <div class="field"><label>描述</label><input id="e-desc" value="${esc(e.description||'')}"></div>
+    <div class="field"><label>${t("名称","Name")}</label><input id="e-title" value="${esc(e.title)}"></div>
+    <div class="field"><label>${t("描述","Description")}</label><input id="e-desc" value="${esc(e.description||'')}"></div>
     <div class="frow" style="display:flex;gap:12px;">
-      <div class="field" style="flex:1"><label>类别</label><select id="e-kind">${kindOpts}</select><div style="font-size:11px;color:var(--label-3);margin-top:4px;line-height:1.5;">智能体=DSH 会话里跑（有启动提示词）；小程序/应用/数据大屏=单文件页面（轻交互页 / 功能应用 / 可视化看板）</div></div>
-      <div class="field" style="flex:1"><label>排序权重</label><input id="e-sort" value="${e.sort||0}"></div>
+      <div class="field" style="flex:1"><label>${t("类别","Kind")}</label><select id="e-kind">${kindOpts}</select><div style="font-size:11px;color:var(--label-3);margin-top:4px;line-height:1.5;">${t("智能体=DSH 会话里跑（有启动提示词）；小程序/应用/数据大屏=单文件页面（轻交互页 / 功能应用 / 可视化看板）","Agent = runs in DSH sessions (with preset prompts); Mini app / App / Board = single-file pages (light interactive page / functional app / visual board)")}</div></div>
+      <div class="field" style="flex:1"><label>${t("排序权重","Sort weight")}</label><input id="e-sort" value="${e.sort||0}"></div>
     </div>
-    <div class="field"><label>分类</label><select id="e-cat">${opts}</select></div>
-    <div class="field"><label>状态</label><div style="display:flex;align-items:center;gap:8px;"><span class="switch ${e.status==='published'?'on':''}" id="e-sw" onclick="this.classList.toggle('on')"><i></i></span><span class="small" style="font-size:12px;color:var(--label-2)">${e.status==='published'?'已发布':'已下线'}</span></div></div>
+    <div class="field"><label>${t("分类","Category")}</label><select id="e-cat">${opts}</select></div>
+    <div class="field"><label>${t("状态","Status")}</label><div style="display:flex;align-items:center;gap:8px;"><span class="switch ${e.status==='published'?'on':''}" id="e-sw" onclick="this.classList.toggle('on')"><i></i></span><span class="small" style="font-size:12px;color:var(--label-2)">${e.status==='published'?t('已发布','Published'):t('已下线','Offline')}</span></div></div>
   </div>
-  <div class="mf"><button class="btn ghost" onclick="this.closest('.modal').previousSibling.remove();this.closest('.modal').remove()">取消</button><button class="btn pri" id="e-save">保存</button></div>`;
+  <div class="mf"><button class="btn ghost" onclick="this.closest('.modal').previousSibling.remove();this.closest('.modal').remove()">${t("取消","Cancel")}</button><button class="btn pri" id="e-save">${t("保存","Save")}</button></div>`;
   document.body.appendChild(mask); document.body.appendChild(m);
   m.querySelector('#e-save').onclick = async () => {
     await api('/publish-entries/'+id, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
       title: m.querySelector('#e-title').value, description: m.querySelector('#e-desc').value,
       kind: m.querySelector('#e-kind').value,
       category_code: m.querySelector('#e-cat').value, sort: parseInt(m.querySelector('#e-sort').value)||0,
-      status: m.querySelector('#e-sw').classList.contains('on') ? 'published' : 'disabled'})});
-    mask.remove(); m.remove(); toast('已保存'); routeTo(route);
+      status: m.querySelector('#e-sw').classList.contains('on') ? 'published' : 'offline'})});
+    mask.remove(); m.remove(); toast(t('已保存','Saved')); routeTo(route);
   };
 }
 
@@ -630,7 +651,7 @@ async function vPublish(){
   pSel = new Set([...pSel].filter(id=>items.some(i=>i.id===id)));
   const cnt = s => items.filter(i=>i.status===s).length;
   const rows = items.map(i=>{
-    const [kc,kl] = [ (KIND[i.kind]||['#81858C'])[0], (KIND[i.kind]||['',''])[1] ];
+    const [kc,kl] = [ (KIND[i.kind]||['#81858C'])[0], kindLabel(i.kind) ];
     const [sc,sl] = stName(i.status);
     return `<tr>
     <td style="width:30px;"><input type="checkbox" ${pSel.has(i.id)?'checked':''} onclick="event.stopPropagation();pToggle(${i.id},this)"></td>
@@ -641,9 +662,9 @@ async function vPublish(){
     <td><span class="tag">${esc(srcName(i.source))}</span></td>
     <td class="code">${fmtDT(i.published_at)}</td>
     <td><div class="rowact" style="display:flex;gap:2px;">
-      <button class="btn sm ghost" onclick="editEntry(${i.id})">编辑</button>
-      <button class="btn sm ghost" onclick="api('/publish-entries/${i.id}/${i.status==='published'?'unpublish':'republish'}',{method:'POST'}).then(()=>{toast('已更新');vPublish()})">${i.status==='published'?'下线':'上架'}</button>
-      <button class="btn sm ghost danger" onclick="delEntry(${i.id}).then(()=>vPublish()).catch(()=>{})">删除</button>
+      <button class="btn sm ghost" onclick="editEntry(${i.id})">${t("编辑","Edit")}</button>
+      <button class="btn sm ghost" onclick="api('/publish-entries/${i.id}/${i.status==='published'?'unpublish':'republish'}',{method:'POST'}).then(()=>{toast(t('已更新','Updated'));vPublish()})">${i.status==='published'?t('下线','Offline'):t('上架','Republish')}</button>
+      <button class="btn sm ghost danger" onclick="delEntry(${i.id}).then(()=>vPublish()).catch(()=>{})">${t("删除","Delete")}</button>
     </div></td></tr>`;}).join('');
   const batch = pSel.size ? `<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;"><span style="font-size:12.5px;color:var(--label-2);">${t('已选','Selected')} ${pSel.size} ${t('项','')}</span>
     <button class="btn sm outl" onclick="pBatch('unpublish')">${t('批量下线','Offline selected')}</button>
@@ -652,19 +673,19 @@ async function vPublish(){
     <button class="btn sm ghost" onclick="pSel.clear();vPublish()">${t('清除','Clear')}</button></div>` : '';
   document.getElementById('p-body').innerHTML = `
     <div style="display:flex;gap:8px;margin-bottom:14px;align-items:center;">
-      <div class="seg">${[['',t('全部','All'),items.length],['published',t('已发布','Published'),cnt('published')],['disabled',t('已下线','Offline'),cnt('disabled')]].map(([s,l,n])=>`<button class="s ${pState.status===s?'on':''}" onclick="pState.status='${s}';vPublish()">${l} <span class="n" style="color:var(--caption);font-size:11px;">${n}</span></button>`).join('')}</div>
+      <div class="seg">${[['',t('全部','All'),items.length],['published',t('已发布','Published'),cnt('published')],['offline',t('已下线','Offline'),cnt('offline')]].map(([s,l,n])=>`<button class="s ${pState.status===s?'on':''}" onclick="pState.status='${s}';vPublish()">${l} <span class="n" style="color:var(--caption);font-size:11px;">${n}</span></button>`).join('')}</div>
       <input class="search" placeholder="${t('搜索名称…','Search name…')}" value="${esc(pState.q)}" oninput="pState.q=this.value;clearTimeout(window._qt2);window._qt2=setTimeout(vPublish,300)">
     </div>
     ${batch}
     <div class="tblcard"><table class="tbl">
-      <tr><th style="width:30px;"></th><th>发布物</th><th>类型</th><th>分类</th><th>状态</th><th>来源</th><th>发布时间</th><th style="width:180px">操作</th></tr>
+      <tr><th style="width:30px;"></th><th>${t("发布物","Item")}</th><th>${t("类型","Kind")}</th><th>${t("分类","Category")}</th><th>${t("状态","Status")}</th><th>${t("来源","Source")}</th><th>${t("发布时间","Published at")}</th><th style="width:180px">${t("操作","Actions")}</th></tr>
       ${pState.status?items.filter(i=>i.status===pState.status).map(()=>'' ).length>=0&&rowsFiltered(items):rows}
     </table></div>
     <div class="small" style="margin-top:10px;font-size:12px;color:var(--label-3);">${t('共','Total')} ${items.length} ${t('条','· Delete is logged, snapshots retained · routine publishing via DSH sessions')}</div>`;
   function rowsFiltered(list){
     const f = list.filter(i=>!pState.status||i.status===pState.status);
     return f.map(i=>{
-      const [kc,kl] = [ (KIND[i.kind]||['#81858C'])[0], (KIND[i.kind]||['',''])[1] ];
+      const [kc,kl] = [ (KIND[i.kind]||['#81858C'])[0], kindLabel(i.kind) ];
       const [sc,sl] = stName(i.status);
       return `<tr>
       <td style="width:30px;"><input type="checkbox" ${pSel.has(i.id)?'checked':''} onclick="event.stopPropagation();pToggle(${i.id},this)"></td>
@@ -675,23 +696,23 @@ async function vPublish(){
       <td><span class="tag">${esc(srcName(i.source))}</span></td>
       <td class="code">${fmtDT(i.published_at)}</td>
       <td><div class="rowact" style="display:flex;gap:2px;">
-        <button class="btn sm ghost" onclick="editEntry(${i.id})">编辑</button>
-        <button class="btn sm ghost" onclick="api('/publish-entries/${i.id}/${i.status==='published'?'unpublish':'republish'}',{method:'POST'}).then(()=>{toast('已更新');vPublish()})">${i.status==='published'?'下线':'上架'}</button>
-        <button class="btn sm ghost danger" onclick="delEntry(${i.id}).then(()=>vPublish()).catch(()=>{})">删除</button>
+        <button class="btn sm ghost" onclick="editEntry(${i.id})">${t("编辑","Edit")}</button>
+        <button class="btn sm ghost" onclick="api('/publish-entries/${i.id}/${i.status==='published'?'unpublish':'republish'}',{method:'POST'}).then(()=>{toast(t('已更新','Updated'));vPublish()})">${i.status==='published'?t('下线','Offline'):t('上架','Republish')}</button>
+        <button class="btn sm ghost danger" onclick="delEntry(${i.id}).then(()=>vPublish()).catch(()=>{})">${t("删除","Delete")}</button>
       </div></td></tr>`;}).join('') || '<tr><td colspan="8" class="small">该状态下暂无发布物</td></tr>';
   }
 }
 function pToggle(id, el){ if(el.checked) pSel.add(id); else pSel.delete(id); vPublish(); }
 async function pBatch(op){
   const ids = [...pSel]; if(!ids.length) return;
-  if(op==='delete' && !confirm(`确认批量删除 ${ids.length} 条？（日志留痕）`)) return;
+  if(op==='delete' && !confirm(t('确认批量删除 ','Confirm batch delete of ')+ids.length+t(' 条？（日志留痕）',' items? (logged)'))) return;
   for(const id of ids){
     try{
       if(op==='delete') await api('/publish-entries/'+id,{method:'DELETE'});
       else await api('/publish-entries/'+id+'/'+op,{method:'POST'});
-    }catch(e){ toast('entry_'+id+' 失败：'+e.message); }
+    }catch(e){ toast('entry_'+id+' '+t('失败：','failed: ')+e.message); }
   }
-  pSel.clear(); toast('批量操作完成'); vPublish();
+  pSel.clear(); toast(t('批量操作完成','Batch done')); vPublish();
 }
 
 /* ---------- S05 分类与菜单（新增/编辑抽屉 + 失效/删除） ---------- */
@@ -702,7 +723,7 @@ async function vTaxonomy(){
   v.innerHTML = '<div id="t-body">'+Array.from({length:5},()=>'<div class="skel" style="height:34px;margin-bottom:7px"></div>').join('')+'</div>';
   const d = await api('/sys/categories'); CATS = d.items||[]; CATS.forEach(c=>catMap[c.code]=c.name);
   const groups = {};
-  CATS.forEach(c=>{ const g = c.group_code||'未分组'; (groups[g]=groups[g]||[]).push(c); });
+  CATS.forEach(c=>{ const g = c.group_code||t('未分组','Ungrouped'); (groups[g]=groups[g]||[]).push(c); });
   document.getElementById('t-body').innerHTML = Object.entries(groups).map(([g,list])=>`
     <div style="font-size:12px;font-weight:600;color:var(--label-3);margin:14px 0 8px;letter-spacing:.5px;">${esc(g)} · ${list.length}</div>
     <div class="tblcard"><table class="tbl">
@@ -711,10 +732,10 @@ async function vTaxonomy(){
         <td><b style="color:var(--label);font-weight:600;">${esc(c.name)}</b></td>
         <td class="code" style="color:var(--caption)">${esc(c.code)}</td>
         <td class="code">${c.entry_count??0}</td>
-        <td>${c.enabled!==false?'<span class="pill st-ok">启用</span>':'<span class="pill st-off">失效</span>'}</td>
+        <td>${c.enabled!==false?`<span class="pill st-ok">${t('启用','Enabled')}</span>`:`<span class="pill st-off">${t('失效','Disabled')}</span>`}</td>
         <td class="code">${c.sort??''}</td>
         <td><div style="display:flex;gap:2px;">
-          <button class="btn sm ghost" onclick="txEdit(${c.id})">编辑</button>
+          <button class="btn sm ghost" onclick="txEdit(${c.id})">${t("编辑","Edit")}</button>
           <button class="btn sm ghost" onclick="txToggle(${c.id},${c.enabled!==false})">${c.enabled!==false?t('失效','Disable'):t('启用','Enable')}</button>
           <button class="btn sm ghost danger" onclick="txDel(${c.id})">${t('删除','Delete')}</button>
         </div></td>
@@ -732,9 +753,9 @@ function txDrawer(c){
     ${c?`<div class="field"><label>code（自动生成，只读）</label><input value="${esc(c.code)}" disabled class="code"></div>`:''}
     <div class="field"><label>${t('分组','Group')}</label><select id="tx-group"><option value="ai-brain" ${c&&c.group_code==='ai-brain'?'selected':''}>${t('AI 大脑组','AI Brain group')}</option><option value="" ${!c||!c.group_code?'selected':''}>${t('未分组','Ungrouped')}</option></select></div>
     <div class="field"><label>${t('排序（越小越靠前）','Sort (smaller = first)')}</label><input id="tx-sort" value="${c?(c.sort??0):0}"></div>
-    <div class="field"><label>状态</label><div style="display:flex;align-items:center;gap:8px;"><span class="switch ${on?'on':''}" id="tx-sw" onclick="this.classList.toggle('on')"><i></i></span><span class="small" style="font-size:12px;color:var(--label-2)">${on?t('启用','Enabled'):t('失效（画廊隐藏，条目保留）','Disabled (hidden in gallery, items kept)')}</span></div></div>
+    <div class="field"><label>${t("状态","Status")}</label><div style="display:flex;align-items:center;gap:8px;"><span class="switch ${on?'on':''}" id="tx-sw" onclick="this.classList.toggle('on')"><i></i></span><span class="small" style="font-size:12px;color:var(--label-2)">${on?t('启用','Enabled'):t('失效（画廊隐藏，条目保留）','Disabled (hidden in gallery, items kept)')}</span></div></div>
   </div>
-  <div class="df"><button class="btn ghost" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">取消</button><button class="btn pri" id="tx-save">保存</button></div>`;
+  <div class="df"><button class="btn ghost" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">取消</button><button class="btn pri" id="tx-save">${t("保存","Save")}</button></div>`;
   document.body.appendChild(mask); document.body.appendChild(w);
   w.querySelector('#tx-save').onclick = async () => {
     const body = {
@@ -757,7 +778,7 @@ function txEditRaw(id){
   if(id === undefined){ txDrawer(null); return; }
   api('/sys/categories').then(d => {
     const c = (d.items||[]).find(x=>x.id===id);
-    if(c) txDrawer(c); else toast('分类不存在');
+    if(c) txDrawer(c); else toast(t('分类不存在','Category not found'));
   });
 }
 async function txToggle(id, currentlyOn){
@@ -765,7 +786,7 @@ async function txToggle(id, currentlyOn){
     await api('/sys/categories/'+id, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({enabled: !currentlyOn})});
     toast(currentlyOn?t('已失效','Disabled'):t('已启用','Enabled'));
     CATS.length = 0; await loadCats(); vTaxonomy();
-  }catch(e){ toast('操作失败：'+e.message); }
+  }catch(e){ toast(t('操作失败：','Operation failed: ')+e.message); }
 }
 async function txDel(id){
   const c = CATS.find(x=>x.id===id);
@@ -784,20 +805,20 @@ async function vDatasources(){
   v.innerHTML = '<div id="ds-body">'+Array.from({length:3},()=>'<div class="skel" style="height:76px;margin-bottom:10px"></div>').join('')+'</div>';
   const data = await api('/datasources');
   const cards = (data.items||[]).map(i=>{
-    const st = i.last_test_reason==='ok'||i.status==='connected' ? '<span class="pill st-ok"><span class="dot" style="background:var(--ok)"></span>已连接</span>'
-      : i.status==='error' ? '<span class="pill st-err"><span class="dot" style="background:var(--err)"></span>失败</span>'
-      : `<span class="pill st-off">${esc(i.status||'未测试')}</span>`;
+    const st = i.last_test_reason==='ok'||i.status==='connected' ? '<span class="pill st-ok"><span class="dot" style="background:var(--ok)"></span>'+t('已连接','Connected')+'</span>'
+      : i.status==='error' ? '<span class="pill st-err"><span class="dot" style="background:var(--err)"></span>'+t('失败','Failed')+'</span>'
+      : `<span class="pill st-off">${esc(i.status||t('未测试','Untested'))}</span>`;
     return `<div class="dscard">
       <div class="dsico">${esc((i.type||'db').slice(0,4).toUpperCase())}</div>
       <div style="flex:1;min-width:0;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><b style="color:var(--label);font-weight:600;font-size:13px;">${esc(i.name)}</b>${st}<span class="tag">🔒 DPAPI</span></div>
         <div class="code" style="color:var(--caption);margin-top:3px;">${esc(i.type)} · ${esc(i.host)}:${esc(i.port)} / ${esc(i.database)}</div>
-        <div style="font-size:11px;color:var(--caption);margin-top:3px;">最近测试 ${esc(i.last_test_at||'—')}</div>
+        <div style="font-size:11px;color:var(--caption);margin-top:3px;" title="${esc(i.last_test_at||'')}">${t('最近测试','Last test')} ${esc(i.last_test_at?fmtDT(i.last_test_at):'—')}</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px;">
-        <button class="btn sm info" onclick="dsTest(${i.id},this)">测试连接</button>
-        <button class="btn sm ghost" onclick="dsEdit(${i.id})">编辑</button>
-        <button class="btn sm ghost danger" onclick="dsDel(${i.id})">删除</button>
+        <button class="btn sm info" onclick="dsTest(${i.id},this)">${t('测试连接','Test connection')}</button>
+        <button class="btn sm ghost" onclick="dsEdit(${i.id})">${t("编辑","Edit")}</button>
+        <button class="btn sm ghost danger" onclick="dsDel(${i.id})">${t("删除","Delete")}</button>
       </div></div>`;}).join('');
   document.getElementById('ds-body').innerHTML = (cards?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:12px;">${cards}</div>`:'<div class="empty">暂无数据源——点右上「新建数据源」</div>')+
     `<div class="banner" style="margin-top:14px;">🔒 ${t('口令经 Windows DPAPI（CurrentUser）加密落库，导出 / 备份不含明文；换 Windows 账户需重录。','Passwords are encrypted at rest with Windows DPAPI (CurrentUser); exports/backups contain no plaintext; re-enter after switching Windows account.')}</div>`;
@@ -805,11 +826,11 @@ async function vDatasources(){
 async function dsTest(id, el){
   const old = el.textContent; el.textContent = '测试中…'; el.disabled = true;
   try{ const r = await api(`/datasources/${id}/test`, {method:'POST'});
-    el.textContent = '测试连接'; el.disabled=false;
-    if(r.success) toast('连通 · ' + (r.latency_ms!=null? r.latency_ms+'ms':'')); else toast('失败 · ' + (r.reason_code||'未知原因')); vDatasources();
-  }catch(e){ el.textContent='测试连接'; el.disabled=false; toast('失败：'+e.message); }
+    el.textContent = t('测试连接','Test connection'); el.disabled=false;
+    if(r.success) toast(t('连通 · ','Connected · ') + (r.latency_ms!=null? r.latency_ms+'ms':'')); else toast(t('失败 · ','Failed · ') + (r.reason_code||t('未知原因','unknown'))); vDatasources();
+  }catch(e){ el.textContent=t('测试连接','Test connection'); el.disabled=false; toast(t('失败：','Failed: ')+e.message); }
 }
-async function dsDel(id){ if(!confirm('确认删除该数据源？（其下视图行同事务删除）'))return; await api('/datasources/'+id,{method:'DELETE'}); toast('已删除'); vDatasources(); }
+async function dsDel(id){ if(!confirm(t('确认删除该数据源？（其下视图行同事务删除）','Delete this datasource? (its view rows go with it)')))return; await api('/datasources/'+id,{method:'DELETE'}); toast('已删除'); vDatasources(); }
 async function dsEdit(id){
   let d = {name:'',code:'',type:'mssql',host:'',port:1433,database:'',auth_type:'sql',username:'',};
   if(id) d = await api('/datasources/'+id);
@@ -830,7 +851,7 @@ async function dsEdit(id){
     </div>
     <div class="field"><label>密码</label><input id="d-password" type="password" placeholder="${id?'留空保持不变':''}"><div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px;">DPAPI（本机当前用户）加密存储；换 Windows 账户需重录</div></div>
   </div>
-  <div class="df"><button class="btn info" style="flex:1" id="d-testbtn">测试连接</button><button class="btn pri" id="d-save">保存</button></div>`;
+  <div class="df"><button class="btn info" style="flex:1" id="d-testbtn">${t("测试连接","Test connection")}</button><button class="btn pri" id="d-save">${t("保存","Save")}</button></div>`;
   document.body.appendChild(mask); document.body.appendChild(w);
   w.querySelectorAll('.seg .s').forEach(s=>s.onclick=()=>{ w.querySelectorAll('.seg .s').forEach(x=>x.classList.remove('on')); s.classList.add('on'); });
   w.querySelector('#d-testbtn').onclick = async function(){
@@ -843,9 +864,9 @@ async function dsEdit(id){
       let dsid = id;
       if(!dsid){ const c = await api('/datasources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); dsid = c.id; }
       const r = await api(`/datasources/${dsid}/test`,{method:'POST'});
-      this.textContent='测试连接'; if(r.success) toast('连通 · '+(r.latency_ms!=null?r.latency_ms+'ms':'OK')); else toast('失败 · '+(r.reason_code||'未知原因'));
+      this.textContent=t('测试连接','Test connection'); if(r.success) toast(t('连通 · ','Connected · ')+(r.latency_ms!=null?r.latency_ms+'ms':'OK')); else toast(t('失败 · ','Failed · ')+(r.reason_code||t('未知原因','unknown')));
       if(!id){ w.querySelectorAll('.dh b')[0].textContent='编辑数据源 · '+body.name; }
-    }catch(e){ this.textContent='测试连接'; toast('失败：'+e.message); }
+    }catch(e){ this.textContent=t('测试连接','Test connection'); toast(t('失败：','Failed: ')+e.message); }
   };
   w.querySelector('#d-save').onclick = async () => {
     const body = { name: w.querySelector('#d-name').value,
@@ -856,7 +877,7 @@ async function dsEdit(id){
     try{
       if(id) await api('/datasources/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       else { body.code = w.querySelector('#d-code').value || ('ds-'+Date.now()); await api('/datasources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
-      mask.remove(); w.remove(); toast('已保存'); vDatasources();
+      mask.remove(); w.remove(); toast(t('已保存','Saved')); vDatasources();
     }catch(e){ toast(t('保存失败','Save failed')+': '+e.message); }
   };
 }
@@ -865,14 +886,16 @@ async function dsEdit(id){
 const AUTH_OPTS = ['none','bearer','basic'];
 const MODE_OPTS = ['replace','append','upsert','incremental'];
 const PAGE_OPTS = ['none','offset','page','cursor'];
+const METHOD_OPTS = ['GET','POST'];
 const AUTH_LBL = {none:'无认证', bearer:'Bearer Token', basic:'Basic 账号密码'};
 const MODE_LBL = {replace:'全量替换', append:'追加', upsert:'按主键更新', incremental:'增量水位'};
 const PAGE_LBL = {none:'不分页', offset:'offset 偏移', page:'page 页码', cursor:'cursor 游标'};
-const REASON_LBL = {unreachable:'网络不可达', auth_failed:'认证不通过', db_denied:'服务拒绝'};
+const REASON_LBL = {unreachable:'网络不可达', auth_failed:'认证不通过', db_denied:'服务拒绝',
+                    bad_rows_path:'行集路径未命中', bad_payload:'响应不是 JSON'};
 
 function connStatusPill(st, reason){
   if(st==='connected') return '<span class="pill st-ok"><span class="dot" style="background:var(--ok)"></span>'+t('已连通','Connected')+'</span>';
-  if(st==='error') return '<span class="pill st-err"><span class="dot" style="background:var(--err)"></span>'+(REASON_LBL[reason]||t('失败','Failed'))+'</span>';
+  if(st==='error') return '<span class="pill st-err"><span class="dot" style="background:var(--err)"></span>'+(reasonLabel(reason)||t('失败','Failed'))+'</span>';
   return '<span class="pill st-off">'+esc(st||t('未测试','Untested'))+'</span>';
 }
 
@@ -893,7 +916,7 @@ async function vApiConn(){
       + '<div style="flex:1;min-width:0">'
       +   '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:var(--label);font-weight:600;font-size:13px">'+esc(c.name)+'</b>'
       +     connStatusPill(c.status, c.last_test_reason)
-      +     '<span class="tag">🔒 DPAPI</span><span class="tag">'+esc(AUTH_LBL[c.auth_type]||c.auth_type)+'</span>'
+      +     '<span class="tag">🔒 DPAPI</span><span class="tag">'+esc(authLabel(c.auth_type))+'</span>'
       +     (paused?'<span class="pill st-warn">'+t('已自动暂停','Auto-paused')+'</span>':'')+'</div>'
       +   '<div class="code" style="color:var(--caption);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(c.base_url)+'">'+esc(c.base_url)+'</div>'
       +   '<div class="nw" style="font-size:11px;color:var(--caption);margin-top:4px" title="'+t('作业','Jobs')+' '+jobs.length+' · '+t('落库','Landed')+' '+(c.row_total||0).toLocaleString()+' '+t('行','rows')+' · warehouse '+fmtBytes(data.warehouse_bytes)+'">'+t('作业','Jobs')+' <b style="color:var(--label-2)">'+jobs.length+'</b> · '
@@ -1002,7 +1025,7 @@ async function connEdit(id){
       const r = await api('/api-connections/'+cid+'/test',{method:'POST'});
       this.textContent = t('测试连接','Test connection');
       if(r.success) toast(t('连通','Connected')+' · '+(r.latency_ms!=null?r.latency_ms+'ms':'OK'));
-      else toast(t('失败','Failed')+' · '+(REASON_LBL[r.reason_code]||r.reason_code||t('未知原因','Unknown')));
+      else toast(t('失败','Failed')+' · '+(reasonLabel(r.reason_code)||r.reason_code||t('未知原因','Unknown')));
       if(!id){ w.querySelectorAll('.dh b')[0].textContent = t('编辑 API 连接','Edit connection')+' · '+collect().name; id = cid; }
     }catch(e){ this.textContent = t('测试连接','Test connection'); toast(t('失败','Failed')+'：'+e.message); }
   };
@@ -1049,9 +1072,9 @@ async function connDetail(id){
   const last = jobs.filter(j=>j.last_run_at).sort((a,b)=>a.last_run_at<b.last_run_at?1:-1)[0];
   const jobRows = jobs.length ? jobs.map(j=>'<tr>'
     + '<td style="color:var(--label);font-weight:500">'+esc(j.name)+'<div class="code" style="color:var(--caption);font-size:10.5px">'+esc(j.code)+'</div></td>'
-    + '<td class="code" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(j.path)+'">'+esc(j.path)+'</td>'
+    + '<td class="code" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc((j.method||'GET')+' '+j.path)+'"><span style="font-size:10px;color:'+(j.method==='POST'?'var(--ds)':'var(--caption)')+'">'+esc(j.method||'GET')+'</span> '+esc(j.path)+'</td>'
     + '<td class="code" style="font-size:11px">'+esc(j.target_table)+'</td>'
-    + '<td>'+esc(MODE_LBL[j.write_mode]||j.write_mode)+'</td>'
+    + '<td>'+esc(modeLabel(j.write_mode))+'</td>'
     + '<td>'+(j.interval_minutes>0?j.interval_minutes+t('分','min'):t('仅手动','manual'))+'</td>'
     + '<td>'+(j.enabled?'<span class="pill '+(j.last_status==='ok'?'st-ok':j.last_status==='error'?'st-err':'st-off')+'">'+esc(j.last_status||t('未运行','Never'))+'</span>'
         +'<div class="code" style="font-size:10.5px;color:var(--caption)">'+fmtDT(j.last_run_at)+'</div>'
@@ -1085,7 +1108,7 @@ async function connDetail(id){
     + '<div style="font-size:12px;font-weight:500;margin:18px 0 6px">'+t('元数据','Metadata')+'</div>'
     + '<div class="tblcard"><table class="tbl">'
     +   '<tr><td style="width:88px;color:var(--caption)">Base URL</td><td class="code">'+esc(c.base_url)+'</td></tr>'
-    +   '<tr><td style="color:var(--caption)">'+t('认证','Auth')+'</td><td><span class="tag">'+esc(AUTH_LBL[c.auth_type]||c.auth_type)+'</span> <span class="tag">🔒 DPAPI</span></td></tr>'
+    +   '<tr><td style="color:var(--caption)">'+t('认证','Auth')+'</td><td><span class="tag">'+esc(authLabel(c.auth_type))+'</span> <span class="tag">🔒 DPAPI</span></td></tr>'
     +   '<tr><td style="color:var(--caption)">'+t('表前缀','Prefix')+'</td><td class="code">'+esc(c.table_prefix)+'</td></tr>'
     +   '<tr><td style="color:var(--caption)">'+t('落库位置','Storage')+'</td><td class="code" style="font-size:11px">'+esc(c.warehouse_path||'data/m10warehouse.db')+'</td></tr>'
     +   '<tr><td style="color:var(--caption)">'+t('创建 / 更新','Created / Updated')+'</td><td class="code">'+fmtDT(c.created_at)+' / '+fmtDT(c.updated_at)+'</td></tr>'
@@ -1097,7 +1120,7 @@ async function connDetail(id){
 
 async function jobEdit(connId, jobId){
   let c = await api('/api-connections/'+connId);
-  let j = {code:'', name:'', path:'', description:'', query:null, rows_path:'', page_mode:'none', page_param:null,
+  let j = {code:'', name:'', path:'', description:'', query:null, method:'GET', body:null, rows_path:'', page_mode:'none', page_param:null,
            target_table:'', columns:null, write_mode:c.write_mode, pk_columns:[], watermark_column:'',
            empty_protect:c.empty_protect, max_rows:50000, interval_minutes:60, enabled:true, datasource_id:connId};
   if(jobId){ const found = ((await api('/api-connections/'+connId)).jobs||[]).filter(x=>x.id===jobId)[0]; if(found) j = found; }
@@ -1109,13 +1132,17 @@ async function jobEdit(connId, jobId){
     + '<div style="font-size:12px;font-weight:500;margin:4px 0 6px">① '+t('端点与参数','Endpoint & params')+'</div>'
     + '<div class="frow"><div class="field" style="flex:1"><label>'+t('作业名称','Job name')+' <em style="color:var(--err)">*</em></label><input id="j-name" value="'+esc(j.name)+'"></div>'
     + (jobId?'':'<div class="field" style="max-width:150px"><label>code <em style="color:var(--err)">*</em></label><input id="j-code" value="" placeholder="report_daily"></div>')+'</div>'
-    + '<div class="field"><label>'+t('端点路径（仅 GET）','Endpoint path (GET only)')+' <em style="color:var(--err)">*</em></label>'
-    + '<input id="j-path" value="'+esc(j.path)+'" placeholder="/report/daily?from={{watermark}}">'
-    + '<div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px">'+t('占位符：{{watermark}} 水位 · {{page}} 页码 · {{offset}} 偏移 · {{cursor}} 游标','Placeholders: watermark / page / offset / cursor')+'</div></div>'
-    + '<div class="field"><label>'+t('固定查询参数（JSON 对象）','Fixed query params (JSON object)')+'</label>'
+    + '<div class="frow"><div class="field" style="flex:1"><label>'+t('端点路径','Endpoint path')+' <em style="color:var(--err)">*</em></label>'
+    + '<input id="j-path" value="'+esc(j.path)+'" placeholder="/Api/Scarpiece/GetScarpieceList"></div>'
+    + '<div class="field" style="max-width:150px"><label>'+t('方法','Method')+'</label>'+segHtml('j-method', METHOD_OPTS, {}, (j.method||'GET'))+'</div></div>'
+    + '<div class="hint" style="font-size:11px;color:var(--caption);margin:2px 0 6px">'+t('占位符：{{watermark}} 水位 · {{page}} 页码 · {{offset}} 偏移 · {{cursor}} 游标 · {{size}} 页大小','Placeholders: watermark / page / offset / cursor / size')+'</div>'
+    + '<div class="field"><label>'+t('固定查询参数（JSON 对象，GET 用）','Fixed query params (JSON, GET)')+'</label>'
     + '<textarea id="j-query" rows="2" style="font-family:var(--code);font-size:12px">'+esc(j.query?JSON.stringify(j.query):'')+'</textarea></div>'
+    + '<div class="field"><label>'+t('请求体（JSON 对象，POST 用）','Request body (JSON, POST)')+'</label>'
+    + '<textarea id="j-body" rows="3" style="font-family:var(--code);font-size:12px">'+esc(j.body?JSON.stringify(j.body):'')+'</textarea>'
+    + '<div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px">'+t('整段只写一个占位符时按原类型注入：{"pageIndex":"{{page}}"} → 数字 1','A lone placeholder keeps its type: {"pageIndex":"{{page}}"} → number 1')+'</div></div>'
     + '<div style="font-size:12px;font-weight:500;margin:18px 0 6px">② '+t('行集与分页','Rows & paging')+'</div>'
-    + '<div class="frow"><div class="field" style="flex:1"><label>'+t('行集路径（留空自动识别）','Rows path (auto if blank)')+'</label><input id="j-rows" value="'+esc(j.rows_path||'')+'" placeholder="result.data"></div>'
+    + '<div class="frow"><div class="field" style="flex:1"><label>'+t('行集路径（相对原始响应体，留空自动识别）','Rows path (dot path on raw body, auto if blank)')+'</label><input id="j-rows" value="'+esc(j.rows_path||'')+'" placeholder="data.items"></div>'
     + '<div class="field" style="flex:1"><label>'+t('分页方式','Paging')+'</label>'+segHtml('j-page', PAGE_OPTS, PAGE_LBL, j.page_mode)+'</div></div>'
     + '<div class="field"><label>'+t('分页参数（JSON：{"size":500,"start":1,"size_param":"pageSize"}）','Paging config (JSON)')+'</label>'
     + '<textarea id="j-pageparam" rows="2" style="font-family:var(--code);font-size:12px">'+esc(j.page_param?JSON.stringify(j.page_param):'')+'</textarea></div>'
@@ -1133,7 +1160,7 @@ async function jobEdit(connId, jobId){
     + '</div>'
     + '<div class="df"><button class="btn info" style="flex:1" id="j-dry">'+t('试运行（只拉不落，预览 20 行）','Dry run (fetch only, 20 rows)')+'</button><button class="btn pri" id="j-save">'+t('保存','Save')+'</button></div>';
   document.body.appendChild(mask); document.body.appendChild(w);
-  ['j-page','j-mode'].forEach(k=>bindSeg(w,k));
+  ['j-page','j-mode','j-method'].forEach(k=>bindSeg(w,k));
   const collect = () => {
     const parse = (sel, label) => {
       const raw = (w.querySelector(sel).value||'').trim();
@@ -1145,6 +1172,8 @@ async function jobEdit(connId, jobId){
       code: (w.querySelector('#j-code')?w.querySelector('#j-code').value:j.code),
       name: w.querySelector('#j-name').value,
       path: w.querySelector('#j-path').value,
+      method: segVal(w,'j-method','GET'),
+      body: parse('#j-body', t('请求体','Body')),
       query: parse('#j-query', t('查询参数','Query')),
       rows_path: w.querySelector('#j-rows').value.trim() || null,
       page_mode: segVal(w,'j-page','none'),
@@ -1363,11 +1392,11 @@ function apiGroupRender(){
       + (g.conn_id!=null? '<button class="gicon" title="'+t('同步该连接全部作业','Sync all jobs of this connection')+'" onclick="event.stopPropagation();connSyncAll('+g.conn_id+',this)">↻</button>' : '')
       + '</span></div>';
     const body = '<div class="gbody"><table class="tbl">'+o.hits.map(r=>{
-      const sub = ' · '+(r.job_name||t('无归属','none'))+' · '+(MODE_LBL[r.write_mode]||r.write_mode||'—');
+      const sub = ' · '+(r.job_name||t('无归属','none'))+' · '+modeLabel(r.write_mode);
       const sel = window._apiSel===r.table ? ' sel' : '';
       return '<tr class="trow'+sel+'" onclick="apiBrowse(\''+esc(r.table)+'\',1)">'
         + '<td class="n1 nw" title="'+esc(r.table+sub)+'">'+esc(r.table)+'<span class="sub2">'+esc(sub)+'</span></td>'
-        + '<td class="colnum" style="width:76px" title="'+t('最近同步','Last sync')+' '+esc(r.last_synced_at||'—')+'">'+(r.rows||0).toLocaleString()+'</td></tr>';
+        + '<td class="colnum" style="width:76px" title="'+t('最近同步','Last sync')+' '+esc(r.last_synced_at?fmtDT(r.last_synced_at):'—')+'">'+(r.rows||0).toLocaleString()+'</td></tr>';
     }).join('')+'</table></div>';
     const hitTag = (kw && o.hits.length!==o.total) ? '<div class="nw" style="font-size:10.5px;color:var(--ds);padding:4px 12px">'+t('命中','hit')+' '+o.hits.length+'/'+o.total+'</div>' : '';
     return head+body+hitTag;
@@ -1391,7 +1420,7 @@ async function apiBrowse(table, page){
     return '<td class="code"'+(raw==null?' style="color:var(--caption)"':' title="'+esc(String(raw))+'"')+'>'+esc(raw==null?'—':String(raw))+'</td>';
   }).join('')+'</tr>').join('')
     || '<tr><td colspan="'+cols.length+'" style="color:var(--caption)">'+t('无数据','No rows')+'</td></tr>';
-  const runTip = (meta.last_status==='error'? t('上次同步失败','Last sync failed')+' '+(meta.last_error||'') : t('最近同步','Last sync')+' '+(meta.last_synced_at||'—')+' · '+(meta.rows||0)+' '+t('行','rows'));
+  const runTip = (meta.last_status==='error'? t('上次同步失败','Last sync failed')+' '+(meta.last_error||'') : t('最近同步','Last sync')+' '+(meta.last_synced_at?fmtDT(meta.last_synced_at):'—')+' · '+(meta.rows||0)+' '+t('行','rows'));
   box.innerHTML = '<div class="dotline" style="display:flex;align-items:center;gap:8px;margin-bottom:10px">'
     + '<b class="nw" style="font-size:13px;color:var(--label);max-width:200px" title="'+esc(table)+'">'+esc(table)+'</b>'
     + (meta.conn_code? '<span class="tag">'+esc(meta.conn_code)+'</span>' : '<span class="tag">'+t('未归属','Unassigned')+'</span>')
@@ -1426,7 +1455,7 @@ async function vViews(){
     ${items.map(x=>`<tr>
       <td class="code" style="color:var(--label);">${esc(x.view_name||x.name||'')}</td>
       <td>${x.status==='ok'||x.status==='active'?'<span class="pill st-ok">可用</span>':`<span class="pill st-off">${esc(x.status||'—')}</span>`}</td>
-      <td><button class="btn sm ghost" onclick="copyText('${esc(x.view_name||x.name||'')}');toast('视图名已复制')">复制名称</button></td>
+      <td><button class="btn sm ghost" onclick="copyText('${esc(x.view_name||x.name||'')}');toast(t('视图名已复制','View name copied'))">${t('复制名称','Copy name')}</button></td>
     </tr>`).join('')}
   </table></div><div class="small" style="margin-top:10px;font-size:12px;color:var(--label-3);">五道关口径：语法 / 权限 / 行级 / 白名单 / 审计——注册走数据源侧 API，MCP ds_query 仅允许查询此白名单。</div>` : '<div class="empty">暂无注册视图——发布物经 MCP 取数时会引导注册</div>';
 }
@@ -1445,7 +1474,7 @@ async function vKb(){
       <td><b style="color:var(--label);font-weight:600;">${esc(x.name)}</b><div class="code" style="color:var(--caption);">kb_folder_${x.id}</div></td>
       <td class="code" style="color:var(--label-2);max-width:280px;overflow:hidden;text-overflow:ellipsis;">${esc(x.path)}</td>
       <td class="code">${x.enabled ? (x.file_count??'…') : '—'}</td>
-      <td>${x.enabled?'<span class="pill st-ok">启用</span>':'<span class="pill st-off">失效</span>'}</td>
+      <td>${x.enabled?`<span class="pill st-ok">${t('启用','Enabled')}</span>`:`<span class="pill st-off">${t('失效','Disabled')}</span>`}</td>
       <td><div style="display:flex;gap:2px;">
         <button class="btn sm ghost" onclick="kbFiles(${x.id})" ${x.enabled?'':'disabled'}>${t('文件','Files')}</button>
         <button class="btn sm ghost" onclick="kbEdit(${x.id})">${t('编辑','Edit')}</button>
@@ -1595,7 +1624,7 @@ async function fpLoad(path){
 /* ---------- S08 统计大屏（大屏化） ---------- */
 async function vStats(){
   head(t('统计大屏','Dashboard'), t('publish_log · tool_call_log · 知识库 · 系统健康（无 LLM 计量）','publish_log · tool_call_log · knowledge · system health (no LLM metering)'),
-    '<button class="btn sm pri" onclick="document.getElementById(\'app\').requestFullscreen&&document.getElementById(\'app\').requestFullscreen()">全屏投影</button>');
+    '<button class="btn sm pri" onclick="document.getElementById(\'app\').requestFullscreen&&document.getElementById(\'app\').requestFullscreen()">' + t('全屏投影','Fullscreen cast') + '</button>');
   const v = document.getElementById('view');
   v.innerHTML = '<div class="skel" style="height:220px;border-radius:20px"></div>';
   let s = {}; try{ s = await api('/stats/dashboard'); }catch(e){ s={}; }
@@ -1608,7 +1637,7 @@ async function vStats(){
   const bycat = d.by_category||[];
   const top = Math.max(1, ...bycat.map(x=>x.count));
   document.getElementById('view').innerHTML = `<div class="big">
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;"><b style="font-size:15px;">统计大屏</b><span class="chip">${t('实时 Live','Live')}</span><span style="flex:1"></span><span class="meta">${esc(tzShort())} · ${t('单用户本机','single-user local')}</span></div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;"><b style="font-size:15px;">${t("统计大屏","Dashboard")}</b><span class="chip">${t('实时 Live','Live')}</span><span style="flex:1"></span><span class="meta">${esc(tzShort())} · ${t('单用户本机','single-user local')}</span></div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px;">
       <div class="bk"><div class="v">${d.total_entries??'-'}</div><div class="k">${t('发布物总数','Total items')}</div></div>
       <div class="bk"><div class="v" style="color:var(--ok)">${d.published??'-'}</div><div class="k">${t('在架发布物','Published items')}</div></div>
@@ -1624,16 +1653,16 @@ async function vStats(){
     <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:12px;margin-top:12px;">
       <div class="bk"><h5>${t('工具调用 TOP（近 7 天）','Tool calls TOP (7d)')}</h5>
         <table style="width:100%;border-collapse:collapse;font-size:12px;">
-        ${(tl.top||[]).map(x=>`<tr><td class="code" style="padding:6px 0;color:var(--label-2);">${esc(x.tool)}</td><td class="code" style="padding:6px 0;color:var(--label);">${x.calls}</td><td style="padding:6px 0;color:var(--ok);">${x.ok_rate!=null?x.ok_rate+'%':'-'}</td></tr>`).join('')||'<div class="k">暂无调用</div>'}
+        ${(tl.top||[]).map(x=>`<tr><td class="code" style="padding:6px 0;color:var(--label-2);">${esc(x.tool)}</td><td class="code" style="padding:6px 0;color:var(--label);">${x.calls}</td><td style="padding:6px 0;color:var(--ok);">${x.ok_rate!=null?x.ok_rate+'%':'-'}</td></tr>`).join('')||'<div class="k">'+t('暂无调用','No calls yet')+'</div>'}
         </table></div>
       <div class="bk"><h5>${t('最近发布流','Recent publishes')}</h5>
-        <div class="stream">${logs.map(l=>`<span class="tm">${esc((l.created_at||'').slice(11,16))}</span>　${l.action==='publish'||l.action==='republish'?'<span style="color:var(--ok)">●</span>':l.action==='unpublish'?'<span style="color:var(--caption)">●</span>':l.action==='delete'?'<span style="color:var(--err)">●</span>':'<span style="color:var(--ds)">●</span>'} ${esc(titles[l.entry_id]||('entry_'+(l.entry_id??'-')))}　<span style="color:var(--caption)">· ${esc(l.actor||'')}</span>`).join('<br>')||'<div class="k">暂无发布记录</div>'}</div></div>
+        <div class="stream">${logs.map(l=>`<span class="tm">${esc(fmtTime(l.created_at))}</span>　${l.action==='publish'||l.action==='republish'?'<span style="color:var(--ok)">●</span>':l.action==='unpublish'?'<span style="color:var(--caption)">●</span>':l.action==='delete'?'<span style="color:var(--err)">●</span>':'<span style="color:var(--ds)">●</span>'} ${esc(titles[l.entry_id]||('entry_'+(l.entry_id??'-')))}　<span style="color:var(--caption)">· ${esc(l.actor||'')}</span>`).join('<br>')||'<div class="k">'+t('暂无发布记录','No publish records')+'</div>'}</div></div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px;">
-      <div class="bk"><div class="v" style="font-size:16px">${k.bases??'-'}</div><div class="k">知识库</div></div>
-      <div class="bk"><div class="v" style="font-size:16px">${k.docs??'-'}</div><div class="k">文档</div></div>
+      <div class="bk"><div class="v" style="font-size:16px">${k.bases??'-'}</div><div class="k">${t("知识库","Knowledge")}</div></div>
+      <div class="bk"><div class="v" style="font-size:16px">${k.docs??'-'}</div><div class="k">${t("文档","Docs")}</div></div>
       <div class="bk"><div class="v" style="font-size:16px">${k.chunks??'-'}</div><div class="k">chunk</div></div>
-      <div class="bk"><div class="v" style="font-size:13px;color:#3DDC97;padding-top:4px">${esc(k.embedding||'ready')}</div><div class="k">嵌入模型</div></div>
+      <div class="bk"><div class="v" style="font-size:13px;color:#3DDC97;padding-top:4px">${esc(k.embedding||'ready')}</div><div class="k">${t("嵌入模型","Embedding")}</div></div>
     </div>
   </div>`;
 }
@@ -1657,22 +1686,30 @@ async function vLogs(){
 }
 
 /* ---------- 系统信息（六宫格 + 健康） ---------- */
+const SYS_LBL = () => ({
+  '应用库': t('应用库', 'App database'),
+  '版本': t('版本', 'Version'),
+  '嵌入模型': t('嵌入模型', 'Embedding model'),
+  'DSH 挂载': t('DSH 挂载', 'DSH mount'),
+  '数据源': t('数据源', 'Datasources'),
+  'DPAPI': 'DPAPI',
+});
 async function vSystem(){
   head(t('系统信息','System Info'), t('全部只读；配置变更走 .env / DSH 设置卡','Read-only; changes go through .env / DSH settings card'));
   let s = {}; try{ s = await api('/system-info'); }catch(e){}
   const entries = Object.entries(s);
   const kindCard = (k, what, form, use) => {
-    const [c,label] = KIND[k];
+    const c=(KIND[k]||[0])[0]; const label=kindLabel(k);
     return `<div class="kpi" style="padding:13px 15px;">
       <div class="k" style="display:flex;align-items:center;gap:7px;"><span class="dot" style="background:${c};width:8px;height:8px;border-radius:50%;display:inline-block;"></span><b style="color:var(--label);">${label}</b><span class="code" style="color:var(--caption);font-size:11px;">${k}</span></div>
       <div class="small" style="margin-top:7px;font-size:12px;color:var(--label-2);line-height:1.6;">${what}</div>
-      <div class="small" style="margin-top:5px;font-size:12px;color:var(--label-2);line-height:1.6;"><b style="color:var(--label);">产物：</b>${form}</div>
-      <div class="small" style="margin-top:5px;font-size:12px;color:var(--label-2);line-height:1.6;"><b style="color:var(--label);">发布后：</b>${use}</div>
+      <div class="small" style="margin-top:5px;font-size:12px;color:var(--label-2);line-height:1.6;"><b style="color:var(--label);">${t("产物：","Artifact: ")}</b>${form}</div>
+      <div class="small" style="margin-top:5px;font-size:12px;color:var(--label-2);line-height:1.6;"><b style="color:var(--label);">${t("发布后：","After publish: ")}</b>${use}</div>
     </div>`;
   };
   document.getElementById('view').innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-content:start;">
-    ${entries.map(([k,v])=>`<div class="kpi"><div class="k">${esc(k)}</div><div class="v" style="font-size:14.5px;margin-top:6px;">${esc(v.value)}</div><div class="small code" style="margin-top:4px;color:var(--caption);font-size:11px;">${esc(v.detail||'')}</div></div>`).join('') ||
-    '<div class="empty">system-info 接口未就绪</div>'}
+    ${entries.map(([k,v])=>`<div class="kpi"><div class="k">${esc(SYS_LBL()[k]||k)}</div><div class="v" style="font-size:14.5px;margin-top:6px;">${esc(v.value)}</div><div class="small code" style="margin-top:4px;color:var(--caption);font-size:11px;">${esc(v.detail||'')}</div></div>`).join('') ||
+    '<div class="empty">' + t("system-info 接口未就绪","system-info API not ready") + '</div>'}
   </div>
   <div style="margin-top:18px;">
     <div style="font-size:13px;font-weight:600;color:var(--label);margin-bottom:8px;">${t('发布台是什么','What is the Publisher')}</div>
@@ -1761,11 +1798,11 @@ async function palRender(q){
         catName(x.category).toLowerCase().includes(ql2) ||
         (x.description||'').toLowerCase().includes(ql2))
       .slice(0,6)
-      .map(x=>({grp:'发布物', t:x.title+' · '+catName(x.category), rt:(KIND[x.kind]||[0,x.kind])[1], run:()=>{palClose(); showDetail(x.id);}}));
+      .map(x=>({grp:t('发布物','Items'), t:x.title+' · '+catName(x.category), rt:kindLabel(x.kind), run:()=>{palClose(); showDetail(x.id);}}));
   }catch(e){}
   // 动作
   const acts = [
-    {grp:'动作', t:'去 DSH 发布…', rt:'复制提示词', run:()=>{palClose();copyText('生成一个库存周报小程序，发布到计划类');toast('示例指令已复制，粘贴到 DSH 会话');}},
+    {grp:t('动作','Actions'), t:t('去 DSH 发布…','Publish via DSH…'), rt:t('复制提示词','Copy prompt'), run:()=>{palClose();copyText('生成一个库存周报小程序，发布到计划类');toast('示例指令已复制，粘贴到 DSH 会话');}},
     {grp:'动作', t:'切换暗色 / 亮色主题', rt:'主题', run:()=>{palClose();toggleDark();}},
   ].filter(a=>!q||a.t.toLowerCase().includes(ql));
   palItems = [...ents, ...screens, ...acts];

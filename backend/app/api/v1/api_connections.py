@@ -91,6 +91,7 @@ def create_job(payload: JobIn, request: Request, db: Session = Depends(get_db),
     return ok(api_sync_service.create_job(
         db, datasource_id=payload.datasource_id, code=payload.code, name=payload.name,
         path=payload.path, description=payload.description, query=payload.query,
+        method=payload.method, body=payload.body,
         rows_path=payload.rows_path, page_mode=payload.page_mode, page_param=payload.page_param,
         target_table=payload.target_table, columns=payload.columns, write_mode=payload.write_mode,
         pk_columns=payload.pk_columns, watermark_column=payload.watermark_column,
