@@ -41,7 +41,7 @@ CREATE TABLE dbo.datasource (
   created_at    DATETIME2(3) NOT NULL CONSTRAINT DF_ds_ca DEFAULT (SYSUTCDATETIME()),
   updated_at    DATETIME2(3) NOT NULL CONSTRAINT DF_ds_ua DEFAULT (SYSUTCDATETIME()),
   CONSTRAINT UQ_datasource_code UNIQUE (tenant_id, code),
-  CONSTRAINT CK_ds_type   CHECK (type IN (N'mssql', N'mysql', N'postgresql', N'api')),   -- 枚举预留，本期仅 mssql 可用
+  CONSTRAINT CK_ds_type   CHECK (type IN (N'mssql', N'mysql', N'postgresql', N'api', N'sqlite')),   -- 枚举预留：api=HTTP 拉数，sqlite=本地 warehouse 落库（2026-12-05）
   CONSTRAINT CK_ds_auth   CHECK (auth_type IN (N'sql', N'windows')),                     -- windows 枚举预留本期禁选（R3-14）
   CONSTRAINT CK_ds_status CHECK (status IN (N'untested', N'connected', N'error', N'disabled')),
   CONSTRAINT CK_ds_ro     CHECK (readonly = 1),                                          -- 只读红线机器核验（D1）
