@@ -130,7 +130,7 @@
   .menu .mi.dg{color:var(--err);}
   .mask{position:fixed;inset:0;background:rgba(0,0,0,.24);z-index:40;animation:fade .2s ease;}
   @keyframes fade{from{opacity:0}to{opacity:1}}
-  .drawer{position:fixed;top:0;right:0;bottom:0;width:404px;background:var(--bg);z-index:50;border-radius:28px 0 0 28px;box-shadow:0 12px 32px rgba(0,0,0,.08);display:flex;flex-direction:column;animation:slidein .22s ease;}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:606px;background:var(--bg);z-index:50;border-radius:28px 0 0 28px;box-shadow:0 12px 32px rgba(0,0,0,.08);display:flex;flex-direction:column;animation:slidein .22s ease;}
   @keyframes slidein{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
   .drawer .dh{padding:16px 20px;border-bottom:0.5px solid var(--line-2);display:flex;align-items:center;gap:10px;}
   .drawer .db{flex:1;overflow:auto;padding:16px 20px;}
@@ -475,8 +475,7 @@ async function showDetail(id){
     ${logs.length?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">发布日志</div><div class="tblcard"><table class="tbl">
       ${logs.slice(0,6).map(l=>`<tr><td class="code" style="white-space:nowrap;">${esc((l.created_at||'').slice(5,16))}</td><td>${actPill(l.action)}</td><td class="code" style="color:var(--caption)">${esc(l.actor||'')}</td></tr>`).join('')}
     </table></div>`:''}
-  </div>
-  ${e.kind!=='agent'&&e.webapp_id?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">自动刷新（自动化任务）</div>
+    ${e.kind!=='agent'&&e.webapp_id?`<div style="font-size:12px;font-weight:500;margin:18px 0 6px;">自动刷新（自动化任务）</div>
   <div class="tblcard" id="refresh-tasks"><div class="empty" style="padding:10px;font-size:12px;">加载中…</div></div>
   <div style="display:flex;gap:8px;margin-top:8px;align-items:flex-end;">
     <div style="flex:2"><label style="font-size:11px;color:var(--label-3)">数据源</label><select id="rt-ds" class="sp" style="width:100%;padding:6px;"></select></div>
@@ -484,6 +483,7 @@ async function showDetail(id){
     <button class="btn sm pri" onclick="addRefreshTask(${e.webapp_id})">添加采集</button>
   </div>
   <textarea id="rt-sql" rows="2" placeholder="SELECT-only，例：SELECT TOP 200 * FROM 视图名" style="width:100%;margin-top:6px;padding:6px;font-size:12px;font-family:monospace;"></textarea>`:''}
+  </div>
   <div class="df">${e.kind==='agent'
     ? `<button class="btn info" style="flex:1" onclick="toast('以 preset m10-* 直通打开 DSH 会话（bundle glue）')">在 DSH 中打开（预设直通）</button>`
     : `<button class="btn info" style="flex:1" onclick="window.open('${e.preview_url}', '_blank')">打开网页</button>`}
@@ -1082,7 +1082,7 @@ async function vSystem(){
       ${kindCard('board', t('数据可视化看板 / 大屏，适合投屏展示；同为单文件 HTML。','Data dashboard / big-screen board, also single-file HTML.'), t('单文件 HTML（webapp 表）+ 预览链接','Single-file HTML + preview link'), t('「打开」直接展示；适合挂在画廊按分类浏览。','"Open" shows it; browse by category in the gallery.'))}
     </div>
     <div class="small" style="margin-top:6px;font-size:11px;color:var(--label-3);">${t('提示：编辑发布物（卡片「⋯」→ 编辑信息）里可随时改类别，只改分类口径、不动产物关联。','Tip: change kind anytime via Edit — it only relabels, never touches the artifact.')}</div>
-    <div class="kpi" style="margin-top:8px;padding:11px 15px;"><div class="small" style="font-size:12px;color:var(--label-2);line-height:1.7;"><b style="color:var(--label);">${t('数据动态更新（小程序/应用/数据大屏）','Live data updates (webapp/app/board)')}</b>——${t('页面与数据解耦：生成 HTML 时内置自举脚本（fetch /webapp/{id}/latest 轮询版本水位，有变注入 /webapp/{id}/files/data 读 M10_DATA_FILES[\'data\'] 渲染）。之后 DSH 会话只做提数更新：ds_query 取数 → app_update(entry_id, data=新JSON)，HTML 不动、在线页面自动感知（≤1MB/次，版本留痕）。','Pages and data are decoupled: the generated HTML polls /webapp/{id}/latest and injects /webapp/{id}/files/data (M10_DATA_FILES[\'data\']). DSH sessions then only refresh data: ds_query → app_update(entry_id, data=JSON); HTML untouched, live pages pick it up automatically (≤1MB per update).')}</div></div>
+    <div class="kpi" style="margin-top:8px;padding:11px 15px;"><div class="small" style="font-size:12px;color:var(--label-2);line-height:1.7;"><b style="color:var(--label);">${t('数据动态更新（小程序/应用/数据大屏）','Live data updates (webapp/app/board)')}</b>——${t('页面与数据解耦，且无需页面自建轮询：打开 /webapp/{id} 时发布台自动注入数据脚本与 30s 版本轮询（水位变化自动刷新），生成的 HTML 只要读 M10_DATA_FILES[\'data\']（形状 {meta, data:<载荷>}）渲染即可。数据更新两条路：① 定时采集（详情抽屉「自动刷新」区绑定 数据源+SELECT+间隔，后台到点自动写快照，无人工）；② DSH 会话提数：ds_query 取数 → app_update(entry_id, data=新JSON)。HTML 不动，在线页面自动感知（≤1MB/次，版本留痕）。','Pages and data are decoupled with no self-bootstrap needed: serving /webapp/{id} auto-injects the data script and a 30s watermark poll (auto refresh); generated HTML just reads the data key of M10_DATA_FILES (shape {meta, data}). Two refresh paths: 1) scheduled collection via the drawer "Auto refresh" panel (datasource + SELECT + interval, hands-free); 2) DSH session: ds_query → app_update(entry_id, data=JSON). HTML untouched, live pages pick it up automatically.')}</div></div>
     <div style="font-size:13px;font-weight:600;color:var(--label);margin:16px 0 8px;">${t('发布方法（按类别详解）','How to publish, by kind')}</div>
     <div class="kpi" style="padding:13px 15px;">
       <div class="small" style="font-size:12px;color:var(--label-2);line-height:1.8;">${t('入口对四类通用，任选其一：① DSH 会话发布（主路径，说一句话）；② MCP 工具 app_publish（程序化，三写事务+审计留痕）；③ 左侧「发布管理」页人工兜底。差异在产物参数：智能体要提示词不要 HTML；页面三类要完整 HTML，可选 data=数据快照（JSON ≤1MB）实现「页面不动、数据动」。','Entries are the same for all kinds: 1) DSH session (main path); 2) MCP app_publish; 3) manual fallback. Payload differs: agents need prompts; pages need full HTML plus an optional data snapshot (JSON ≤1MB) for page-static, data-live updates.')}</div>
@@ -1100,7 +1100,7 @@ async function vSystem(){
         <div class="k" style="display:flex;align-items:center;gap:7px;"><span class="dot" style="background:${KIND.webapp[0]};width:8px;height:8px;border-radius:50%;display:inline-block;"></span><b style="color:var(--label);">小程序 webapp</b></div>
         <div class="small" style="margin-top:6px;font-size:12px;color:var(--label-2);line-height:1.8;">
           <b style="color:var(--label);">DSH 会话：</b>${t('例：「生成一个库存查询小程序，发布到仓储中心」——会话产出单文件 HTML 并自动入库，预览链接 /webapp/{id}。','e.g. "build an inventory query webapp, publish to Warehouse" — the session produces single-file HTML and publishes it as /webapp/{id}.')}<br>
-          <b style="color:var(--label);">MCP：</b>app_publish(kind="webapp", title, category_code, html="&lt;!DOCTYPE html&gt;…完整单文件文档", data=可选)——${t('html 为必填（≤2MB），建议自带样式与脚本、不引外网资源；welcome_prompt 可选，作为 DSH 打开时的预填提示词；data 可选（JSON ≤1MB）落数据快照，页面经 /latest+/files/data 动态消费。','html required (≤2MB), self-contained recommended; optional welcome_prompt prefills DSH open; optional data (JSON ≤1MB) stores a data snapshot consumed via /latest + /files/data.')}<br>
+          <b style="color:var(--label);">MCP：</b>app_publish(kind="webapp", title, category_code, html="&lt;!DOCTYPE html&gt;…完整单文件文档", data=可选)——${t('html 为必填（≤2MB），建议自带样式与脚本、不引外网资源；welcome_prompt 可选，作为 DSH 打开时的预填提示词；data 可选（JSON ≤1MB）落数据快照——发布台自动注入并轮询，页面直接读 M10_DATA_FILES 的 data 键渲染。','html required (≤2MB), self-contained recommended; optional welcome_prompt prefills DSH open; optional data (JSON ≤1MB) stores a snapshot — the Publisher auto-injects it with watermark polling, pages just read the data key.')}<br>
           <b style="color:var(--label);">${t('发布后','After')}：</b>${t('画廊点「打开」直接运行；改内容用 app_update 重传 HTML 或编辑信息里更新；只刷数据用 app_update(entry_id, data=新JSON)，HTML 不动、在线页面自动感知。','Gallery "Open" runs it; update content via app_update or Edit; refresh data only via app_update(entry_id, data=JSON) — HTML untouched, live pages pick it up.')}
         </div>
       </div>
@@ -1115,7 +1115,7 @@ async function vSystem(){
         <div class="k" style="display:flex;align-items:center;gap:7px;"><span class="dot" style="background:${KIND.board[0]};width:8px;height:8px;border-radius:50%;display:inline-block;"></span><b style="color:var(--label);">数据大屏 board</b></div>
         <div class="small" style="margin-top:6px;font-size:12px;color:var(--label-2);line-height:1.8;">
           <b style="color:var(--label);">DSH 会话：</b>${t('例：「生成销售数据大屏，发布到营销中心」——按大屏比例（16:9）出可视化页并入库。','e.g. "build a sales dashboard, publish to Marketing" — produced at screen ratio and published.')}<br>
-          <b style="color:var(--label);">MCP：</b>kind="board" + html（可选 data=数据快照），${t('同小程序要求；建议页面自适应分辨率、数据经 /latest+/files/data 动态加载、定时刷新脚本内置。','same requirements as webapp; self-adapting layout, data via /latest + /files/data, built-in refresh recommended.')}<br>
+          <b style="color:var(--label);">MCP：</b>kind="board" + html（可选 data=数据快照），${t('同小程序要求；建议页面自适应分辨率，数据由发布台自动注入并轮询刷新，无需页面自建脚本。','same requirements as webapp; self-adapting layout, data auto-injected and polled by the Publisher, no self-bootstrap needed.')}<br>
           <b style="color:var(--label);">${t('发布后','After')}：</b>${t('「打开」直接投屏展示；「统计大屏」页可看全局 KPI 汇总。','"Open" for display; see the Stats screen for gallery-wide KPIs.')}
         </div>
       </div>

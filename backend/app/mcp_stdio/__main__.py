@@ -30,9 +30,9 @@ SERVER_INSTRUCTIONS = (
     "⑤ 交付 report_export(列+行 → html/xlsx/docx/pptx 落盘返回绝对路径，配 present 交付)；"
     "⑥ 写操作先 guard_check（forbidden 禁止/prompt 需确认）。"
     "维护用 app_list/app_update/app_unpublish。"
-    "数据刷新约定：webapp/app/board 页面与数据解耦——HTML 里 fetch('/webapp/{id}/latest') 轮询版本水位，"
-    "有变再注入 <script src='/webapp/{id}/files/data'> 读 M10_DATA_FILES['data'] 渲染；"
-    "会话只需 ds_query 提数后 app_update(entry_id, data=新JSON) 即完成数据更新，HTML 不动。"
+    "数据刷新约定：webapp/app/board 页面与数据解耦——发布台在打开 /webapp/{id} 时自动注入数据脚本与 30s 版本轮询"
+    "（水位变化自动刷新），生成的 HTML 只需读 M10_DATA_FILES['data']（形状 {meta, data:<载荷>}）渲染，无需自建轮询；"
+    "数据更新两条路：定时采集任务（详情抽屉「自动刷新」区）或会话 ds_query 提数后 app_update(entry_id, data=新JSON)。"
 )
 SERVER_VERSION = "1.0.0"
 
