@@ -365,7 +365,9 @@ def write_rows(
         missing = [p for p in pk if p.lower() not in {n.lower() for n in names}]
         if missing:
             raise ValueError(f"主键列不在列映射中：{', '.join(missing)}")
-        upd = [n for n in names if n.lower() not in {p.lower() for p in pk}]
+        # 冲突更新必须带上三个保留列：否则老行的 _m10_synced_at/_m10_run_id 停在首次写入，
+        # 表级「最近同步」（MAX(_m10_synced_at)）与行级溯源都会失真（2026-12-05 实测复现）
+        upd = [n for n in all_cols if n.lower() not in {p.lower() for p in pk}]
         set_clause = ", ".join(f"{q(n)}=excluded.{q(n)}" for n in upd)
         action = f"UPDATE SET {set_clause}" if set_clause else "NOTHING"
         insert += f" ON CONFLICT({', '.join(q(p) for p in pk)}) DO {action}"

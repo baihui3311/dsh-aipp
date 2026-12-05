@@ -469,6 +469,70 @@ def test_19_endpoint_surface(client, db, http):
     assert r10.json()["code"] == 0
 
 
+def test_21_upsert_refreshes_meta_columns(db, conn, http):
+    """保留列必须随冲突更新刷新（否则表级「最近同步」停在首次写入）。"""
+    http.script = [(200, {"data": _rows(5)})]
+    job = svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
+                         path="/report/daily", target_table="api_mes_api_daily",
+                         write_mode="upsert", pk_columns=["FInterID"])
+    r1 = svc.run_job(db, job["id"])
+    with land.warehouse().connect() as c:
+        first = c.exec_driver_sql(
+            'SELECT MAX("_m10_synced_at"), COUNT(DISTINCT "_m10_run_id") FROM api_mes_api_daily').fetchone()
+    assert int(first[1]) == 1
+
+    http.script = [(200, {"data": _rows(5)})]
+    r2 = svc.run_job(db, job["id"])
+    assert r2["ok"] and r2["rows_written"] == 5
+    with land.warehouse().connect() as c:
+        second = c.exec_driver_sql(
+            'SELECT MAX("_m10_synced_at"), COUNT(DISTINCT "_m10_run_id") FROM api_mes_api_daily').fetchone()
+        rows_all = c.exec_driver_sql(
+            'SELECT "_m10_synced_at" FROM api_mes_api_daily').fetchall()
+    assert second[0] > first[0], (first, second)          # 时间刷新到第二次运行
+    assert int(second[1]) == 1                             # 全部行归到最新一次运行
+    assert len({r[0] for r in rows_all}) == 1              # 无残留旧时间
+
+
+def test_22_tables_payload_has_conn_and_groups(db, conn, conn2, http):
+    """tables() 必须带连接身份与按连接聚合的 groups（前端分组唯一依据）。"""
+    http.script = [(200, {"data": _rows(8)})]
+    svc.create_job(db, datasource_id=conn["id"], code="g1", name="组一表甲", path="/g1",
+                   target_table="api_mes_api_g1")
+    svc.create_job(db, datasource_id=conn["id"], code="g2", name="组一表乙", path="/g2",
+                   target_table="api_mes_api_g2")
+    j3 = svc.create_job(db, datasource_id=conn2["id"], code="g3", name="组二表", path="/g3",
+                        target_table="api_k3c_api_g3")
+    http.script = []
+    http.script_last = (200, {"data": _rows(8)})   # 三个作业都回 8 行
+    svc.run_due(db)
+    # 孤儿表：删作业不删表
+    svc.delete_job(db, j3["id"], drop_table=False)
+
+    d = svc.tables(db)
+    by_table = {i["table"]: i for i in d["items"]}
+    assert by_table["api_mes_api_g1"]["conn_code"] == "mes_api"
+    assert by_table["api_mes_api_g1"]["conn_id"] == conn["id"]
+    assert by_table["api_mes_api_g1"]["conn_name"] == "MES 报工接口"
+    assert by_table["api_mes_api_g2"]["conn_code"] == "mes_api"
+    assert by_table["api_k3c_api_g3"]["conn_code"] is None      # 孤儿表无归属
+
+    groups = {g["conn_code"]: g for g in d["groups"]}
+    assert groups["mes_api"]["table_count"] == 2
+    assert groups["mes_api"]["row_total"] == 16
+    assert groups["mes_api"]["worst_status"] == "ok"
+    assert groups["mes_api"]["last_synced_at"]
+    orphan = [g for g in d["groups"] if g["orphan"]][0]
+    assert orphan["table_count"] == 1 and orphan["conn_id"] is None
+    assert d["orphan_count"] == 1 and d["table_total"] == 3
+    assert d["conn_total"] == 2
+    assert d["groups"][0]["orphan"] is False                    # 孤儿组恒排末尾
+
+    # 端点面同载荷
+    ov = svc.tables(db)
+    assert all(k in ov["items"][0] for k in ("conn_id", "conn_code", "conn_name", "conn_status"))
+
+
 def test_20_bad_table_name_rejected(db, conn):
     with pytest.raises(BizError) as exc:
         svc.create_job(db, datasource_id=conn["id"], code="evil", name="注入",

@@ -197,6 +197,38 @@
   .kbd{font-size:10px;color:var(--caption);border:0.5px solid var(--line-3);border-radius:6px;padding:1px 6px;font-family:var(--code);}
   .fp-it{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12.5px;color:var(--label-2);cursor:pointer;border-bottom:0.5px solid var(--line-1);}
   .fp-it:hover{background:var(--ds-50);color:var(--label);}
+  /* ---------- 单行不换行（2026-12-05 v2 稿全局规则：组件级默认，不靠行内样式） ---------- */
+  .nw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+  table.tbl td,table.tbl th{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pill,.tag,.btn,.mbtn,.chip{white-space:nowrap;}
+  .banner{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .phead .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+  .kpi .v,.kpi .k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  /* API 数据表分组树：连接组头 + 组内单行表 */
+  .grp{display:flex;align-items:center;gap:8px;padding:9px 12px;background:var(--platform);border-bottom:0.5px solid var(--line-1);cursor:pointer;white-space:nowrap;}
+  html.dark .grp{background:#242528;}
+  .grp .caret{width:12px;flex:none;color:var(--caption);font-size:10px;transition:transform .16s;}
+  .grp.closed .caret{transform:rotate(-90deg);}
+  .grp .gname{font-size:12.5px;font-weight:600;color:var(--label);max-width:118px;overflow:hidden;text-overflow:ellipsis;flex:none;}
+  .grp .gdot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--ok);}
+  .grp .gdot.err{background:var(--err);} .grp .gdot.warn{background:var(--warn);} .grp .gdot.off{background:var(--idle);}
+  .grp .gstat{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none;}
+  .grp .gnum{font-size:11px;color:var(--label-3);font-family:var(--code);}
+  .grp .gicon{width:26px;height:24px;border-radius:8px;border:0;background:var(--ds);color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:none;cursor:pointer;}
+  .grp .gicon:hover{background:#2B5FD9;}
+  .grp.closed + .gbody{display:none;}
+  table.tbl tr.trow td.n1{padding-left:26px;max-width:196px;}
+  table.tbl tr.trow .sub2{color:var(--caption);font-size:10.5px;display:inline-block;vertical-align:-2px;max-width:150px;overflow:hidden;text-overflow:ellipsis;}
+  table.tbl tr.trow.sel td{background:var(--ds-50);}
+  .colnum{text-align:right;font-family:var(--code);}
+  /* 宽表：横向滚动代替换行 */
+  /* 单行化补充：抽屉段落与 API 屏专用容器不换行；
+     注意 .small 不能加（系统信息页长文靠它，nowrap 会吞掉整段说明） */
+  .drawer .db p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #api-browse .hint,#api-groups .hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .hscroll{overflow-x:auto;overflow-y:hidden;}
+  .hscroll table.tbl{min-width:max-content;width:auto;}
+  .hscroll table.tbl td{max-width:210px;}
 </style>
 </head>
 <body>
@@ -336,6 +368,23 @@ function go(id){
   if(location.hash === target) routeTo(id);   // 同 hash 重复点击直接重渲染
   else location.hash = target;                 // hashchange → routeTo
 }
+function autoTitles(){
+  /* 通用规则：任何声明 nowrap 且真被截断的元素，全文必须能从 title 拿到 */
+  document.querySelectorAll('body *').forEach(el=>{
+    if(el.hasAttribute('title')) return;
+    const cs=getComputedStyle(el);
+    if(cs.whiteSpace!=='nowrap' || cs.display==='none') return;
+    if(el.scrollWidth <= el.clientWidth+1) return;
+    const txt=(el.textContent||'').trim();
+    if(txt.length>4) el.setAttribute('title', txt);
+  });
+}
+/* 视图/抽屉/弹窗都是异步 innerHTML 注入，用防抖观察器统一补 title（单行截断后全文必须可达） */
+let _titleTimer = null;
+new MutationObserver(()=>{
+  clearTimeout(_titleTimer);
+  _titleTimer = setTimeout(()=>{ try{ autoTitles(document.body); }catch(e){} }, 260);
+}).observe(document.body, {childList:true, subtree:true});
 function routeTo(id){
   route=id; renderFrame();
   VIEWS[id] ? VIEWS[id]() : (document.getElementById('view').innerHTML='<div class="empty">开发中</div>');
@@ -847,10 +896,10 @@ async function vApiConn(){
       +     '<span class="tag">🔒 DPAPI</span><span class="tag">'+esc(AUTH_LBL[c.auth_type]||c.auth_type)+'</span>'
       +     (paused?'<span class="pill st-warn">'+t('已自动暂停','Auto-paused')+'</span>':'')+'</div>'
       +   '<div class="code" style="color:var(--caption);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(c.base_url)+'">'+esc(c.base_url)+'</div>'
-      +   '<div style="font-size:11px;color:var(--caption);margin-top:4px">'+t('作业','Jobs')+' <b style="color:var(--label-2)">'+jobs.length+'</b> · '
+      +   '<div class="nw" style="font-size:11px;color:var(--caption);margin-top:4px" title="'+t('作业','Jobs')+' '+jobs.length+' · '+t('落库','Landed')+' '+(c.row_total||0).toLocaleString()+' '+t('行','rows')+' · warehouse '+fmtBytes(data.warehouse_bytes)+'">'+t('作业','Jobs')+' <b style="color:var(--label-2)">'+jobs.length+'</b> · '
       +     t('落库','Landed')+' <b style="color:var(--label-2)">'+(c.row_total||0).toLocaleString()+'</b> '
       +     t('行','rows')+' · warehouse <b style="color:var(--label-2)">'+fmtBytes(data.warehouse_bytes)+'</b></div>'
-      +   (last?'<div style="font-size:11px;color:var(--caption);margin-top:2px">'+t('最近同步','Last sync')+' '+fmtDT(last.last_run_at)+' · '+esc(last.last_status||'')+' · '+(last.last_rows||0)+' '+t('行','rows')+'</div>':'')
+      +   (last?'<div class="nw" style="font-size:11px;color:var(--caption);margin-top:2px" title="'+t('最近同步','Last sync')+' '+esc(last.last_run_at)+' · '+esc(last.last_status||'')+' · '+(last.last_rows||0)+' '+t('行','rows')+'">'+t('最近同步','Last sync')+' '+fmtDT(last.last_run_at)+' · '+esc(last.last_status||'')+' · '+(last.last_rows||0)+' '+t('行','rows')+'</div>':'')
       + '</div>'
       + '<div style="display:flex;flex-direction:column;gap:6px" onclick="event.stopPropagation()">'
       +   '<button class="btn sm info" onclick="connSyncAll('+c.id+',this)">'+t('立即同步','Sync now')+'</button>'
@@ -977,16 +1026,19 @@ async function connDel(id){
 }
 
 async function connSyncAll(id, btn){
-  if(btn){ btn.disabled = true; btn.textContent = t('同步中…','Syncing…'); }
+  const icon = btn && btn.classList.contains('gicon');
+  const lbl = icon ? '↻' : t('立即同步','Sync now');
+  if(btn){ btn.disabled = true; btn.textContent = icon ? '…' : t('同步中…','Syncing…'); }
   try{
     const jobs = (await api('/api-connections/'+id)).jobs || [];
     let rows = 0, errs = [];
     for(const j of jobs){ if(!j.enabled) continue;
       const r = await api('/api-connections/jobs/'+j.id+'/run',{method:'POST'});
       if(r.ok) rows += (r.rows_written||0); else errs.push(j.name+'：'+(r.error||'')); }
-    if(btn){ btn.disabled = false; btn.textContent = t('立即同步','Sync now'); }
+    if(btn){ btn.disabled = false; btn.textContent = lbl; }
     toast(errs.length ? t('部分失败：','Partial failure: ')+errs[0] : t('同步完成 · ','Synced · ')+rows+' '+t('行','rows'));
-  }catch(e){ if(btn){ btn.disabled=false; btn.textContent=t('立即同步','Sync now'); } toast(t('失败','Failed')+': '+e.message); }
+    if(route==='apiconn') vApiConn(); else if(route==='apidata') vApiData();
+  }catch(e){ if(btn){ btn.disabled=false; btn.textContent=lbl; } toast(t('失败','Failed')+': '+e.message); }
 }
 
 async function connDetail(id){
@@ -1206,7 +1258,7 @@ async function jobRuns(id){
       + '<td><span class="pill '+(r.status==='ok'?'st-ok':r.status==='error'?'st-err':'st-warn')+'">'+esc(r.status)+'</span></td>'
       + '<td class="code">'+(r.rows_written==null?'—':r.rows_written)+(r.truncated?' · '+t('截断','trunc'):'')+'</td>'
       + '<td class="code">'+(r.duration_ms==null?'—':r.duration_ms+'ms')+'</td>'
-      + '<td class="code" style="font-size:11px;color:'+(r.status==='error'?'var(--err)':'var(--caption)')+';max-width:260px;white-space:normal">'+esc((r.error||r.schema_drift||r.url_redacted||'').slice(0,120))+'</td></tr>').join('')
+      + '<td class="code" style="font-size:11px;color:'+(r.status==='error'?'var(--err)':'var(--caption)')+';max-width:260px" title="'+esc(r.error||r.schema_drift||r.url_redacted||'')+'">'+esc((r.error||r.schema_drift||r.url_redacted||'—').slice(0,120))+'</td></tr>').join('')
     + '</table></div></div><div class="mf"><button class="btn ghost" id="r-close">'+t('关闭','Close')+'</button></div>';
   document.body.appendChild(mask); document.body.appendChild(m);
   const close = () => { mask.remove(); m.remove(); };
@@ -1236,49 +1288,130 @@ async function snapFor(jobId){
   };
 }
 
-/* ---------- S08 API 数据表浏览器 ---------- */
+/* ---------- S08 API 数据表浏览器（按连接分组 · 全局单行） ---------- */
+const API_GRP_KEY = 'm10pub.apigroups';
+function apiCollapsed(){ try{ return JSON.parse(localStorage.getItem(API_GRP_KEY)||'[]'); }catch(e){ return []; } }
+function apiGroupKey(g){ return g.conn_id==null ? 'orphan' : String(g.conn_id); }
+function apiToggleGroup(key){ const c=apiCollapsed(); const i=c.indexOf(key); if(i>=0)c.splice(i,1); else c.push(key); localStorage.setItem(API_GRP_KEY, JSON.stringify(c)); apiGroupRender(); }
+function apiSetAll(closed){ const keys=(window._apiGroups||[]).map(apiGroupKey); localStorage.setItem(API_GRP_KEY, JSON.stringify(closed?keys:[])); apiGroupRender(); }
+function fmtK(n){ n=Number(n||0); return n>=1000000?(n/1000000).toFixed(1)+'M':n>=1000?(n/1000).toFixed(1)+'k':String(n); }
+
 async function vApiData(){
-  head(t('API 数据表','API Data Tables'), t('warehouse 本地 SQLite · 多连接共库','warehouse local SQLite · shared across connections'),
-       '<button class="btn sm outl" onclick="vApiData()">'+t('↻ 刷新','↻ Refresh')+'</button>');
+  head(t('API 数据表','API Data Tables'), t('warehouse 本地 SQLite · 多连接共库','warehouse SQLite · shared across connections'),
+       '<button class="btn sm outl" onclick="vApiData()">'+t('↻ 刷新','↻ Refresh')+'</button>'
+       +'<button class="btn sm ghost" onclick="apiSetAll(true)">'+t('全部折叠','Collapse all')+'</button>'
+       +'<button class="btn sm ghost" onclick="apiSetAll(false)">'+t('全部展开','Expand all')+'</button>');
   const v = document.getElementById('view');
   v.innerHTML = '<div class="skel" style="height:320px"></div>';
-  let d;
-  try{ d = await api('/api-connections/tables'); }catch(e){ v.innerHTML = '<div class="empty">'+esc(e.message)+'</div>'; return; }
-  window._apiTables = d.items||[];
-  const listHtml = (d.items||[]).map(t2=>'<tr onclick="apiBrowse(\''+esc(t2.table)+'\',1)"><td style="color:var(--label);font-weight:500;cursor:pointer">'
-      + esc(t2.table)+'<div class="code" style="color:var(--caption);font-size:10.5px">'+t2.columns+' '+t('列','cols')+' · '+fmtDT(t2.last_synced_at)+'</div></td>'
-      + '<td class="code" style="text-align:right">'+(t2.rows||0).toLocaleString()+'</td></tr>').join('')
-    || '<tr><td colspan="2" style="color:var(--caption)">'+t('尚无落库表','No tables landed yet')+'</td></tr>';
+  let data;
+  try{ data = await api('/api-connections/tables'); }
+  catch(e){ v.innerHTML = '<div class="empty">'+esc(e.message)+'</div>'; return; }
+  window._apiTables = data.items||[]; window._apiGroups = data.groups||[];
+  const subTxt = (data.conn_total||0)+' '+t('连接','conn')+' · '+(data.table_total||0)+' '+t('表','tables')
+    +' · '+(data.row_total||0).toLocaleString()+' '+t('行','rows')+' · '+fmtBytes(data.db_bytes||0)
+    +(data.orphan_count? ' · '+t('未归属','orphan')+' '+data.orphan_count : '');
+  const subEl = document.querySelector('#phead .sub');
+  if(subEl){ subEl.textContent = subTxt; subEl.title = (data.db_path||''); }
   v.innerHTML = '<div style="display:flex;gap:14px;align-items:flex-start">'
-    + '<div style="width:240px;flex:none"><div class="tblcard"><table class="tbl"><tr><th>'+t('表','Table')+'</th><th style="text-align:right">'+t('行数','Rows')+'</th></tr>'+listHtml+'</table></div>'
-    + '<div class="banner" style="font-size:11.5px">'+t('库文件','DB file')+' <b>'+fmtBytes(d.db_bytes||0)+'</b><br><span class="code" style="font-size:10px;word-break:break-all">'+esc(d.db_path||'')+'</span></div></div>'
-    + '<div style="flex:1;min-width:0" id="api-browse"><div class="empty">'+t('点左侧表名查看数据','Pick a table on the left')+'</div></div></div>';
-  if((d.items||[]).length) apiBrowse(d.items[0].table, 1);
+    + '<div style="width:300px;flex:none;min-width:0">'
+    +   '<div style="display:flex;align-items:center;gap:6px;height:32px;border:0.5px solid var(--line-2);border-radius:12px;background:var(--bg);padding:0 12px;margin-bottom:10px">'
+    +     '<span style="color:var(--caption);font-size:12px">🔍</span>'
+    +     '<input id="api-q" placeholder="'+t('搜索表 / 作业 / 连接…','Search tables / jobs / connections…')+'" value="'+esc(window._apiQ||'')+'"'
+    +       ' style="flex:1;min-width:0;border:0;outline:none;background:transparent;font-size:13px;color:var(--label);font-family:var(--font)"'
+    +       ' oninput="window._apiQ=this.value;apiGroupRender()">'
+    +     '<span id="api-q-x" class="nw" style="color:var(--caption);cursor:pointer;display:none" onclick="window._apiQ=\'\';document.getElementById(\'api-q\').value=\'\';apiGroupRender()">✕</span></div>'
+    +   '<div id="api-groups"></div>'
+    +   '<div class="banner" style="font-size:11.5px" title="'+t('一个库多张表：表名 api_连接code_作业code，按连接分组即命名空间','One DB, many tables: api_conn_job naming — grouping by connection is the namespace')+'">📦 '
+    +     t('一个库多张表 · 表名 api_连接_作业','One DB · tables named api_conn_job')+'</div>'
+    + '</div>'
+    + '<div style="flex:1;min-width:0" id="api-browse"><div class="empty">'+t('点左侧表名查看数据','Pick a table on the left')+'</div></div>'
+    + '</div>';
+  if((window._apiTables||[]).length) apiBrowse(window._apiTables[0].table, 1);
+  else apiGroupRender();
+}
+
+function apiGroupRender(){
+  const box = document.getElementById('api-groups'); if(!box) return;
+  const x = document.getElementById('api-q-x');
+  const kw = (window._apiQ||'').trim().toLowerCase();
+  if(x) x.style.display = kw? '' : 'none';
+  const collapsed = apiCollapsed();
+  const rows = window._apiTables||[];
+  const groups = (window._apiGroups||[]).map(g=>{
+    const key = apiGroupKey(g);
+    const own = rows.filter(r=> apiGroupKey({conn_id:r.conn_id})===key);
+    const hits = kw ? own.filter(r=>[r.table,r.job_name,r.job_code,r.conn_name].some(x2=>String(x2||'').toLowerCase().includes(kw))) : own;
+    return {g:g, key:key, total:own.length, hits:hits};
+  }).filter(x2=> !kw || x2.hits.length);
+  if(!groups.length){
+    box.innerHTML = '<div class="empty" style="padding:22px 14px;font-size:12.5px">'
+      + (kw? t('无匹配表','No match') : t('warehouse 里还没有表——先去「API 连接」建作业并试运行落库','No tables yet — create a job under API Connections'))+'</div>';
+    return;
+  }
+  box.innerHTML = '<div class="tblcard">'+groups.map(o=>{
+    const g = o.g;
+    const dotCls = g.worst_status==='error' ? ' err' : (g.worst_status==='disabled' ? ' off' : (g.worst_status==='ok' ? '' : ' warn'));
+    const dotTip = g.conn_id==null ? t('作业已删，数据仍在库','Job deleted, data kept')
+      : (g.conn_status==='connected' ? t('已连通','Connected') : (g.conn_status||t('未测试','Untested')));
+    const nameTip = esc((g.conn_name||t('未归属','Unassigned')) + (g.conn_code? '（'+g.conn_code+'）' : ''));
+    const statTip = esc(g.table_count+' '+t('表','tables')+' · '+(g.row_total||0).toLocaleString()+' '+t('行','rows')+' · '+fmtBytes(g.data_bytes||0));
+    const head = '<div class="grp'+(collapsed.includes(o.key)?' closed':'')+'" onclick="apiToggleGroup(\''+o.key+'\')">'
+      + '<span class="caret">▾</span>'
+      + '<span class="gname" title="'+nameTip+'">'+esc(g.conn_name||t('未归属','Unassigned'))+'</span>'
+      + '<span class="gdot'+dotCls+'" title="'+dotTip+'"></span>'
+      + '<span class="gstat"><span class="gnum" title="'+statTip+'">'+g.table_count+t('表','')+'·'+fmtK(g.row_total)+'</span>'
+      + (g.conn_id!=null? '<button class="gicon" title="'+t('同步该连接全部作业','Sync all jobs of this connection')+'" onclick="event.stopPropagation();connSyncAll('+g.conn_id+',this)">↻</button>' : '')
+      + '</span></div>';
+    const body = '<div class="gbody"><table class="tbl">'+o.hits.map(r=>{
+      const sub = ' · '+(r.job_name||t('无归属','none'))+' · '+(MODE_LBL[r.write_mode]||r.write_mode||'—');
+      const sel = window._apiSel===r.table ? ' sel' : '';
+      return '<tr class="trow'+sel+'" onclick="apiBrowse(\''+esc(r.table)+'\',1)">'
+        + '<td class="n1 nw" title="'+esc(r.table+sub)+'">'+esc(r.table)+'<span class="sub2">'+esc(sub)+'</span></td>'
+        + '<td class="colnum" style="width:76px" title="'+t('最近同步','Last sync')+' '+esc(r.last_synced_at||'—')+'">'+(r.rows||0).toLocaleString()+'</td></tr>';
+    }).join('')+'</table></div>';
+    const hitTag = (kw && o.hits.length!==o.total) ? '<div class="nw" style="font-size:10.5px;color:var(--ds);padding:4px 12px">'+t('命中','hit')+' '+o.hits.length+'/'+o.total+'</div>' : '';
+    return head+body+hitTag;
+  }).join('')+'</div>';
 }
 
 async function apiBrowse(table, page){
   const box = document.getElementById('api-browse'); if(!box) return;
-  box.innerHTML = '<div class="skel" style="height:200px"></div>';
+  window._apiSel = table;
+  const meta = (window._apiTables||[]).filter(x=>x.table===table)[0] || {};
   const kwEl = document.getElementById('api-kw');
   const kw = kwEl ? kwEl.value : '';
+  box.innerHTML = '<div class="skel" style="height:200px"></div>';
   let d;
   try{ d = await api('/api-connections/data?table='+encodeURIComponent(table)+'&page='+page+'&size=50&keyword='+encodeURIComponent(kw||'')); }
   catch(e){ box.innerHTML = '<div class="empty">'+esc(e.message)+'</div>'; return; }
   const cols = (d.columns||[]).filter(c=>!c.startsWith('_m10_'));
   const idx = {}; (d.columns||[]).forEach((c,i)=>{ idx[c]=i; });
-  const rowsHtml = (d.rows||[]).map(r=>'<tr>'+cols.map(c=>'<td class="code" style="max-width:180px;overflow:hidden;text-overflow:ellipsis">'+esc(r[idx[c]]==null?'—':String(r[idx[c]]))+'</td>').join('')+'</tr>').join('')
+  const rowsHtml = (d.rows||[]).map(r=>'<tr>'+cols.map(c=>{
+    const raw = r[idx[c]];
+    return '<td class="code"'+(raw==null?' style="color:var(--caption)"':' title="'+esc(String(raw))+'"')+'>'+esc(raw==null?'—':String(raw))+'</td>';
+  }).join('')+'</tr>').join('')
     || '<tr><td colspan="'+cols.length+'" style="color:var(--caption)">'+t('无数据','No rows')+'</td></tr>';
-  box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">'
-    + '<b style="font-size:13px;color:var(--label)">'+esc(table)+'</b>'
-    + '<input id="api-kw" class="search" style="height:28px;min-width:170px" placeholder="'+t('过滤本表…','Filter this table…')+'" value="'+esc(kw||'')+'" onkeydown="if(event.key===\'Enter\')apiBrowse(\''+esc(table)+'\',1)">'
+  const runTip = (meta.last_status==='error'? t('上次同步失败','Last sync failed')+' '+(meta.last_error||'') : t('最近同步','Last sync')+' '+(meta.last_synced_at||'—')+' · '+(meta.rows||0)+' '+t('行','rows'));
+  box.innerHTML = '<div class="dotline" style="display:flex;align-items:center;gap:8px;margin-bottom:10px">'
+    + '<b class="nw" style="font-size:13px;color:var(--label);max-width:200px" title="'+esc(table)+'">'+esc(table)+'</b>'
+    + (meta.conn_code? '<span class="tag">'+esc(meta.conn_code)+'</span>' : '<span class="tag">'+t('未归属','Unassigned')+'</span>')
+    + (meta.job_name? '<span class="tag">'+esc(meta.job_name)+'</span>' : '')
+    + '<span class="pill '+(meta.last_status==='error'?'st-err':meta.last_status==='ok'?'st-ok':'st-off')+'" title="'+esc(runTip)+'">'+esc(meta.last_status||'—')+'</span>'
+    + '<input id="api-kw" class="search" style="height:28px;min-width:150px;max-width:190px" placeholder="'+t('过滤本表…','Filter this table…')+'" value="'+esc(kw||'')+'" onkeydown="if(event.key===\'Enter\')apiBrowse(\''+esc(table)+'\',1)">'
     + '<button class="btn sm outl" onclick="apiBrowse(\''+esc(table)+'\',1)">'+t('过滤','Filter')+'</button>'
-    + '<span class="code" style="margin-left:auto;color:var(--caption)">SELECT * FROM '+esc(table)+' LIMIT 50</span>'
-    + '<button class="btn sm ghost" onclick="copyText(\'SELECT * FROM '+esc(table)+'\');toast(\'已复制\')">'+t('复制 SQL','Copy SQL')+'</button></div>'
-    + '<div class="tblcard" style="overflow:auto;max-height:520px"><table class="tbl"><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr>'+rowsHtml+'</table></div>'
-    + '<div style="display:flex;align-items:center;gap:8px;margin-top:10px">'
+    + '<span class="code nw" style="margin-left:auto;color:var(--caption);max-width:230px" title="SELECT * FROM '+esc(table)+' LIMIT 50">SELECT * FROM '+esc(table)+' LIMIT 50</span>'
+    + '<button class="btn sm ghost" onclick="copyText(\'SELECT * FROM '+esc(table)+'\');toast(\'已复制\')">'+t('复制 SQL','Copy SQL')+'</button>'
+    + (meta.job_id? '<button class="btn sm info" onclick="jobRun('+meta.job_id+',this)">'+t('同步该表','Sync table')+'</button>' : '')
+    + '</div>'
+    + '<div class="tblcard hscroll" style="max-height:520px;overflow-y:auto"><table class="tbl"><tr>'
+    + cols.map(c=>'<th title="'+esc(c)+'">'+esc(c)+'</th>').join('')+'</tr>'+rowsHtml+'</table></div>'
+    + '<div class="dotline" style="display:flex;align-items:center;gap:8px;margin-top:10px">'
     + '<button class="btn sm outl" '+(page<=1?'disabled':'')+' onclick="apiBrowse(\''+esc(table)+'\','+(page-1)+')">'+t('上一页','Prev')+'</button>'
-    + '<span style="font-size:11.5px;color:var(--caption)">'+t('第','Page')+' '+((d.page-1)*d.size+1)+'–'+Math.min(d.page*d.size, d.total)+' / '+d.total+' '+t('行','rows')+'</span>'
-    + '<button class="btn sm outl" '+(d.page*d.size>=d.total?'disabled':'')+' onclick="apiBrowse(\''+esc(table)+'\','+(page+1)+')">'+t('下一页','Next')+'</button></div>';
+    + '<span class="nw" style="font-size:11.5px;color:var(--caption)">'+((d.page-1)*d.size+1)+'–'+Math.min(d.page*d.size, d.total)+' / '+d.total+' '+t('行','rows')+'</span>'
+    + '<button class="btn sm outl" '+(d.page*d.size>=d.total?'disabled':'')+' onclick="apiBrowse(\''+esc(table)+'\','+(page+1)+')">'+t('下一页','Next')+'</button>'
+    + '<span class="nw" style="margin-left:auto;font-size:11px;color:var(--caption);max-width:260px" title="'+t('读自 warehouse 只读模式，不与采集写任务争锁；列多时横向滚动而非换行','Read-only from warehouse; wide tables scroll sideways instead of wrapping')+'">'+t('读自 warehouse（只读），列多可横向滚动','Read-only; wide tables scroll')+'</span>'
+    + '</div>';
+  apiGroupRender();
 }
 
 /* ---------- S07 视图与模板 ---------- */

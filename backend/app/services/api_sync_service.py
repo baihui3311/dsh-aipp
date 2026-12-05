@@ -26,7 +26,7 @@ import urllib.parse
 from datetime import timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -1137,13 +1137,22 @@ def warehouse_bytes() -> int:
 
 
 def tables(db: Session) -> Dict[str, Any]:
-    """warehouse 表清单 + 归属作业 + 最近运行状态。"""
+    """warehouse 概览：表清单（含归属连接身份）+ 按连接聚合的 groups + 孤儿表计数。
+
+    归属关系只存在于应用库（api_sync_job.datasource_id + target_table）——warehouse 内
+    没有任何归属元数据，故此处一次 IN 查询取回连接行（禁 N+1），前端据此分组。
+    """
     ensure_ddl(db)
     overview = land.list_tables()
     jobs = {str(j.target_table): j for j in db.scalars(select(ApiSyncJob).where(ApiSyncJob.tenant_id == 1)).all()}
+    conn_ids = {int(j.datasource_id) for j in jobs.values()}
+    conns = {}
+    if conn_ids:
+        conns = {int(d.id): d for d in db.scalars(select(Datasource).where(Datasource.id.in_(conn_ids))).all()}
     items = []
     for t in overview["items"]:
         j = jobs.get(t["table"])
+        d = conns.get(int(j.datasource_id)) if j else None
         items.append({
             **t,
             "job_id": int(j.id) if j else None,
@@ -1153,9 +1162,51 @@ def tables(db: Session) -> Dict[str, Any]:
             "enabled": bool(j.enabled) if j else False,
             "interval_minutes": int(j.interval_minutes) if j else None,
             "last_status": j.last_status if j else None,
+            "last_error": (j.last_error[:180] if j and j.last_error else None),
+            "conn_id": int(d.id) if d else None,
+            "conn_code": d.code if d else None,
+            "conn_name": d.name if d else None,
+            "conn_status": d.status if d else None,
+            "conn_auth_type": d.auth_type if d else None,
         })
-    return {"items": items, "db_bytes": overview["db_bytes"], "db_path": overview["db_path"],
-            "row_total": sum(i["rows"] for i in items)}
+    # 组聚合：一个连接一组；无归属表的表进 conn_id=None 的孤儿组
+    buckets: Dict[Optional[int], List[Dict[str, Any]]] = {}
+    for it in items:
+        buckets.setdefault(it["conn_id"], []).append(it)
+    groups: List[Dict[str, Any]] = []
+    for cid, rows in buckets.items():
+        d = conns.get(cid) if cid else None
+        statuses = [str(r["last_status"] or "") for r in rows if r["job_id"]]
+        if any(s == "error" for s in statuses):
+            worst = "error"
+        elif statuses and all(not r["enabled"] for r in rows if r["job_id"]):
+            worst = "disabled"
+        elif any(s == "ok" for s in statuses):
+            worst = "ok"
+        else:
+            worst = "pending"
+        groups.append({
+            "conn_id": cid,
+            "conn_code": d.code if d else None,
+            "conn_name": d.name if d else None,
+            "conn_status": d.status if d else None,
+            "conn_auth_type": d.auth_type if d else None,
+            "table_count": len(rows),
+            "row_total": sum(int(r["rows"] or 0) for r in rows),
+            "data_bytes": sum(int(r["data_bytes"] or 0) for r in rows),
+            "last_synced_at": max((r["last_synced_at"] for r in rows if r["last_synced_at"]), default=None),
+            "worst_status": worst,
+            "orphan": cid is None,
+        })
+    # 稳定两趟排序：先按最近同步倒序，再把孤儿组整体挪到末尾
+    groups.sort(key=lambda g: g["last_synced_at"] or "", reverse=True)
+    groups.sort(key=lambda g: bool(g["orphan"]))
+    conn_total = db.scalar(select(func.count(Datasource.id)).where(
+        Datasource.tenant_id == 1, Datasource.type == "api")) or 0
+    return {"items": items, "groups": groups, "db_bytes": overview["db_bytes"],
+            "db_path": overview["db_path"], "row_total": sum(i["rows"] for i in items),
+            "table_total": len(items), "orphan_count": sum(1 for i in items if i["conn_id"] is None),
+            "conn_total": int(conn_total)}
 
 
 def table_detail(table: str) -> Dict[str, Any]:
