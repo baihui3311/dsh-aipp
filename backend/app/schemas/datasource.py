@@ -11,8 +11,9 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
-# code 规则（契约 §7.2：保存后不可改）
-CODE_PATTERN = r"^[a-z0-9-]{2,64}$"
+# code 规则（契约 §7.2：保存后不可改）；2026-12-05 放宽允许下划线——
+# API 连接的 code 同时是落库表名前缀来源（表名白名单只收小写字母数字下划线）。
+CODE_PATTERN = r"^[a-z0-9][a-z0-9_-]{1,63}$"
 # 视图/端点名 schema 层宽口径（多类型 2026-09-23）：
 #   SQL 类（mssql/mysql/postgresql）仍按旧两段式正则在服务层复核收紧；
 #   api 类型为端点路径（可含前导 / 与 ? & = 等查询形态），服务层按 API_PATH_PATTERN 复核。

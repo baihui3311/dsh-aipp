@@ -39,8 +39,8 @@ from app.models.datasource import Datasource
 
 logger = logging.getLogger(__name__)
 
-# 有 SQL engine 的数据源类型（api 类型走 httpx 拉数，不建池）
-SQL_DS_TYPES = ("mssql", "mysql", "postgresql")
+# 有 SQL engine 的数据源类型（api 类型走 httpx 拉数，不建池；sqlite=本地库文件池）
+SQL_DS_TYPES = ("mssql", "mysql", "postgresql", "sqlite")
 
 
 def decrypt_conn_json(ds: Datasource) -> dict:
@@ -109,6 +109,33 @@ class EngineRegistry:
             raise BizError(
                 BizCode.INTERNAL_ERROR, "API 类型数据源无 SQL 连接池", 500
             )
+        if ds.type == "sqlite":
+            # 本地 SQLite 库（2026-12-05 warehouse 落库面）：无凭据、按文件路径建池，
+            # WAL + busy_timeout 与应用库同口径（读写并发靠单写者线程串行 + 短事务）
+            from pathlib import Path
+
+            path = Path(ds.host or "")
+            if not path.is_file():
+                raise BizError(BizCode.DS_UNREACHABLE, f"SQLite 库文件不存在：{path}", 502)
+            url = "sqlite:///" + str(path).replace("\\", "/")
+            engine = create_engine(
+                url,
+                pool_size=settings.ds_pool_size,
+                max_overflow=settings.ds_pool_max_overflow,
+                pool_timeout=settings.ds_pool_timeout_seconds,
+                pool_recycle=settings.ds_pool_recycle_seconds,
+                pool_pre_ping=True,
+                connect_args={"check_same_thread": False, "timeout": 15},
+            )
+
+            @event.listens_for(engine, "connect")
+            def _on_connect_sqlite(dbapi_conn, _record) -> None:  # noqa: ANN001, ANN202
+                cursor = dbapi_conn.cursor()
+                cursor.execute("PRAGMA journal_mode=WAL")
+                cursor.execute(f"PRAGMA busy_timeout={int(settings.ds_pool_timeout_seconds) * 1000}")
+                cursor.close()
+
+            return engine
         conn_info = decrypt_conn_json(ds)
         try:
             if ds.type == "mssql":

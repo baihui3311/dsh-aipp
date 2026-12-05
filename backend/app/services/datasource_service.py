@@ -204,11 +204,16 @@ def _validate_type_and_auth(type_: str, auth_type: str) -> None:
     - SQL 类（mssql/mysql/postgresql）：认证固定 sql 账号密码（windows 仍预留禁选）；
     - api：认证 none/bearer/basic（bearer 用 password 存 token，basic 用 username+password）。
     """
-    if type_ not in ("mssql", "mysql", "postgresql", "api"):
+    if type_ not in ("mssql", "mysql", "postgresql", "api", "sqlite"):
         raise BizError(BizCode.PARAM_INVALID, "数据源类型不合法", 400)
     if type_ == "api":
         if auth_type not in ("none", "bearer", "basic"):
             raise BizError(BizCode.PARAM_INVALID, "API 数据源认证方式不合法（none/bearer/basic）", 400)
+        return
+    if type_ == "sqlite":
+        # 本地 SQLite 库文件（2026-12-05 warehouse 落库面）：无凭据、无网络
+        if auth_type != "none":
+            raise BizError(BizCode.PARAM_INVALID, "SQLite 数据源无需认证方式（auth_type=none）", 400)
         return
     if auth_type == "windows":
         raise BizError(BizCode.PARAM_INVALID, "Windows 集成认证将于后续迭代开通", 400)
@@ -226,6 +231,13 @@ def _validate_type_fields(
     - api：host 必须为 http/https Base URL；database 留空；端口不参与连接（0=未用）；
       bearer 必须给 token（存 password）；basic 必须 username+password；none 可全空。
     """
+    if type_ == "sqlite":
+        low = (host or "").strip().lower()
+        if not low.endswith((".db", ".sqlite", ".sqlite3")):
+            return "SQLite 数据源须指向库文件路径（以 .db / .sqlite / .sqlite3 结尾）"
+        if database:
+            return "SQLite 类型数据源无需数据库名（留空即可）"
+        return None
     if type_ == "api":
         if not re.match(r"^https?://[^\s/]+", host or ""):
             return "接口地址必须以 http:// 或 https:// 开头的 Base URL"
@@ -294,6 +306,33 @@ def _probe_api(ds: Datasource, timeout_seconds: float) -> tuple:
         return False, "auth_failed"
     if resp.status_code >= 500:
         return False, "db_denied"
+    return True, None
+
+
+def _probe_sqlite(ds: Datasource) -> tuple:
+    """本地 SQLite 库探活（2026-12-05 warehouse 落库面）：文件存在 + SELECT 1。
+
+    文件缺失 → db_denied（库不存在）；打开/查询失败 → unreachable。
+    """
+    from pathlib import Path
+
+    path = Path(ds.host or "")
+    if not path.is_file():
+        return False, "db_denied"
+    try:
+        probe = create_engine(
+            "sqlite:///" + str(path).replace("\\", "/"),
+            poolclass=NullPool,
+            connect_args={"timeout": 5},
+        )
+        try:
+            with probe.connect() as conn:
+                conn.execute(sa_text("SELECT 1"))
+        finally:
+            probe.dispose()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("SQLite 数据源 %s 探活失败：%s", ds.code, exc)
+        return False, "unreachable"
     return True, None
 
 
@@ -589,6 +628,8 @@ def test_connection(
 
     if ds.type == "api":
         success, reason_code = _probe_api(ds, 5.0)
+    elif ds.type == "sqlite":
+        success, reason_code = _probe_sqlite(ds)
     else:
         try:
             plain = unprotect(ds.conn_json_encrypted)

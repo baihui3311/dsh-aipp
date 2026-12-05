@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.10 - 2026-12-05
+
+- **新增「API 连接与数据落库」**（数据与配置组新增两屏）：配置服务器上的 API 地址与凭证（Bearer/Basic/无认证，DPAPI 加密）→ 按同步作业拉 JSON → 落库到**同一个本地 SQLite**（`data/m10warehouse.db`，多连接共库、表名 `api_<conn>_<job>` 命名空间）。
+  - 连接复用 `datasource(type='api')`，不新建凭证体系；连接级附加项（默认请求头 / TLS 校验 / 表前缀 / 默认写入模式 / 空结果保护）合并进 conn JSON 密文。
+  - 新增 `api_sync_job` + `api_sync_run` 两表（服务层 `ensure_ddl` 幂等建表）：端点路径、查询参数、行集路径、分页（none/offset/page/cursor）、目标表、列映射、写入模式（replace/append/upsert/incremental）、主键、增量水位、间隔、运行留痕（滚动 200 行）。
+  - JSON→SQLite 类型推断（INTEGER/REAL/TEXT + datetime/json/bool/mixed/all_null 标注，整小并存不算冲突）、保留列 `_m10_synced_at/_m10_run_id/_m10_hash`、schema 漂移只 `ADD COLUMN` 不改型不删列。
+  - **失败语义**：拉取/解析/映射任一失败只记错误行，绝不清空目标表、绝不推进水位；空结果保护默认开；认证连续 3 次失败自动停用作业；同一作业在飞互斥（重复触发即回 `inflight`）。
+- **落库数据接回既有消费链路**：warehouse 注册为 `type='sqlite'` 数据源（新增枚举 + engine 分支 + 探活），于是视图、定时采集任务、小程序/大屏数据快照、MCP `ds_query` 全部零改动可用；作业详情「生成快照」可一键把表写入 `webapp_file[data]` 并推进版本水位。
+- **MCP 工具 14 → 17**：新增 `api_tables` / `api_sync` / `api_query`（后者直读 warehouse，不依赖数据源行）；`ds_query` 支持 `datasource` 按 code 取源并在误指 API 连接时给出改道提示；`SERVER_INSTRUCTIONS` 数据更新由两条路改为三条路（ERP 定时采集 / API 落库 / 会话 `app_update`）。
+- **存量库约束迁移**：`datasource.CK_ds_type` 枚举不含 `sqlite` 时，服务层做幂等表重建（搬数据 + 重建索引 + `foreign_key_check` 校验，失败即退化不阻断），DDL 源文件同步扩枚举。
+- 已实测：pytest **54/54**（新增 `tests/test_api_sync.py` 20 例）；真实 HTTP E2E（本地 mock MES：Bearer 401/200、offset 三页 136 行、upsert 不翻倍、增量水位推进、1 分钟间隔由后台线程自动执行、错凭证三连败自动停用、warehouse 聚合 → 大屏快照 → `/webapp/{id}` 注入与轮询）；MCP stdio 探针 `api_tables/api_query/api_sync/ds_query(warehouse)` 全通；浏览器实测新屏（卡片流、606px 抽屉、试运行弹窗建表、数据浏览器）。
+
 ## 0.1.9 - 2026-12-05
 
 - **详情抽屉排版修复**：抽屉宽度 404px → 606px（1.5 倍），数据快照与采集任务列表不再挤压；「自动刷新（自动化任务）」整块（标题、任务表、数据源/间隔控件行、SQL 文本框）原先误写在正文容器 `.db` 闭合标签之外，脱离 `padding:16px 20px` 导致贴住抽屉左右边缘，已移回正文内并与元数据表同宽（实测内容左右各 20px，底部按钮仍固定）。

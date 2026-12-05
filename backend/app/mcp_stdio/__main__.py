@@ -32,7 +32,9 @@ SERVER_INSTRUCTIONS = (
     "维护用 app_list/app_update/app_unpublish。"
     "数据刷新约定：webapp/app/board 页面与数据解耦——发布台在打开 /webapp/{id} 时自动注入数据脚本与 30s 版本轮询"
     "（水位变化自动刷新），生成的 HTML 只需读 M10_DATA_FILES['data']（形状 {meta, data:<载荷>}）渲染，无需自建轮询；"
-    "数据更新两条路：定时采集任务（详情抽屉「自动刷新」区）或会话 ds_query 提数后 app_update(entry_id, data=新JSON)。"
+    "数据更新三条路：① 定时采集任务（详情抽屉「自动刷新」区，ERP SQL）② API 落库（api_tables 看表 → api_query 查 → "
+    "api_sync(job_code) 现场刷新；warehouse 也已注册为 code=warehouse 的数据源，ds_query(datasource='warehouse') 同效）"
+    "③ 会话 ds_query/api_query 提数后 app_update(entry_id, data=新JSON)。"
 )
 SERVER_VERSION = "1.0.0"
 
@@ -94,14 +96,27 @@ TOOLS = [
     {"name": "memory_recall", "description": "检索长期记忆（cosine≥0.35 top5）",
      "inputSchema": _schema({"query": {"type": "string"}, "top_k": {"type": "integer", "default": 5}},
                             ["query"])},
-    {"name": "ds_query", "description": "数据源只读 SQL 查询（多方言；SELECT only，限 200 行）",
+    {"name": "ds_query", "description": "数据源只读 SQL 查询（多方言；SELECT only，限 200 行）。datasource 可传 code（如 warehouse / erp-main），比 id 稳",
      "inputSchema": _schema({
+         "datasource": {"type": "string", "description": "数据源 code（推荐）或 id 字符串；warehouse=API 落库表"},
          "datasource_id": {"type": "integer", "description": "数据源 id；缺省=首个数据源"},
          "sql": {"type": "string", "description": "只读 SELECT"},
          "max_rows": {"type": "integer", "default": 200},
      }, ["sql"])},
     {"name": "ds_views", "description": "列出某数据源已注册视图（含列摘要）",
      "inputSchema": _schema({"datasource_id": {"type": "integer"}}, ["datasource_id"])},
+    {"name": "api_tables", "description": "列出 API 落库表（warehouse）：表名/行数/列数/最近同步/归属作业与连接",
+     "inputSchema": _schema({"conn_code": {"type": "string", "description": "只看某连接 code 的表；缺省全部"}}, [])},
+    {"name": "api_sync", "description": "立即执行一次 API 同步作业（拉 JSON → 落 warehouse 表），返回行数/耗时/截断标记",
+     "inputSchema": _schema({
+         "job_code": {"type": "string", "description": "作业 code（api_sync_job.code）"},
+         "job_id": {"type": "integer"},
+     }, [])},
+    {"name": "api_query", "description": "warehouse 只读 SQL 查询（SELECT only，限 200 行）——API 落库表专用，无需数据源 id",
+     "inputSchema": _schema({
+         "sql": {"type": "string"},
+         "max_rows": {"type": "integer", "default": 200},
+     }, ["sql"])},
     {"name": "doc_read", "description": "本地文档解析读取（pdf/docx/xlsx/md/txt；offset 分页续读）",
      "inputSchema": _schema({
          "path": {"type": "string"},
@@ -310,13 +325,24 @@ def h_ds_query(args):
     from sqlalchemy import select
     db = SessionLocal()
     try:
-        ds_id = args.get("datasource_id")
-        if not ds_id:
-            ds = db.scalar(select(Datasource).where(Datasource.tenant_id == 1).order_by(Datasource.id))
+        ds = None
+        ref = str(args.get("datasource") or "").strip()
+        if ref:
+            if ref.isdigit():
+                ds = db.get(Datasource, int(ref))
+            else:
+                ds = db.scalar(select(Datasource).where(
+                    Datasource.tenant_id == 1, Datasource.code == ref))
+            if ds is None:
+                raise RuntimeError(f"数据源 {ref} 不存在：可用 api_tables 看 API 落库表，或在发布台『数据源』页确认 code")
         else:
-            ds = db.get(Datasource, int(ds_id))
+            ds_id = args.get("datasource_id")
+            ds = db.get(Datasource, int(ds_id)) if ds_id else db.scalar(
+                select(Datasource).where(Datasource.tenant_id == 1).order_by(Datasource.id))
         if ds is None:
             raise RuntimeError("无可用数据源：请先在发布台『数据源』页配置")
+        if ds.type == "api":
+            raise RuntimeError(f"数据源 {ds.code} 是 API 连接（无 SQL 面）：查落库数据请用 api_query 或 warehouse 数据源")
         sql = (args.get("sql") or "").strip()
         low = sql.lower().lstrip()
         if not low.startswith("select"):
@@ -327,9 +353,63 @@ def h_ds_query(args):
             cols = list(result.keys())
             rows = [[None if v is None else (str(v) if not isinstance(v, (int, float, str, bool)) else v)
                      for v in r] for r in result.fetchmany(int(args.get("max_rows") or 200))]
-        return {"columns": cols, "rows": rows, "row_count": len(rows), "datasource": ds.name}
+        return {"columns": cols, "rows": rows, "row_count": len(rows), "datasource": ds.name,
+                "datasource_code": ds.code}
     finally:
         db.close()
+
+
+def h_api_tables(args):
+    from app.core.database import SessionLocal
+    from app.models.datasource import Datasource
+    from app.services import api_sync_service as api
+    db = SessionLocal()
+    try:
+        data = api.tables(db)
+        items = data["items"]
+        code = str(args.get("conn_code") or "").strip()
+        if code:
+            ds = db.query(Datasource).filter(Datasource.code == code).first()
+            if ds is None:
+                raise RuntimeError(f"API 连接 {code} 不存在")
+            ids = {int(j["id"]) for j in api.list_jobs(db, datasource_id=int(ds.id))["items"]}
+            items = [t for t in items if t.get("job_id") in ids]
+        return {"items": items, "row_total": sum(int(t["rows"]) for t in items),
+                "db_path": data["db_path"], "hint": "api_query(sql) 直接查这些表；api_sync(job_code) 现场刷新"}
+    finally:
+        db.close()
+
+
+def h_api_sync(args):
+    from app.core.database import SessionLocal
+    from app.services import api_sync_service as api
+    from sqlalchemy import select
+    from app.models.api_sync import ApiSyncJob
+    db = SessionLocal()
+    try:
+        job_id = args.get("job_id")
+        job = None
+        if job_id:
+            job = db.get(ApiSyncJob, int(job_id))
+        elif args.get("job_code"):
+            job = db.scalar(select(ApiSyncJob).where(
+                ApiSyncJob.tenant_id == 1, ApiSyncJob.code == str(args["job_code"]).strip()))
+        if job is None:
+            raise RuntimeError("作业不存在：用 api_tables 看 job_code")
+        out = api.run_job(db, int(job.id), trigger="manual")
+        out["job_code"] = job.code
+        out["target_table"] = job.target_table
+        return out
+    finally:
+        db.close()
+
+
+def h_api_query(args):
+    from app.services import api_sync_service as api
+    sql = (args.get("sql") or "").strip()
+    if not sql.lower().lstrip().startswith("select"):
+        raise RuntimeError("api_query 仅允许 SELECT（warehouse 只读面）")
+    return api.query_warehouse(sql, int(args.get("max_rows") or 200))
 
 
 def h_ds_views(args):
@@ -418,6 +498,9 @@ HANDLERS = {
     "memory_recall": h_memory_recall,
     "ds_query": h_ds_query,
     "ds_views": h_ds_views,
+    "api_tables": h_api_tables,
+    "api_sync": h_api_sync,
+    "api_query": h_api_query,
     "doc_read": h_doc_read,
     "report_export": h_report_export,
     "guard_check": h_guard_check,

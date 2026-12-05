@@ -63,6 +63,17 @@ class Settings(BaseSettings):
     app_db_user: str = "sa"
     app_db_password: str = ""
 
+    # ---- API 落库 warehouse（2026-12-05 API 连接与数据落库）----
+    # 业务明细表落独立库文件，与应用库（元数据 + 迁移校验面）隔离；
+    # 多 API 连接共写这一个库，表名以 api_<conn>_<job> 命名空间区分。
+    warehouse_db_path: str = "data/m10warehouse.db"
+    api_max_rows: int = 500000          # 单作业单次拉取行上限
+    api_max_bytes: int = 20971520       # 单响应字节上限（20MB）
+    api_max_pages: int = 200            # 分页护栏（防服务端恒定值死循环）
+    api_max_cell_chars: int = 4000      # 单元格文本截断长度
+    api_allow_hosts: str = ""           # 逗号分隔主机白名单；空=允许任意 http(s)（本机单用户默认）
+    api_sync_history_keep: int = 200    # 每作业运行历史滚动保留行数
+
     # ---- LLM（迭代 2 对话闭环使用）----
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com/v1"
@@ -253,6 +264,22 @@ class Settings(BaseSettings):
         """SQLite 库文件绝对路径（相对路径以仓库根为基准）。"""
         p = Path(self.app_db_path)
         return p if p.is_absolute() else (REPO_ROOT / p)
+
+    @property
+    def warehouse_db_file(self) -> Path:
+        """warehouse 库文件绝对路径（相对路径以仓库根为基准）。"""
+        p = Path(self.warehouse_db_path)
+        return p if p.is_absolute() else (REPO_ROOT / p)
+
+    @property
+    def warehouse_url(self) -> str:
+        """warehouse SQLAlchemy URL（同 app_db_file 口径：Windows 盘符不 percent-encode）。"""
+        return "sqlite:///" + str(self.warehouse_db_file).replace("\\", "/")
+
+    @property
+    def api_allow_host_list(self) -> List[str]:
+        """SSRF 主机白名单（空列表=不限制）。"""
+        return [h.strip().lower() for h in self.api_allow_hosts.split(",") if h.strip()]
 
     @property
     def pyodbc_connect_str(self) -> str:

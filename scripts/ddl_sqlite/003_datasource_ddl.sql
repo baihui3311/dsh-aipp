@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS datasource (
   created_at    DATETIME2(3) NOT NULL CONSTRAINT DF_ds_ca DEFAULT (CURRENT_TIMESTAMP),
   updated_at    DATETIME2(3) NOT NULL CONSTRAINT DF_ds_ua DEFAULT (CURRENT_TIMESTAMP),
   CONSTRAINT UQ_datasource_code UNIQUE (tenant_id, code),
-  CONSTRAINT CK_ds_type   CHECK (type IN ('mssql', 'mysql', 'postgresql', 'api')),   
+  CONSTRAINT CK_ds_type   CHECK (type IN ('mssql', 'mysql', 'postgresql', 'api', 'sqlite')),   
   CONSTRAINT CK_ds_auth   CHECK (auth_type IN ('sql', 'windows')),                     
   CONSTRAINT CK_ds_status CHECK (status IN ('untested', 'connected', 'error', 'disabled')),
   CONSTRAINT CK_ds_ro     CHECK (readonly = 1),                                          

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 const pkgRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 
 export const name = 'dsh-plugin-aipp'
-export const version = '0.1.9'
+export const version = '0.1.10'
 export const kind = 'publisher-companion'
 export const inject = []
 
@@ -19,5 +19,5 @@ export const inject = []
 export function apply(_ctx) {}
 
 export function describe() {
-  return { name, version, kind, launcher: './launcher.mjs', tools: 14 }
+  return { name, version, kind, launcher: './launcher.mjs', tools: 17 }
 }

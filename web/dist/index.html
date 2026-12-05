@@ -239,7 +239,8 @@ const NAV = [
   {cap:'数据与配置', capEn:'DATA & CONFIG'},
   {id:'taxonomy', en:'Categories', name:'分类与菜单', icon:'<path d="M4 5h7v5H4zM13 5h7v5h-7zM4 14h7v5H4zM13 14h7v5h-7z"/>'},
   {id:'datasources', en:'Data Sources', name:'数据源', icon:'<ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'},
-
+  {id:'apiconn', en:'API Connections', name:'API 连接', icon:'<path d="M9 3v5M15 3v5M7 8h10a3 3 0 013 3v3a3 3 0 01-3 3H7a3 3 0 01-3-3v-3a3 3 0 013-3zM12 17v4"/>'},
+  {id:'apidata', en:'API Tables', name:'API 数据表', icon:'<path d="M4 6h16v12H4zM4 10h16M9 10v8"/>'},
   {id:'kb', en:'Knowledge Base', name:'知识库', icon:'<path d="M4 19V6a2 2 0 012-2h13v13H6a2 2 0 00-2 2zm0 0a2 2 0 002 2h13"/>'},
   {cap:'系 统', capEn:'SYSTEM'},
   {id:'stats', en:'Dashboard', name:'统计大屏', icon:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>'},
@@ -811,6 +812,475 @@ async function dsEdit(id){
   };
 }
 
+/* ---------- S07 API 连接与数据落库（2026-12-05） ---------- */
+const AUTH_OPTS = ['none','bearer','basic'];
+const MODE_OPTS = ['replace','append','upsert','incremental'];
+const PAGE_OPTS = ['none','offset','page','cursor'];
+const AUTH_LBL = {none:'无认证', bearer:'Bearer Token', basic:'Basic 账号密码'};
+const MODE_LBL = {replace:'全量替换', append:'追加', upsert:'按主键更新', incremental:'增量水位'};
+const PAGE_LBL = {none:'不分页', offset:'offset 偏移', page:'page 页码', cursor:'cursor 游标'};
+const REASON_LBL = {unreachable:'网络不可达', auth_failed:'认证不通过', db_denied:'服务拒绝'};
+
+function connStatusPill(st, reason){
+  if(st==='connected') return '<span class="pill st-ok"><span class="dot" style="background:var(--ok)"></span>'+t('已连通','Connected')+'</span>';
+  if(st==='error') return '<span class="pill st-err"><span class="dot" style="background:var(--err)"></span>'+(REASON_LBL[reason]||t('失败','Failed'))+'</span>';
+  return '<span class="pill st-off">'+esc(st||t('未测试','Untested'))+'</span>';
+}
+
+async function vApiConn(){
+  head(t('API 连接','API Connections'), t('配置服务器上的 API 地址 → 拉取 JSON → 落库到同一个本地 SQLite','Configure server APIs, pull JSON, land into one local SQLite'),
+       '<button class="btn sm pri" onclick="connEdit()">'+t('+ 新建连接','+ New connection')+'</button>');
+  const v = document.getElementById('view');
+  v.innerHTML = '<div id="ac-body">'+Array.from({length:3},()=>'<div class="skel" style="height:86px;margin-bottom:10px"></div>').join('')+'</div>';
+  let data;
+  try{ data = await api('/api-connections'); }
+  catch(e){ document.getElementById('ac-body').innerHTML = '<div class="empty">'+esc(String(e.message||e))+'</div>'; return; }
+  const cards = (data.items||[]).map(c=>{
+    const jobs = c.jobs||[];
+    const paused = jobs.length && jobs.every(j=>!j.enabled);
+    const last = jobs.filter(j=>j.last_run_at).sort((a,b)=>a.last_run_at<b.last_run_at?1:-1)[0];
+    return '<div class="dscard" onclick="connDetail('+c.id+')" style="cursor:pointer">'
+      + '<div class="dsico" style="background:rgba(13,148,136,.1);color:var(--teal)">'+esc((c.code||'api').slice(0,4).toUpperCase())+'</div>'
+      + '<div style="flex:1;min-width:0">'
+      +   '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:var(--label);font-weight:600;font-size:13px">'+esc(c.name)+'</b>'
+      +     connStatusPill(c.status, c.last_test_reason)
+      +     '<span class="tag">🔒 DPAPI</span><span class="tag">'+esc(AUTH_LBL[c.auth_type]||c.auth_type)+'</span>'
+      +     (paused?'<span class="pill st-warn">'+t('已自动暂停','Auto-paused')+'</span>':'')+'</div>'
+      +   '<div class="code" style="color:var(--caption);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(c.base_url)+'">'+esc(c.base_url)+'</div>'
+      +   '<div style="font-size:11px;color:var(--caption);margin-top:4px">'+t('作业','Jobs')+' <b style="color:var(--label-2)">'+jobs.length+'</b> · '
+      +     t('落库','Landed')+' <b style="color:var(--label-2)">'+(c.row_total||0).toLocaleString()+'</b> '
+      +     t('行','rows')+' · warehouse <b style="color:var(--label-2)">'+fmtBytes(data.warehouse_bytes)+'</b></div>'
+      +   (last?'<div style="font-size:11px;color:var(--caption);margin-top:2px">'+t('最近同步','Last sync')+' '+fmtDT(last.last_run_at)+' · '+esc(last.last_status||'')+' · '+(last.last_rows||0)+' '+t('行','rows')+'</div>':'')
+      + '</div>'
+      + '<div style="display:flex;flex-direction:column;gap:6px" onclick="event.stopPropagation()">'
+      +   '<button class="btn sm info" onclick="connSyncAll('+c.id+',this)">'+t('立即同步','Sync now')+'</button>'
+      +   '<button class="btn sm ghost" onclick="connEdit('+c.id+')">'+t('编辑','Edit')+'</button>'
+      +   '<button class="btn sm ghost danger" onclick="connDel('+c.id+')">'+t('删除','Delete')+'</button>'
+      + '</div></div>';
+  }).join('');
+  document.getElementById('ac-body').innerHTML =
+    (cards ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:12px">'+cards+'</div>'
+           : '<div class="empty"><div class="art">🔌</div>'+t('暂无 API 连接——点右上「+ 新建连接」，把服务器上的接口地址与 Token 配进来；配好后即可建同步作业把数据落到本地 SQLite。','No API connections yet — add one, then create sync jobs to land JSON into the local SQLite.')+'</div>')
+    + '<div class="banner" style="margin-top:14px">🔒 '+t('凭证（Token / 账号密码）经 Windows DPAPI（CurrentUser）加密落库，接口出参与导出文件永不含明文；换 Windows 账户需重录。','Credentials are encrypted with Windows DPAPI (CurrentUser); no plaintext in API responses or backups.')
+    + ' · <a style="color:var(--ds);cursor:pointer" onclick="go(\'apidata\')">'+t('查看已落库的数据表','Open landed tables')+'</a></div>';
+}
+
+function fmtBytes(n){
+  n = Number(n||0);
+  if(n < 1024) return n + ' B';
+  if(n < 1048576) return (n/1024).toFixed(1) + ' KB';
+  return (n/1048576).toFixed(1) + ' MB';
+}
+
+function segHtml(id, opts, labels, cur){
+  return '<div class="seg" style="width:100%" id="'+id+'">'
+    + opts.map(o=>'<span class="s'+(o===cur?' on':'')+'" data-v="'+o+'">'+esc(labels[o]||o)+'</span>').join('')+'</div>';
+}
+function segVal(root, id, fallback){
+  const el = root.querySelector('#'+id+' .s.on');
+  return el ? el.dataset.v : fallback;
+}
+function bindSeg(root, id){
+  root.querySelectorAll('#'+id+' .s').forEach(s=>{ s.onclick = ()=>{
+    root.querySelectorAll('#'+id+' .s').forEach(x=>x.classList.remove('on')); s.classList.add('on');
+    if(id==='c-auth') authToggle(root, s.dataset.v);
+  };});
+}
+
+function authToggle(root, mode){
+  const u = root.querySelector('#c-user'), p = root.querySelector('#c-pwd'), pt = root.querySelector('#c-pwd-label');
+  if(u) u.parentElement.style.display = (mode==='basic') ? '' : 'none';
+  if(pt) pt.textContent = mode==='bearer' ? t('Token','Bearer token') : mode==='basic' ? t('密码','Password') : t('凭据','Credential');
+  if(p) p.parentElement.style.display = (mode==='none') ? 'none' : '';
+}
+
+async function connEdit(id){
+  let d = {name:'', code:'', base_url:'', auth_type:'none', username:'', remark:'',
+           headers:{}, insecure:false, table_prefix:'', write_mode:'replace', empty_protect:true};
+  if(id) d = await api('/api-connections/'+id);
+  const mask = document.createElement('div'); mask.className='mask';
+  const w = document.createElement('div'); w.className='drawer';
+  const hdrText = Object.keys(d.headers||{}).map(k=>k+': '+d.headers[k]).join('\n');
+  w.innerHTML = '<div class="dh"><b>'+(id?t('编辑 API 连接','Edit connection'):t('新建 API 连接','New connection'))+(id?' · '+esc(d.name):'')+'</b>'
+    + '<span class="dclose" style="margin-left:auto;cursor:pointer;color:var(--label-3)" onclick="this.closest(\'.drawer\').previousSibling.remove();this.closest(\'.drawer\').remove()">✕</span></div>'
+    + '<div class="db">'
+    + '<div style="font-size:12px;font-weight:500;margin:4px 0 6px">'+t('基本信息','Basics')+'</div>'
+    + '<div class="frow"><div class="field" style="flex:1"><label>'+t('名称','Name')+' <em style="color:var(--err)">*</em></label><input id="c-name" value="'+esc(d.name)+'"></div>'
+    + (id?'':'<div class="field" style="max-width:190px"><label>code <em style="color:var(--err)">*</em></label><input id="c-code" placeholder="mes_api"><div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px">'+t('小写字母开头，可含数字下划线；保存后不可改，用于派生表名前缀','Lowercase, letters/digits/underscore; fixed after save, seeds table names')+'</div></div>')+'</div>'
+    + '<div class="field"><label>Base URL <em style="color:var(--err)">*</em></label><input id="c-url" value="'+esc(d.base_url)+'" placeholder="http://192.168.0.86:8080/mes/api">'
+    + '<div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px">'+t('必须 http:// 或 https:// 开头；API 类型不使用数据库名与端口','Must start with http(s)://; database and port are unused for API type')+'</div></div>'
+    + '<div style="font-size:12px;font-weight:500;margin:18px 0 6px">'+t('认证方式','Authentication')+'</div>'
+    + '<div class="field">'+segHtml('c-auth', AUTH_OPTS, AUTH_LBL, d.auth_type)+'</div>'
+    + '<div class="field" '+(d.auth_type==='basic'?'':'style="display:none"')+'><label>'+t('用户名','Username')+'</label><input id="c-user" value="'+esc(d.username||'')+'"></div>'
+    + '<div class="field" '+(d.auth_type==='none'?'style="display:none"':'')+'><label id="c-pwd-label">'+(d.auth_type==='basic'?t('密码','Password'):t('Token','Token'))+'</label>'
+    + '<input id="c-pwd" type="password" placeholder="'+(id?esc(t('留空保持不变','leave blank to keep')):'')+'">'
+    + '<div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px">'+t('DPAPI（本机当前用户）加密存入 conn_json；请求时组 Authorization 头，用毕内存清零','Encrypted into conn_json with DPAPI; Authorization header built in memory only')+'</div></div>'
+    + '<div class="field"><label>'+t('附加请求头（每行 Key: Value，可选）','Extra headers (one Key: Value per line, optional)')+'</label>'
+    + '<textarea id="c-headers" rows="2" style="font-family:var(--code);font-size:12px">'+esc(hdrText)+'</textarea></div>'
+    + '<div style="font-size:12px;font-weight:500;margin:18px 0 6px">'+t('传输与安全','Transport')+'</div>'
+    + '<div class="frow"><div class="field" style="flex:1"><label>'+t('表名前缀','Table prefix')+'</label><input id="c-prefix" value="'+esc(d.table_prefix)+'" placeholder="api_mes_api_"></div>'
+    + '<div class="field" style="flex:1"><label class="switch-wrap"><input type="checkbox" id="c-insecure" '+(d.insecure?'checked':'')+' style="margin-right:6px">'+t('内网自签证书不校验','Skip TLS verification (in-house CA)')+'</label>'
+    + '<div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px">'+t('勾选后请求走 verify=False，仅内网自签场景使用','verify=False; only for internal self-signed endpoints')+'</div></div></div>'
+    + '<div style="font-size:12px;font-weight:500;margin:18px 0 6px">'+t('该连接默认落库策略','Default landing policy')+'</div>'
+    + '<div class="field">'+segHtml('c-mode', MODE_OPTS, MODE_LBL, d.write_mode)+'</div>'
+    + '<div class="field"><label class="switch-wrap" style="display:flex;align-items:center;gap:8px"><span class="switch'+(d.empty_protect?' on':'')+'" id="c-empty" onclick="this.classList.toggle(\'on\')"><i></i></span>'
+    + t('空结果保护（源返回 0 行时跳过写入，不清空已有表）','Empty-result guard (skip write on 0 rows, keep existing table)')+'</label></div>'
+    + '</div>'
+    + '<div class="df"><button class="btn info" style="flex:1" id="c-testbtn">'+t('测试连接','Test connection')+'</button><button class="btn pri" id="c-save">'+t('保存','Save')+'</button></div>';
+  document.body.appendChild(mask); document.body.appendChild(w);
+  ['c-auth','c-mode'].forEach(k=>bindSeg(w,k));
+  authToggle(w, d.auth_type);
+  const collect = () => {
+    const headers = {};
+    (w.querySelector('#c-headers').value||'').split('\n').forEach(line=>{
+      const i = line.indexOf(':'); if(i>0) headers[line.slice(0,i).trim()] = line.slice(i+1).trim();
+    });
+    const body = {name: w.querySelector('#c-name').value || 'tmp', base_url: w.querySelector('#c-url').value,
+      auth_type: segVal(w,'c-auth','none'), username: w.querySelector('#c-user').value || null,
+      remark: d.remark||null, headers: headers, insecure: w.querySelector('#c-insecure').checked,
+      table_prefix: w.querySelector('#c-prefix').value || null, write_mode: segVal(w,'c-mode','replace'),
+      empty_protect: w.querySelector('#c-empty').classList.contains('on')};
+    const pwd = w.querySelector('#c-pwd').value; if(pwd) body.password = pwd;
+    return body;
+  };
+  w.querySelector('#c-testbtn').onclick = async function(){
+    this.textContent = t('测试中…','Testing…');
+    try{
+      let cid = id;
+      if(!cid){ const b = collect(); b.code = w.querySelector('#c-code').value || ('api-'+Date.now()); b.name = b.name==='tmp'?'tmp':b.name;
+        if(!b.base_url){ this.textContent=t('测试连接','Test'); return toast(t('请先填 Base URL','Base URL required')); }
+        cid = (await api('/api-connections',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).id; }
+      const r = await api('/api-connections/'+cid+'/test',{method:'POST'});
+      this.textContent = t('测试连接','Test connection');
+      if(r.success) toast(t('连通','Connected')+' · '+(r.latency_ms!=null?r.latency_ms+'ms':'OK'));
+      else toast(t('失败','Failed')+' · '+(REASON_LBL[r.reason_code]||r.reason_code||t('未知原因','Unknown')));
+      if(!id){ w.querySelectorAll('.dh b')[0].textContent = t('编辑 API 连接','Edit connection')+' · '+collect().name; id = cid; }
+    }catch(e){ this.textContent = t('测试连接','Test connection'); toast(t('失败','Failed')+'：'+e.message); }
+  };
+  w.querySelector('#c-save').onclick = async () => {
+    const body = collect();
+    if(!body.name || body.name==='tmp') return toast(t('请填写名称','Name required'));
+    if(!body.base_url) return toast(t('请填写 Base URL','Base URL required'));
+    try{
+      if(id) await api('/api-connections/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      else { body.code = w.querySelector('#c-code').value; if(!body.code) return toast(t('请填写 code','code required'));
+        await api('/api-connections',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
+      mask.remove(); w.remove(); toast(t('已保存','Saved')); vApiConn();
+    }catch(e){ toast(t('保存失败','Save failed')+': '+e.message); }
+  };
+}
+
+async function connDel(id){
+  if(!confirm(t('确认删除该 API 连接？其下同步作业与 warehouse 内落库表将一并删除，日志留痕。','Delete this connection? Its jobs and warehouse tables are dropped; logs kept.'))) return;
+  try{ await api('/api-connections/'+id+'?force=true',{method:'DELETE'}); toast(t('已删除','Deleted')); vApiConn(); }
+  catch(e){ toast(t('删除失败','Delete failed')+': '+e.message); }
+}
+
+async function connSyncAll(id, btn){
+  if(btn){ btn.disabled = true; btn.textContent = t('同步中…','Syncing…'); }
+  try{
+    const jobs = (await api('/api-connections/'+id)).jobs || [];
+    let rows = 0, errs = [];
+    for(const j of jobs){ if(!j.enabled) continue;
+      const r = await api('/api-connections/jobs/'+j.id+'/run',{method:'POST'});
+      if(r.ok) rows += (r.rows_written||0); else errs.push(j.name+'：'+(r.error||'')); }
+    if(btn){ btn.disabled = false; btn.textContent = t('立即同步','Sync now'); }
+    toast(errs.length ? t('部分失败：','Partial failure: ')+errs[0] : t('同步完成 · ','Synced · ')+rows+' '+t('行','rows'));
+  }catch(e){ if(btn){ btn.disabled=false; btn.textContent=t('立即同步','Sync now'); } toast(t('失败','Failed')+': '+e.message); }
+}
+
+async function connDetail(id){
+  const c = await api('/api-connections/'+id);
+  const mask = document.createElement('div'); mask.className='mask';
+  const w = document.createElement('div'); w.className='drawer';
+  const jobs = c.jobs||[];
+  const last = jobs.filter(j=>j.last_run_at).sort((a,b)=>a.last_run_at<b.last_run_at?1:-1)[0];
+  const jobRows = jobs.length ? jobs.map(j=>'<tr>'
+    + '<td style="color:var(--label);font-weight:500">'+esc(j.name)+'<div class="code" style="color:var(--caption);font-size:10.5px">'+esc(j.code)+'</div></td>'
+    + '<td class="code" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(j.path)+'">'+esc(j.path)+'</td>'
+    + '<td class="code" style="font-size:11px">'+esc(j.target_table)+'</td>'
+    + '<td>'+esc(MODE_LBL[j.write_mode]||j.write_mode)+'</td>'
+    + '<td>'+(j.interval_minutes>0?j.interval_minutes+t('分','min'):t('仅手动','manual'))+'</td>'
+    + '<td>'+(j.enabled?'<span class="pill '+(j.last_status==='ok'?'st-ok':j.last_status==='error'?'st-err':'st-off')+'">'+esc(j.last_status||t('未运行','Never'))+'</span>'
+        +'<div class="code" style="font-size:10.5px;color:var(--caption)">'+fmtDT(j.last_run_at)+'</div>'
+      :'<span class="pill st-warn">'+t('已停用','Disabled')+'</span>')+'</td>'
+    + '<td style="text-align:right;white-space:nowrap">'
+      + '<button class="mbtn info" onclick="jobRun('+j.id+',this)">'+t('同步','Sync')+'</button>'
+      + '<button class="mbtn gh" onclick="jobEdit('+c.id+','+j.id+')">'+t('编辑','Edit')+'</button>'
+      + '<button class="mbtn gh" onclick="jobRuns('+j.id+')">'+t('历史','Runs')+'</button>'
+      + '<button class="mbtn gh" onclick="snapFor('+j.id+')">'+t('生成快照','Snapshot')+'</button>'
+      + '<button class="mbtn gh" onclick="jobToggle('+j.id+','+(!j.enabled)+','+c.id+')">'+(j.enabled?t('停用','Disable'):t('启用','Enable'))+'</button>'
+      + '<button class="mbtn gh" style="color:var(--err)" onclick="jobDel('+j.id+','+c.id+')">'+t('删','Del')+'</button>'
+    + '</td></tr>').join('')
+    : '<tr><td colspan="7" style="color:var(--caption)">'+t('尚无同步作业——点下方「+ 添加同步作业」','No jobs yet — add one below')+'</td></tr>';
+  w.innerHTML = '<div class="dh"><b>'+esc(c.name)+'</b><span class="tag">'+esc(c.code)+'</span>'+connStatusPill(c.status,c.last_test_reason)
+    + '<span class="dclose" style="margin-left:auto;cursor:pointer;color:var(--label-3)" onclick="this.closest(\'.drawer\').previousSibling.remove();this.closest(\'.drawer\').remove()">✕</span></div>'
+    + '<div class="db">'
+    + '<div class="tl"><div class="st done">'+t('配置','Config')+'</div><div class="st '+(c.status==='connected'?'done':'cur')+'">'+t('探活','Probe')+'</div>'
+    +   '<div class="st '+(jobs.some(j=>j.last_status==='ok')?'done':'cur')+'">'+t('拉取','Fetch')+'</div>'
+    +   '<div class="st '+(jobs.some(j=>j.last_status==='ok')?'done':'')+'">'+t('落库','Land')+'</div>'
+    +   '<div class="st">'+t('消费','Consume')+'</div></div>'
+    + (c.remark?'<p style="font-size:13px;color:var(--label-2)">'+esc(c.remark)+'</p>':'')
+    + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0">'
+    +   '<div class="kpi"><div class="v">'+jobs.length+'</div><div class="k">'+t('同步作业','Sync jobs')+'</div></div>'
+    +   '<div class="kpi"><div class="v">'+(c.row_total||0).toLocaleString()+'</div><div class="k">'+t('落库行数（最近批）','Rows landed (latest batch)')+'</div></div>'
+    +   '<div class="kpi"><div class="v">'+(last?fmtDT(last.last_run_at):'—')+'</div><div class="k">'+t('最近同步','Last sync')+'</div></div></div>'
+    + '<div style="font-size:12px;font-weight:500;margin:18px 0 6px">'+t('同步作业','Sync jobs')+'</div>'
+    + '<div class="tblcard"><table class="tbl"><tr><th>'+t('作业','Job')+'</th><th>'+t('端点','Endpoint')+'</th><th>'+t('目标表','Table')+'</th><th>'+t('模式','Mode')+'</th><th>'+t('间隔','Every')+'</th><th>'+t('最近','Last')+'</th><th></th></tr>'+jobRows+'</table></div>'
+    + '<div style="display:flex;gap:8px;margin-top:8px;align-items:center"><button class="btn sm pri" onclick="jobEdit('+c.id+')">'+t('+ 添加同步作业','+ New sync job')+'</button>'
+    + '<button class="btn sm outl" onclick="connSyncAll('+c.id+',this)">'+t('全部立即同步','Sync all')+'</button>'
+    + '<span style="margin-left:auto;font-size:11px;color:var(--caption)">'+t('同一作业不可并发（重复触发提示在飞互斥）','One job at a time; repeat triggers report in-flight')+'</span></div>'
+    + '<div style="font-size:12px;font-weight:500;margin:18px 0 6px">'+t('元数据','Metadata')+'</div>'
+    + '<div class="tblcard"><table class="tbl">'
+    +   '<tr><td style="width:88px;color:var(--caption)">Base URL</td><td class="code">'+esc(c.base_url)+'</td></tr>'
+    +   '<tr><td style="color:var(--caption)">'+t('认证','Auth')+'</td><td><span class="tag">'+esc(AUTH_LBL[c.auth_type]||c.auth_type)+'</span> <span class="tag">🔒 DPAPI</span></td></tr>'
+    +   '<tr><td style="color:var(--caption)">'+t('表前缀','Prefix')+'</td><td class="code">'+esc(c.table_prefix)+'</td></tr>'
+    +   '<tr><td style="color:var(--caption)">'+t('落库位置','Storage')+'</td><td class="code" style="font-size:11px">'+esc(c.warehouse_path||'data/m10warehouse.db')+'</td></tr>'
+    +   '<tr><td style="color:var(--caption)">'+t('创建 / 更新','Created / Updated')+'</td><td class="code">'+fmtDT(c.created_at)+' / '+fmtDT(c.updated_at)+'</td></tr>'
+    + '</table></div></div>'
+    + '<div class="df"><button class="btn info" style="flex:1" onclick="this.closest(\'.drawer\').previousSibling.remove();this.closest(\'.drawer\').remove();go(\'apidata\')">'+t('打开数据浏览器','Open data browser')+'</button>'
+    + '<button class="btn outl" onclick="this.closest(\'.drawer\').previousSibling.remove();this.closest(\'.drawer\').remove();connEdit('+c.id+')">'+t('编辑连接','Edit connection')+'</button></div>';
+  document.body.appendChild(mask); document.body.appendChild(w);
+}
+
+async function jobEdit(connId, jobId){
+  let c = await api('/api-connections/'+connId);
+  let j = {code:'', name:'', path:'', description:'', query:null, rows_path:'', page_mode:'none', page_param:null,
+           target_table:'', columns:null, write_mode:c.write_mode, pk_columns:[], watermark_column:'',
+           empty_protect:c.empty_protect, max_rows:50000, interval_minutes:60, enabled:true, datasource_id:connId};
+  if(jobId){ const found = ((await api('/api-connections/'+connId)).jobs||[]).filter(x=>x.id===jobId)[0]; if(found) j = found; }
+  const mask = document.createElement('div'); mask.className='mask';
+  const w = document.createElement('div'); w.className='drawer';
+  w.innerHTML = '<div class="dh"><b>'+(jobId?t('编辑同步作业','Edit sync job'):t('新建同步作业','New sync job'))+' · '+esc(c.name)+'</b>'
+    + '<span class="dclose" style="margin-left:auto;cursor:pointer;color:var(--label-3)" onclick="this.closest(\'.drawer\').previousSibling.remove();this.closest(\'.drawer\').remove()">✕</span></div>'
+    + '<div class="db">'
+    + '<div style="font-size:12px;font-weight:500;margin:4px 0 6px">① '+t('端点与参数','Endpoint & params')+'</div>'
+    + '<div class="frow"><div class="field" style="flex:1"><label>'+t('作业名称','Job name')+' <em style="color:var(--err)">*</em></label><input id="j-name" value="'+esc(j.name)+'"></div>'
+    + (jobId?'':'<div class="field" style="max-width:150px"><label>code <em style="color:var(--err)">*</em></label><input id="j-code" value="" placeholder="report_daily"></div>')+'</div>'
+    + '<div class="field"><label>'+t('端点路径（仅 GET）','Endpoint path (GET only)')+' <em style="color:var(--err)">*</em></label>'
+    + '<input id="j-path" value="'+esc(j.path)+'" placeholder="/report/daily?from={{watermark}}">'
+    + '<div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px">'+t('占位符：{{watermark}} 水位 · {{page}} 页码 · {{offset}} 偏移 · {{cursor}} 游标','Placeholders: watermark / page / offset / cursor')+'</div></div>'
+    + '<div class="field"><label>'+t('固定查询参数（JSON 对象）','Fixed query params (JSON object)')+'</label>'
+    + '<textarea id="j-query" rows="2" style="font-family:var(--code);font-size:12px">'+esc(j.query?JSON.stringify(j.query):'')+'</textarea></div>'
+    + '<div style="font-size:12px;font-weight:500;margin:18px 0 6px">② '+t('行集与分页','Rows & paging')+'</div>'
+    + '<div class="frow"><div class="field" style="flex:1"><label>'+t('行集路径（留空自动识别）','Rows path (auto if blank)')+'</label><input id="j-rows" value="'+esc(j.rows_path||'')+'" placeholder="result.data"></div>'
+    + '<div class="field" style="flex:1"><label>'+t('分页方式','Paging')+'</label>'+segHtml('j-page', PAGE_OPTS, PAGE_LBL, j.page_mode)+'</div></div>'
+    + '<div class="field"><label>'+t('分页参数（JSON：{"size":500,"start":1,"size_param":"pageSize"}）','Paging config (JSON)')+'</label>'
+    + '<textarea id="j-pageparam" rows="2" style="font-family:var(--code);font-size:12px">'+esc(j.page_param?JSON.stringify(j.page_param):'')+'</textarea></div>'
+    + '<div class="frow"><div class="field" style="flex:1"><label>'+t('单次最大行数','Max rows')+'</label><input id="j-max" value="'+j.max_rows+'"></div>'
+    + '<div class="field" style="flex:1"><label>'+t('间隔（分钟，0=仅手动）','Interval (min, 0=manual)')+'</label><input id="j-int" value="'+j.interval_minutes+'"></div></div>'
+    + '<div style="font-size:12px;font-weight:500;margin:18px 0 6px">③ '+t('落库目标','Landing target')+'</div>'
+    + '<div class="frow"><div class="field" style="flex:1"><label>'+t('目标表名','Target table')+' <em style="color:var(--err)">*</em></label><input id="j-table" value="'+esc(j.target_table)+'" placeholder="'+esc(c.table_prefix)+(j.code||'')+'"></div>'
+    + '<div class="field" style="flex:1"><label>'+t('写入模式','Write mode')+'</label>'+segHtml('j-mode', MODE_OPTS, MODE_LBL, j.write_mode)+'</div></div>'
+    + '<div class="frow"><div class="field" style="flex:1"><label>'+t('主键列（逗号分隔）','Primary key columns (comma)')+'</label><input id="j-pk" value="'+esc((j.pk_columns||[]).join(','))+'" placeholder="FInterID"></div>'
+    + '<div class="field" style="flex:1"><label>'+t('水位源字段','Watermark field')+'</label><input id="j-wm" value="'+esc(j.watermark_column||'')+'" placeholder="FModifyDate">'
+    + '<div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px">'+(j.watermark_value?t('当前水位','Current watermark')+' '+esc(j.watermark_value):t('尚未推进','Not advanced yet'))+'</div></div></div>'
+    + '<div class="field"><label class="switch-wrap" style="display:flex;align-items:center;gap:8px"><span class="switch'+(j.empty_protect?' on':'')+'" id="j-empty" onclick="this.classList.toggle(\'on\')"><i></i></span>'
+    + t('空结果保护','Empty-result guard')+'</label></div>'
+    + '<div style="font-size:11px;color:var(--caption);margin-top:4px">'+t('系统固定追加三列：_m10_synced_at / _m10_run_id / _m10_hash（无需配置）','Three reserved columns are appended automatically')+'</div>'
+    + '</div>'
+    + '<div class="df"><button class="btn info" style="flex:1" id="j-dry">'+t('试运行（只拉不落，预览 20 行）','Dry run (fetch only, 20 rows)')+'</button><button class="btn pri" id="j-save">'+t('保存','Save')+'</button></div>';
+  document.body.appendChild(mask); document.body.appendChild(w);
+  ['j-page','j-mode'].forEach(k=>bindSeg(w,k));
+  const collect = () => {
+    const parse = (sel, label) => {
+      const raw = (w.querySelector(sel).value||'').trim();
+      if(!raw) return null;
+      try{ return JSON.parse(raw); }catch(e){ throw new Error(label+' JSON: '+e.message); }
+    };
+    const tbl = (w.querySelector('#j-table').value||'').trim() || (c.table_prefix + (w.querySelector('#j-code')?w.querySelector('#j-code').value:''));
+    return {datasource_id: connId,
+      code: (w.querySelector('#j-code')?w.querySelector('#j-code').value:j.code),
+      name: w.querySelector('#j-name').value,
+      path: w.querySelector('#j-path').value,
+      query: parse('#j-query', t('查询参数','Query')),
+      rows_path: w.querySelector('#j-rows').value.trim() || null,
+      page_mode: segVal(w,'j-page','none'),
+      page_param: parse('#j-pageparam', t('分页参数','Paging')),
+      target_table: tbl || null,
+      write_mode: segVal(w,'j-mode','replace'),
+      pk_columns: (w.querySelector('#j-pk').value||'').split(',').map(x=>x.trim()).filter(Boolean),
+      watermark_column: w.querySelector('#j-wm').value.trim() || null,
+      empty_protect: w.querySelector('#j-empty').classList.contains('on'),
+      max_rows: parseInt(w.querySelector('#j-max').value)||50000,
+      interval_minutes: parseInt(w.querySelector('#j-int').value)||0,
+      enabled: true};
+  };
+  w.querySelector('#j-dry').onclick = async function(){
+    this.textContent = t('拉取中…','Fetching…'); this.disabled = true;
+    try{
+      const body = collect();
+      const out = jobId ? await api('/api-connections/jobs/'+jobId+'/dry-run',{method:'POST'})
+                        : await api('/api-connections/dry-run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      this.textContent = t('试运行（只拉不落，预览 20 行）','Dry run (fetch only, 20 rows)'); this.disabled = false;
+      dryResult(out, jobId ? null : body);
+    }catch(e){ this.textContent = t('试运行（只拉不落，预览 20 行）','Dry run (fetch only, 20 rows)'); this.disabled = false;
+      toast(t('试运行失败','Dry run failed')+': '+e.message); }
+  };
+  w.querySelector('#j-save').onclick = async () => {
+    let body;
+    try{ body = collect(); }catch(e){ return toast(e.message); }
+    if(!body.name || !body.code || !body.path) return toast(t('名称 / code / 端点路径必填','Name, code and path are required'));
+    try{
+      if(jobId) await api('/api-connections/jobs/'+jobId,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      else await api('/api-connections/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      mask.remove(); w.remove(); toast(t('已保存','Saved')); connDetail(connId);
+    }catch(e){ toast(t('保存失败','Save failed')+': '+e.message); }
+  };
+}
+
+function dryResult(out, body){
+  const mask = document.createElement('div'); mask.className='mask'; mask.id='dry-mask';
+  const m = document.createElement('div'); m.className='modal'; m.style.width='760px';
+  const cols = out.columns||[];
+  const prevCols = cols.slice(0,8);
+  const rowsHtml = (out.preview||[]).slice(0,5).map(r=>'<tr>'+prevCols.map(c=>'<td class="code" style="max-width:150px;overflow:hidden;text-overflow:ellipsis">'+esc(String(r[c.src]==null?'—':r[c.src]))+'</td>').join('')+'</tr>').join('');
+  m.innerHTML = '<div class="mh">'+t('试运行结果','Dry run result')+'<span class="dclose" style="margin-left:auto;cursor:pointer;color:var(--label-3)" id="dry-x">✕</span></div>'
+    + '<div class="mb">'
+    + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">'
+    +   '<span class="pill '+(out.http_status===200?'st-ok':'st-warn')+'">HTTP '+esc(String(out.http_status||'—'))+'</span>'
+    +   '<span class="tag">'+(out.rows_total||0)+' '+t('行','rows')+'</span><span class="tag">'+(out.pages||1)+' '+t('页','pages')+'</span>'
+    +   '<span class="tag">'+fmtBytes(out.est_bytes||0)+'</span><span class="tag">'+cols.length+' '+t('列','columns')+'</span>'
+    +   (out.truncated?'<span class="pill st-warn">'+t('已截断','Truncated')+'</span>':'')
+    +   (out.drift?'<span class="pill st-warn" style="margin-left:auto">'+esc(out.drift)+'</span>':'')+'</div>'
+    + '<div class="code" style="font-size:11px;color:var(--caption);margin-bottom:10px;word-break:break-all">'+esc(out.url_redacted||'')+'</div>'
+    + '<div style="font-size:12px;font-weight:500;margin:12px 0 6px">'+t('推断列（前 8 列示意，全部 '+cols.length+' 列）','Inferred columns (first 8 of '+cols.length+')')+'</div>'
+    + '<div class="tblcard"><table class="tbl"><tr><th>'+t('源字段','Source')+'</th><th>'+t('目标列','Column')+'</th><th>'+t('类型','Type')+'</th><th>'+t('非空率','Filled')+'</th><th>'+t('样例','Sample')+'</th><th>'+t('备注','Note')+'</th></tr>'
+    + cols.map(c=>'<tr><td class="code">'+esc(c.src)+'</td><td class="code">'+esc(c.dst)+'</td><td>'+esc(c.type)+'</td>'
+        + '<td>'+(c.total?Math.round(100*c.nonnull/c.total):0)+'%</td>'
+        + '<td class="code" style="max-width:130px;overflow:hidden;text-overflow:ellipsis">'+esc(String(c.sample==null?'—':c.sample))+'</td>'
+        + '<td style="font-size:11px;color:'+(c.conflicts?'var(--warn)':'var(--caption)')+'">'+esc(c.kind)+(c.conflicts?' · '+t(c.conflicts+' 类值混排','mixed '+c.conflicts):'')+'</td></tr>').join('')
+    + '</table></div>'
+    + '<div style="font-size:12px;font-weight:500;margin:14px 0 6px">'+t('数据预览（前 5 行 × 8 列）','Preview (5 rows × 8 columns)')+'</div>'
+    + '<div class="tblcard" style="overflow:auto;max-height:220px"><table class="tbl"><tr>'+prevCols.map(c=>'<th>'+esc(c.dst)+'</th>').join('')+'</tr>'+(rowsHtml||'<tr><td colspan="8" style="color:var(--caption)">'+t('源返回 0 行','Source returned 0 rows')+'</td></tr>')+'</table></div>'
+    + '</div>'
+    + '<div class="mf"><button class="btn ghost" id="dry-close">'+t('关闭','Close')+'</button>'
+    + (body ? '<button class="btn pri" id="dry-save">'+t('按此建表并保存作业','Create table & save job')+'</button>' : '')+'</div>';
+  document.body.appendChild(mask); document.body.appendChild(m);
+  const close = () => { mask.remove(); m.remove(); };
+  m.querySelector('#dry-x').onclick = close; m.querySelector('#dry-close').onclick = close;
+  if(body) m.querySelector('#dry-save').onclick = async () => {
+    try{
+      const payload = Object.assign({}, body, {columns: cols});
+      const j = await api('/api-connections/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const r = await api('/api-connections/jobs/'+j.id+'/run',{method:'POST'});
+      close();
+      toast(r.ok ? t('已建表并落库 · ','Table created & landed · ')+(r.rows_written||0)+' '+t('行','rows')
+                 : t('作业已保存，落库失败：','Job saved, landing failed: ')+(r.error||''));
+      connDetail(body.datasource_id);
+    }catch(e){ toast(t('保存失败','Save failed')+': '+e.message); }
+  };
+}
+
+async function jobRun(id, btn){
+  const old = btn.textContent; btn.textContent = t('同步中…','Syncing…'); btn.disabled = true;
+  try{
+    const r = await api('/api-connections/jobs/'+id+'/run',{method:'POST'});
+    btn.textContent = old; btn.disabled = false;
+    if(r.ok) toast(t('同步完成 · ','Synced · ')+(r.rows_written||0)+' '+t('行','rows')+' · '+(r.duration_ms||0)+'ms'+(r.truncated?' · '+t('已截断','truncated'):''));
+    else if(r.inflight) toast(t('该作业正在同步中，请稍候','This job is already running'));
+    else toast(t('同步失败：','Sync failed: ')+(r.error||'')+'（'+t('旧数据保留','existing data kept')+' '+(r.rows_kept==null?'—':r.rows_kept)+' '+t('行','rows')+'）');
+  }catch(e){ btn.textContent = old; btn.disabled = false; toast(t('失败','Failed')+': '+e.message); }
+}
+async function jobToggle(id, enabled, connId){
+  await api('/api-connections/jobs/'+id+'/toggle',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:enabled})});
+  toast(enabled?t('已启用','Enabled'):t('已停用','Disabled'));
+  const host = document.querySelector('.drawer'); if(host) host.remove();
+  connDetail(connId);
+}
+async function jobDel(id, connId){
+  if(!confirm(t('确认删除该同步作业？warehouse 内数据表默认保留（可用「连带删表」勾选）。','Delete this job? The warehouse table is kept unless drop is requested.'))) return;
+  await api('/api-connections/jobs/'+id+'?drop_table=true',{method:'DELETE'}); toast(t('已删除','Deleted'));
+  const host = document.querySelector('.drawer'); if(host) host.remove();
+  connDetail(connId);
+}
+
+async function jobRuns(id){
+  const d = await api('/api-connections/jobs/'+id+'/runs?limit=50');
+  const mask = document.createElement('div'); mask.className='mask';
+  const m = document.createElement('div'); m.className='modal'; m.style.width='700px';
+  m.innerHTML = '<div class="mh">'+t('运行历史','Run history')+'<span class="dclose" style="margin-left:auto;cursor:pointer;color:var(--label-3)" id="r-x">✕</span></div>'
+    + '<div class="mb"><div class="tblcard" style="max-height:420px;overflow:auto"><table class="tbl">'
+    + '<tr><th>'+t('开始','Started')+'</th><th>'+t('触发','Trigger')+'</th><th>'+t('状态','Status')+'</th><th>'+t('行数','Rows')+'</th><th>'+t('耗时','Took')+'</th><th>'+t('说明','Detail')+'</th></tr>'
+    + (d.items||[]).map(r=>'<tr><td class="code">'+fmtDT(r.started_at)+'</td><td>'+esc({manual:t('手动','manual'),schedule:t('定时','sched'),dry_run:t('试运行','dry')}[r.trigger]||r.trigger)+'</td>'
+      + '<td><span class="pill '+(r.status==='ok'?'st-ok':r.status==='error'?'st-err':'st-warn')+'">'+esc(r.status)+'</span></td>'
+      + '<td class="code">'+(r.rows_written==null?'—':r.rows_written)+(r.truncated?' · '+t('截断','trunc'):'')+'</td>'
+      + '<td class="code">'+(r.duration_ms==null?'—':r.duration_ms+'ms')+'</td>'
+      + '<td class="code" style="font-size:11px;color:'+(r.status==='error'?'var(--err)':'var(--caption)')+';max-width:260px;white-space:normal">'+esc((r.error||r.schema_drift||r.url_redacted||'').slice(0,120))+'</td></tr>').join('')
+    + '</table></div></div><div class="mf"><button class="btn ghost" id="r-close">'+t('关闭','Close')+'</button></div>';
+  document.body.appendChild(mask); document.body.appendChild(m);
+  const close = () => { mask.remove(); m.remove(); };
+  m.querySelector('#r-x').onclick = close; m.querySelector('#r-close').onclick = close;
+}
+
+async function snapFor(jobId){
+  let items = [];
+  try{ const d = await api('/publish-entries?size=50'); items = (d.items||[]).filter(x=>x.kind!=='agent'&&x.webapp_id); }catch(e){}
+  if(!items.length) return toast(t('没有可写入的页面类发布物（小程序/应用/数据大屏）','No page-kind entries to write into'));
+  const mask = document.createElement('div'); mask.className='mask';
+  const m = document.createElement('div'); m.className='modal';
+  m.innerHTML = '<div class="mh">'+t('落库表 → 页面数据快照','Landed table → page snapshot')+'<span class="dclose" style="margin-left:auto;color:var(--label-3);cursor:pointer" id="s-x">✕</span></div>'
+    + '<div class="mb"><div class="field"><label>'+t('目标发布物','Target entry')+'</label><select id="s-entry">'
+    + items.map(x=>'<option value="'+x.webapp_id+'">'+esc(x.title)+'（'+esc(x.kind)+'）</option>').join('')+'</select></div>'
+    + '<div class="hint" style="font-size:11px;color:var(--caption)">'+t('写入 webapp_file[data] 并推进版本水位，在线页面 30s 内自动刷新；HTML 不动。','Writes webapp_file[data] and bumps the watermark; the live page refreshes within 30s without touching HTML.')+'</div></div>'
+    + '<div class="mf"><button class="btn ghost" id="s-close">'+t('取消','Cancel')+'</button><button class="btn pri" id="s-ok">'+t('生成快照','Generate')+'</button></div>';
+  document.body.appendChild(mask); document.body.appendChild(m);
+  const close = () => { mask.remove(); m.remove(); };
+  m.querySelector('#s-x').onclick = close; m.querySelector('#s-close').onclick = close;
+  m.querySelector('#s-ok').onclick = async () => {
+    try{
+      const wid = parseInt(m.querySelector('#s-entry').value);
+      const r = await api('/api-connections/jobs/'+jobId+'/snapshot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({webapp_id:wid, row_limit:500})});
+      close(); toast(t('快照已写入 · ','Snapshot written · ')+r.rows+' '+t('行','rows'));
+    }catch(e){ toast(t('失败','Failed')+': '+e.message); }
+  };
+}
+
+/* ---------- S08 API 数据表浏览器 ---------- */
+async function vApiData(){
+  head(t('API 数据表','API Data Tables'), t('warehouse 本地 SQLite · 多连接共库','warehouse local SQLite · shared across connections'),
+       '<button class="btn sm outl" onclick="vApiData()">'+t('↻ 刷新','↻ Refresh')+'</button>');
+  const v = document.getElementById('view');
+  v.innerHTML = '<div class="skel" style="height:320px"></div>';
+  let d;
+  try{ d = await api('/api-connections/tables'); }catch(e){ v.innerHTML = '<div class="empty">'+esc(e.message)+'</div>'; return; }
+  window._apiTables = d.items||[];
+  const listHtml = (d.items||[]).map(t2=>'<tr onclick="apiBrowse(\''+esc(t2.table)+'\',1)"><td style="color:var(--label);font-weight:500;cursor:pointer">'
+      + esc(t2.table)+'<div class="code" style="color:var(--caption);font-size:10.5px">'+t2.columns+' '+t('列','cols')+' · '+fmtDT(t2.last_synced_at)+'</div></td>'
+      + '<td class="code" style="text-align:right">'+(t2.rows||0).toLocaleString()+'</td></tr>').join('')
+    || '<tr><td colspan="2" style="color:var(--caption)">'+t('尚无落库表','No tables landed yet')+'</td></tr>';
+  v.innerHTML = '<div style="display:flex;gap:14px;align-items:flex-start">'
+    + '<div style="width:240px;flex:none"><div class="tblcard"><table class="tbl"><tr><th>'+t('表','Table')+'</th><th style="text-align:right">'+t('行数','Rows')+'</th></tr>'+listHtml+'</table></div>'
+    + '<div class="banner" style="font-size:11.5px">'+t('库文件','DB file')+' <b>'+fmtBytes(d.db_bytes||0)+'</b><br><span class="code" style="font-size:10px;word-break:break-all">'+esc(d.db_path||'')+'</span></div></div>'
+    + '<div style="flex:1;min-width:0" id="api-browse"><div class="empty">'+t('点左侧表名查看数据','Pick a table on the left')+'</div></div></div>';
+  if((d.items||[]).length) apiBrowse(d.items[0].table, 1);
+}
+
+async function apiBrowse(table, page){
+  const box = document.getElementById('api-browse'); if(!box) return;
+  box.innerHTML = '<div class="skel" style="height:200px"></div>';
+  const kwEl = document.getElementById('api-kw');
+  const kw = kwEl ? kwEl.value : '';
+  let d;
+  try{ d = await api('/api-connections/data?table='+encodeURIComponent(table)+'&page='+page+'&size=50&keyword='+encodeURIComponent(kw||'')); }
+  catch(e){ box.innerHTML = '<div class="empty">'+esc(e.message)+'</div>'; return; }
+  const cols = (d.columns||[]).filter(c=>!c.startsWith('_m10_'));
+  const idx = {}; (d.columns||[]).forEach((c,i)=>{ idx[c]=i; });
+  const rowsHtml = (d.rows||[]).map(r=>'<tr>'+cols.map(c=>'<td class="code" style="max-width:180px;overflow:hidden;text-overflow:ellipsis">'+esc(r[idx[c]]==null?'—':String(r[idx[c]]))+'</td>').join('')+'</tr>').join('')
+    || '<tr><td colspan="'+cols.length+'" style="color:var(--caption)">'+t('无数据','No rows')+'</td></tr>';
+  box.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">'
+    + '<b style="font-size:13px;color:var(--label)">'+esc(table)+'</b>'
+    + '<input id="api-kw" class="search" style="height:28px;min-width:170px" placeholder="'+t('过滤本表…','Filter this table…')+'" value="'+esc(kw||'')+'" onkeydown="if(event.key===\'Enter\')apiBrowse(\''+esc(table)+'\',1)">'
+    + '<button class="btn sm outl" onclick="apiBrowse(\''+esc(table)+'\',1)">'+t('过滤','Filter')+'</button>'
+    + '<span class="code" style="margin-left:auto;color:var(--caption)">SELECT * FROM '+esc(table)+' LIMIT 50</span>'
+    + '<button class="btn sm ghost" onclick="copyText(\'SELECT * FROM '+esc(table)+'\');toast(\'已复制\')">'+t('复制 SQL','Copy SQL')+'</button></div>'
+    + '<div class="tblcard" style="overflow:auto;max-height:520px"><table class="tbl"><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr>'+rowsHtml+'</table></div>'
+    + '<div style="display:flex;align-items:center;gap:8px;margin-top:10px">'
+    + '<button class="btn sm outl" '+(page<=1?'disabled':'')+' onclick="apiBrowse(\''+esc(table)+'\','+(page-1)+')">'+t('上一页','Prev')+'</button>'
+    + '<span style="font-size:11.5px;color:var(--caption)">'+t('第','Page')+' '+((d.page-1)*d.size+1)+'–'+Math.min(d.page*d.size, d.total)+' / '+d.total+' '+t('行','rows')+'</span>'
+    + '<button class="btn sm outl" '+(d.page*d.size>=d.total?'disabled':'')+' onclick="apiBrowse(\''+esc(table)+'\','+(page+1)+')">'+t('下一页','Next')+'</button></div>';
+}
+
 /* ---------- S07 视图与模板 ---------- */
 async function vViews(){
   head('视图与模板','已注册安全视图 · 发布物查询白名单');
@@ -1082,7 +1552,7 @@ async function vSystem(){
       ${kindCard('board', t('数据可视化看板 / 大屏，适合投屏展示；同为单文件 HTML。','Data dashboard / big-screen board, also single-file HTML.'), t('单文件 HTML（webapp 表）+ 预览链接','Single-file HTML + preview link'), t('「打开」直接展示；适合挂在画廊按分类浏览。','"Open" shows it; browse by category in the gallery.'))}
     </div>
     <div class="small" style="margin-top:6px;font-size:11px;color:var(--label-3);">${t('提示：编辑发布物（卡片「⋯」→ 编辑信息）里可随时改类别，只改分类口径、不动产物关联。','Tip: change kind anytime via Edit — it only relabels, never touches the artifact.')}</div>
-    <div class="kpi" style="margin-top:8px;padding:11px 15px;"><div class="small" style="font-size:12px;color:var(--label-2);line-height:1.7;"><b style="color:var(--label);">${t('数据动态更新（小程序/应用/数据大屏）','Live data updates (webapp/app/board)')}</b>——${t('页面与数据解耦，且无需页面自建轮询：打开 /webapp/{id} 时发布台自动注入数据脚本与 30s 版本轮询（水位变化自动刷新），生成的 HTML 只要读 M10_DATA_FILES[\'data\']（形状 {meta, data:<载荷>}）渲染即可。数据更新两条路：① 定时采集（详情抽屉「自动刷新」区绑定 数据源+SELECT+间隔，后台到点自动写快照，无人工）；② DSH 会话提数：ds_query 取数 → app_update(entry_id, data=新JSON)。HTML 不动，在线页面自动感知（≤1MB/次，版本留痕）。','Pages and data are decoupled with no self-bootstrap needed: serving /webapp/{id} auto-injects the data script and a 30s watermark poll (auto refresh); generated HTML just reads the data key of M10_DATA_FILES (shape {meta, data}). Two refresh paths: 1) scheduled collection via the drawer "Auto refresh" panel (datasource + SELECT + interval, hands-free); 2) DSH session: ds_query → app_update(entry_id, data=JSON). HTML untouched, live pages pick it up automatically.')}</div></div>
+    <div class="kpi" style="margin-top:8px;padding:11px 15px;"><div class="small" style="font-size:12px;color:var(--label-2);line-height:1.7;"><b style="color:var(--label);">${t('数据动态更新（小程序/应用/数据大屏）','Live data updates (webapp/app/board)')}</b>——${t('页面与数据解耦，且无需页面自建轮询：打开 /webapp/{id} 时发布台自动注入数据脚本与 30s 版本轮询（水位变化自动刷新），生成的 HTML 只要读 M10_DATA_FILES[\'data\']（形状 {meta, data:<载荷>}）渲染即可。数据更新三条路：① 定时采集（详情抽屉「自动刷新」区绑定 数据源+SELECT+间隔，后台到点自动写快照，无人工）；② API 落库（左侧「API 连接」配好服务器接口 → 同步作业把 JSON 落到本地 warehouse SQLite → 再按①采集或③写快照）；③ DSH 会话提数：ds_query / api_query 取数 → app_update(entry_id, data=新JSON)。HTML 不动，在线页面自动感知（≤1MB/次，版本留痕）。','Pages and data are decoupled with no self-bootstrap needed: serving /webapp/{id} auto-injects the data script and a 30s watermark poll (auto refresh); generated HTML just reads the data key of M10_DATA_FILES (shape {meta, data}). Three refresh paths: 1) scheduled collection via the drawer "Auto refresh" panel (datasource + SELECT + interval, hands-free); 2) API landing via "API Connections" (server API → sync jobs → local warehouse SQLite, then collect as in 1); 3) DSH session: ds_query / api_query → app_update(entry_id, data=JSON). HTML untouched, live pages pick it up automatically.')}</div></div>
     <div style="font-size:13px;font-weight:600;color:var(--label);margin:16px 0 8px;">${t('发布方法（按类别详解）','How to publish, by kind')}</div>
     <div class="kpi" style="padding:13px 15px;">
       <div class="small" style="font-size:12px;color:var(--label-2);line-height:1.8;">${t('入口对四类通用，任选其一：① DSH 会话发布（主路径，说一句话）；② MCP 工具 app_publish（程序化，三写事务+审计留痕）；③ 左侧「发布管理」页人工兜底。差异在产物参数：智能体要提示词不要 HTML；页面三类要完整 HTML，可选 data=数据快照（JSON ≤1MB）实现「页面不动、数据动」。','Entries are the same for all kinds: 1) DSH session (main path); 2) MCP app_publish; 3) manual fallback. Payload differs: agents need prompts; pages need full HTML plus an optional data snapshot (JSON ≤1MB) for page-static, data-live updates.')}</div>
@@ -1191,7 +1661,8 @@ const VIEWS = {
   system: vSystem,
   taxonomy: vTaxonomy,
   datasources: vDatasources,
-
+  apiconn: vApiConn,
+  apidata: vApiData,
   kb: vKb,
   logs: vLogs,
 };

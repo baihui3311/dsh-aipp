@@ -10,6 +10,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     agents,
+    api_connections,
     apps,
     audit,
     catalog,
@@ -38,6 +39,7 @@ router.include_router(orgs.router)
 router.include_router(sysconfigs.router)
 router.include_router(webapps.router)
 router.include_router(webapp_refresh.router)
+router.include_router(api_connections.router)
 router.include_router(sys_catalog.router)
 router.include_router(i18n.router)
 router.include_router(memory.router)

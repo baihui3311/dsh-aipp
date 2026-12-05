@@ -31,9 +31,11 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """产物页定时采集线程（自动化任务）：30s 一轮扫描 webapp_refresh_task 到点任务。
+    """后台采集线程：30s 一轮，串行跑「产物页数据刷新」与「API 同步作业」两类到点任务。
 
-    线程持有独立 SessionLocal（与请求池隔离）；异常只记日志不退出循环。
+    单线程串行是刻意的：两类任务都写 SQLite（应用库 / warehouse），并发写会撞
+    busy_timeout 后 database is locked；线程持有独立 SessionLocal（与请求池隔离），
+    异常只记日志不退出循环。
     """
     import threading
     import time as _time
@@ -42,10 +44,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
     def _collector_loop() -> None:
         from app.core.database import SessionLocal as _SL
+        from app.services import api_sync_service as _api
         from app.services import webapp_refresh_service as _wrs
 
         _wrs.ensure_ddl(_SL())
-        logger.info("产物页定时采集线程已启动（30s 扫描周期）")
+        _api.ensure_ddl(_SL())
+        logger.info("采集线程已启动（30s 扫描周期：产物页刷新 + API 同步）")
         while not stop.is_set():
             try:
                 db = _SL()
@@ -53,10 +57,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                     outcomes = _wrs.run_due(db)
                     for o in outcomes:
                         logger.info("采集任务 %s -> %s", o["task_id"], "ok" if o.get("ok") else o.get("error", "")[:120])
+                    for o in _api.run_due(db):
+                        logger.info("API 作业 %s -> %s", o.get("code"), "ok" if o.get("ok") else o.get("error", "")[:120])
                 finally:
                     db.close()
             except Exception:
-                logger.exception("产物页定时采集轮询异常")
+                logger.exception("采集轮询异常")
             stop.wait(30)
 
     t = threading.Thread(target=_collector_loop, name="webapp-refresh-collector", daemon=True)
