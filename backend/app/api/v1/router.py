@@ -15,6 +15,7 @@ from app.api.v1 import (
     audit,
     catalog,
     datasources,
+    discovery,
     i18n,
     kb,
     kb_folder,
@@ -30,6 +31,7 @@ from app.api.v1 import (
 router = APIRouter()
 router.include_router(catalog.router)
 router.include_router(datasources.router)
+router.include_router(discovery.router)
 router.include_router(audit.router)
 router.include_router(agents.router)
 router.include_router(apps.router)

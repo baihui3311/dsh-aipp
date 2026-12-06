@@ -229,6 +229,22 @@
   .hscroll{overflow-x:auto;overflow-y:hidden;}
   .hscroll table.tbl{min-width:max-content;width:auto;}
   .hscroll table.tbl td{max-width:210px;}
+/* ---------- 发现（网站连接） ---------- */
+  .disc-tb{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--sidebar);border:1px solid var(--line-2);border-bottom:none;border-radius:12px 12px 0 0;white-space:nowrap;overflow:hidden;}
+  .disc-url{flex:1;min-width:0;font-family:var(--code);font-size:12px;color:var(--label-2);background:#fff;border:1px solid var(--line-2);border-radius:8px;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .disc-vp{border:1px solid var(--line-2);border-top:none;border-radius:0 0 12px 12px;background:#fff;height:calc(100vh - 218px);min-height:420px;display:flex;}
+  .disc-vp iframe{flex:1;border:0;width:100%;height:100%;}
+  .disc-center{margin:auto;text-align:center;max-width:470px;padding:20px;}
+  .disc-center .art{font-size:38px;}
+  .disc-center h4{margin:10px 0 4px;font-size:14.5px;}
+  .disc-center p{font-size:12px;color:var(--label-3);margin:0 0 6px;text-align:left;}
+  .disc-form{max-width:520px;margin:38px auto 0;text-align:center;}
+  .disc-form .art{font-size:40px;}
+  .disc-form h4{margin:10px 0 4px;font-size:15px;}
+  .disc-form .lead{font-size:12.5px;color:var(--label-3);margin:0 0 16px;}
+  .disc-form .btnrow{display:flex;gap:10px;margin-top:16px;}
+  .ib{width:30px;height:30px;flex:none;border-radius:8px;border:1px solid var(--line-2);background:#fff;display:flex;align-items:center;justify-content:center;color:var(--label-2);font-size:13px;cursor:pointer;}
+  .ib:hover{color:var(--ds);border-color:var(--ds);}
 </style>
 </head>
 <body>
@@ -283,6 +299,7 @@ const NAV = [
   {cap:'发布', capEn:'PUBLISH'},
   {id:'gallery', en:'Gallery', name:'发布画廊', icon:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'},
   {id:'publish', en:'Publishing', name:'发布管理', icon:'<path d="M4 6h16M4 12h16M4 18h10"/>'},
+  {id:'discover', en:'Discovery', name:'发现', icon:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5 13 13l-4.5 2.5L11 11z"/>'},
   {cap:'数据与配置', capEn:'DATA & CONFIG'},
   {id:'taxonomy', en:'Categories', name:'分类与菜单', icon:'<path d="M4 5h7v5H4zM13 5h7v5h-7zM4 14h7v5H4zM13 14h7v5h-7z"/>'},
   {id:'datasources', en:'Data Sources', name:'数据源', icon:'<ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'},
@@ -1827,6 +1844,7 @@ document.addEventListener('keydown', ev=>{
 const VIEWS = {
   gallery: vGallery,
   publish: vPublish,
+  discover: vDiscover,
   stats: vStats,
   system: vSystem,
   taxonomy: vTaxonomy,
@@ -1836,6 +1854,87 @@ const VIEWS = {
   kb: vKb,
   logs: vLogs,
 };
+
+/* ---------- 发现（网站连接配置）：首次配置 → 默认内嵌展示 → 可改网址 ---------- */
+async function vDiscover(){
+  let cfg = {url:null, note:null};
+  try{ cfg = await api('/discovery/config'); }catch(e){}
+  if(!cfg.url){ discRenderForm(null, null); return; }
+  discRenderBrowse(cfg.url, cfg.note);
+}
+function discHead(url, note){
+  head(t('发现','Discovery'), (note||url) ? (t('已连接：','Connected: ')+(note||url)) : t('配置一个常用网站，之后在这里直接打开它','Pin a website and open it right here'));
+}
+function discRenderForm(url, note){
+  const isEdit = url != null;
+  discHead(url||'', note||'');
+  const v = document.getElementById('view');
+  v.innerHTML = `<div class="disc-form">
+    <div class="art">🧭</div>
+    <h4>${isEdit?t('修改网站','Edit website'):t('还没有配置网站','No website configured')}</h4>
+    <p class="lead">${isEdit?t('保存后立即生效，旧网址不留历史','Takes effect immediately; the old URL is not kept'):t('填一个常用网址（ERP 门户 / 看板 / 内部系统），保存后这里会直接展示它','Pin a website (ERP portal / dashboard / internal system); it renders right here after saving')}</p>
+    <div class="field" style="text-align:left;"><label>${t('网站地址','Website URL')}</label>
+      <input id="disc-url" class="code" value="${esc(url!=null?url:'https://')}" placeholder="${t('例如 https://erp.example.com','e.g. https://erp.example.com')}" style="width:100%;box-sizing:border-box;border:1px solid var(--line-4);border-radius:10px;padding:9px 12px;font-size:13px;">
+      <div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px;">${t('支持 http/https，最长 500 字符；不带协议时自动补 https://','http/https only, up to 500 chars; https:// is added when omitted')}</div>
+    </div>
+    <div class="field" style="text-align:left;"><label>${t('备注（可选）','Note (optional)')}</label>
+      <input id="disc-note" value="${esc(note||'')}" placeholder="${t('例如 MES 报工看板','e.g. MES dashboard')}" style="width:100%;box-sizing:border-box;border:1px solid var(--line-4);border-radius:10px;padding:9px 12px;font-size:13px;">
+      <div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px;">${t('仅用于页头副标题与悬停提示，最长 64 字','Shown as the subtitle only, up to 64 chars')}</div>
+    </div>
+    <div class="btnrow"><button class="btn pri" style="flex:1" id="disc-save">${t('保存并打开','Save & open')}</button>${isEdit?`<button class="btn ghost" id="disc-cancel">${t('取消','Cancel')}</button>`:''}</div>
+  </div>`;
+  v.querySelector('#disc-save').onclick = discSave;
+  const cx = v.querySelector('#disc-cancel');
+  if(cx) cx.onclick = () => vDiscover();
+}
+async function discSave(){
+  const urlEl = document.getElementById('disc-url');
+  const noteEl = document.getElementById('disc-note');
+  if(!urlEl) return;
+  const body = JSON.stringify({url: urlEl.value.trim(), note: (noteEl&&noteEl.value.trim())||null});
+  try{
+    await api('/discovery/config', {method:'PUT', headers:{'Content-Type':'application/json'}, body});
+    toast(t('已保存','Saved'));
+    vDiscover();
+  }catch(e){ toast((e.message||String(e)).slice(0,120)); }
+}
+function discRenderBrowse(url, note){
+  discHead(url, note);
+  const v = document.getElementById('view');
+  v.innerHTML = `<div class="disc-tb">
+      <span class="disc-url" id="disc-show" title="${esc(url)}">${esc(url)}</span>
+      <button class="ib" id="disc-refresh" title="${t('刷新','Reload')}">⟳</button>
+      <button class="ib" id="disc-open" title="${t('在新标签打开','Open in new tab')}">↗</button>
+      <button class="ib" id="disc-edit" title="${t('修改配置','Edit URL')}">✎</button>
+    </div>
+    <div class="disc-vp" id="disc-vp"><div class="skel" style="height:80px;width:60%;margin:auto;"></div></div>`;
+  v.querySelector('#disc-refresh').onclick = () => discLoad(url, note);
+  v.querySelector('#disc-open').onclick = () => window.open(url, '_blank');
+  v.querySelector('#disc-edit').onclick = () => discRenderForm(url, note);
+  discLoad(url, note);
+}
+async function discLoad(url, note){
+  const vp = document.getElementById('disc-vp');
+  if(!vp) return;
+  vp.innerHTML = '<div class="skel" style="height:80px;width:60%;margin:auto;"></div>';
+  let pr = {embeddable:true, reason:'probe_failed'};
+  try{ pr = await api('/discovery/probe?url='+encodeURIComponent(url)); }catch(e){}
+  const vp2 = document.getElementById('disc-vp');
+  if(!vp2) return;
+  if(pr.embeddable){
+    vp2.innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer-when-downgrade" title="${esc(note||url)}"></iframe>`;
+  } else {
+    vp2.innerHTML = `<div class="disc-center">
+      <div class="art">🛡️</div>
+      <h4>${t('该网站禁止被其它页面内嵌','This website refuses to be framed')}</h4>
+      <p>${t('目标站返回了帧安全策略（X-Frame-Options / CSP frame-ancestors），这是网站自身的安全策略，发布台不会绕过它。','The target site sent a frame security policy (X-Frame-Options / CSP frame-ancestors). The Publisher does not bypass it.')}</p>
+      <div style="margin:6px 0 12px;white-space:nowrap;"><span class="pill st-off">${t('HTTP','HTTP')} ${pr.http_status??'—'}</span> <span class="pill st-err">${esc(pr.reason||'')}</span></div>
+      <div style="display:flex;gap:10px;"><button class="btn pri" style="flex:1" id="disc-open2">${t('在新标签打开','Open in new tab')}</button><button class="btn ghost" id="disc-retry">${t('重试','Retry')}</button></div>
+    </div>`;
+    vp2.querySelector('#disc-open2').onclick = () => window.open(url, '_blank');
+    vp2.querySelector('#disc-retry').onclick = () => discLoad(url, note);
+  }
+}
 
 /* ---------- 启动：hash 路由 + 主题 + 健康脚注 ---------- */
 (function boot(){
