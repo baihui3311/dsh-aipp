@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-aipp",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "AI 工作发布台（M10 Publisher）DSH 伴侣包：把 DSH 会话生成的智能体/小程序/应用/数据大屏发布成卡片，并支持 API 连接落库本地 SQLite。提供 17 个 MCP 工具（发布 5 + 数据知识 9 + API 落库 3），无独立界面，配合 M10 Publisher 使用。",
   "private": false,
   "type": "module",
@@ -32,7 +32,6 @@
     "server/",
     "client.js",
     "locale/",
-    "presets/",
     "glue/",
     "install.ps1",
     "cordis.patch.yml",
@@ -44,8 +43,7 @@
   "dsh": {
     "bundle": {
       "patch": [
-        "./cordis.patch.yml",
-        "./presets/aipp-dsh-inventoryagent.patch.yml"
+        "./cordis.patch.yml"
       ]
     },
     "client": {

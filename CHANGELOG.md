@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.12 - 2026-12-07
+
+- fix: 智能体预设 aipp-dsh-inventoryagent 从声明式 bundle patch 迁移到 server/index.js
+  编程注册（inject ['agentPresets'] + ctx.effect 生命周期），消除与官方 dsh-web-app 层的
+  @deepseek-ai/dsh-agent-preset 跨层重名（dshmarket 诊断页「同名插件」提示）。
+  预设 id/order/plugins 不变，功能无损；presets/ 目录与声明式 patch 一并移除，
+  谨防与编程注册并存触发 Duplicate agent preset。
+
 ## 0.1.11 - 2026-12-05
 
 - **真实数据全量回归**：pytest 65 例 + 三轮 78 项全绿；修复 POST 取数、审核 500、分类兜底、sqlite 数据源、状态口径等问题。
