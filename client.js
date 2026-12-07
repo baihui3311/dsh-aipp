@@ -5,6 +5,8 @@ window.__ModuleLoader__.load({
 		var exports = module.exports;
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 		const react = require("react");
+		const useState = react.useState;
+		const useEffect = react.useEffect;
 		const NS = "dsh-plugin-aipp";
 		const PANEL_ID = "m10-publisher";
 		// 默认 8010：8000 是金蝶 K3Cloud ManageSite（创建/注册 管理中心）的默认端口，
@@ -17,7 +19,47 @@ window.__ModuleLoader__.load({
 				react.createElement("rect", { x: 2, y: 2, width: 60, height: 60, rx: 14, fill: "#0A0A0A" }),
 				react.createElement("path", { d: "M14 48 L26 22 L36 42 L44 26 L52 48 Z", fill: "#ffffff" }));
 		}
+		// 面板三态：probing（探活中）→ ok（内嵌发布台）/ down（后端不可达：失败卡 + 重试）。
+		// 探活 = no-cors fetch /health：任何 HTTP 响应（含 404）都算可达；连接拒绝/超时判不可达。
+		const pad = { height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#F5F6F7" };
+		const card = { background: "#fff", borderRadius: 14, padding: "22px 26px", maxWidth: 520, textAlign: "center", border: "1px solid rgba(0,0,0,.08)" };
 		function PublisherFrame() {
+			const [state, setState] = useState("probing");
+			const [attempt, setAttempt] = useState(0);
+			useEffect(() => {
+				let alive = true;
+				const ctrl = new AbortController();
+				const timer = setTimeout(() => ctrl.abort(), 4000);
+				setState("probing");
+				fetch(PUBLISHER_URL + "health", { mode: "no-cors", signal: ctrl.signal })
+					.then(() => { if (alive) setState("ok"); })
+					.catch(() => { if (alive) setState("down"); })
+					.finally(() => clearTimeout(timer));
+				return () => { alive = false; ctrl.abort(); clearTimeout(timer); };
+			}, [attempt]);
+			if (state === "probing") {
+				return react.createElement("div", { style: pad },
+					react.createElement("div", { style: { fontSize: 13, color: "#61666B" } },
+						"正在连接 M10 发布台（127.0.0.1:8010）…"));
+			}
+			if (state === "down") {
+				return react.createElement("div", { style: pad },
+					react.createElement("div", { style: card },
+						react.createElement("div", { style: { fontSize: 30 } }, "🔌"),
+						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600, margin: "10px 0 4px" } },
+							"M10 发布台后端未启动或不可达"),
+						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", textAlign: "left", lineHeight: 1.7 } },
+							"后端地址：", react.createElement("code", null, PUBLISHER_URL), react.createElement("br"),
+							"· 在仓库根目录执行 ", react.createElement("code", null, "scripts\\deploy_publisher.ps1"),
+							"（clone+安装+后台启动 一条龙）；", react.createElement("br"),
+							"· 或手动：", react.createElement("code", null, "backend\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010"), "；",
+							react.createElement("br"),
+							"· 指向其它实例：宿主页面注入 ", react.createElement("code", null, "window.__M10_PUBLISHER_URL__"), "。"),
+						react.createElement("button", {
+							onClick: () => setAttempt(attempt + 1),
+							style: { marginTop: 14, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }
+						}, "重试")));
+			}
 			return react.createElement("iframe", {
 				src: PUBLISHER_URL,
 				title: "M10 工作发布台",

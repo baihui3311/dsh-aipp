@@ -20,3 +20,6 @@ Write-Host "[dsh-aipp] 让本插件可用（任选其一）："
 Write-Host "[dsh-aipp]   1. 重启 DSH 宿主——launcher 按默认路径探测到本目录；"
 Write-Host "[dsh-aipp]   2. 或设置环境变量 M10_PUBLISHER_HOME=$Root 后重启 DSH。"
 Write-Host "[dsh-aipp] 验证：新建 DSH 会话，说「列出可发布分类」（走 list_categories 工具）。"
+Write-Host "[dsh-aipp] 注册后端开机自启（Windows 计划任务，失败自动重试；失败不影响安装）："
+& powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\local_service.ps1") -Action install
+if ($LASTEXITCODE -ne 0) { Write-Host "[dsh-aipp] 自启注册失败（可手动：scripts\local_service.ps1 -Action install）" }

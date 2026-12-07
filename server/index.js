@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 const pkgRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 
 export const name = 'dsh-plugin-aipp'
-export const version = '0.1.12'
+export const version = '0.1.13'
 export const kind = 'publisher-companion'
 // 注入 agentPresets 服务：预设注册由声明式 bundle patch（presets/aipp-dsh-inventoryagent.patch.yml，
 // 0.1.11 及以前）迁移到这里的编程注册 —— 该声明式行的 name 字段是 @deepseek-ai/dsh-agent-preset，

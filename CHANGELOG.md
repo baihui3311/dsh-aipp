@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.13 - 2026-12-07
+
+- fix(P0): 干净机器安装修复——恢复 init_db.py/check_seed.py 依赖的 scripts/precheck_009_skill.py
+  与 scripts/selfcheck_spec.py（瘦身 bee6068 误删，ModuleNotFoundError）；实测冷启动
+  （空库 init_db 0 退出 + check_seed 252/252）。
+- fix(P0): 新增 kb_folder 建表 DDL——scripts/ddl/076（init_db 自动执行）+ scripts/ddl_sqlite/061
+  镜像；修复发布台「知识库」页 no such table: kb_folder 500；EXPECTED_TABLES 自动纳入。
+- feat(P1): client.js 发布台面板三态——探活中/已连接内嵌/后端不可达失败卡（原因+重试+排查提示），
+  不再白屏。
+- feat(P2): 后端自启产品化——start_backend.cmd 幂等启动器（5 环境变量固化 + 8010 探测）+
+  scripts/local_service.ps1（计划任务 install/uninstall/status）+ install.ps1 安装末尾自动注册。
+- fix(P3): 演示文档源文件改 ASCII 名 kb_demo.docx（Windows tar 解包中文文件名 GBK 乱码），
+  落库展示名不变（平台使用说明.docx）。
+
 ## 0.1.12 - 2026-12-07
 
 - fix: 智能体预设 aipp-dsh-inventoryagent 从声明式 bundle patch 迁移到 server/index.js

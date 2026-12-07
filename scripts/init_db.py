@@ -46,7 +46,7 @@
       kb:manage 权限点 + r_admin 授权 + dev-kb 菜单（sort=4，dev-apikeys 顺延 5）
       + 演示库「平台使用说明」+ general-agent 演示绑定，第 6 章全量）
   15. ensure_kb_demo_doc()：演示 docx「拷贝+建行」（D7-20④：按演示库 id+file_name
-      判存在幂等 → 拷贝 scripts/assets/kb_demo/平台使用说明.docx 至
+      判存在幂等 → 拷贝 scripts/assets/kb_demo/kb_demo.docx 至
       kb_files/{base_id}/{doc_id}_平台使用说明.docx + INSERT kb_doc 行
       file_ext='docx'/sha256 实测/parse_status='pending'/uploaded_by=NULL；
       storage_path 存相对 kb_files 根的正斜杠相对路径）
@@ -187,6 +187,7 @@ DDL_055_FILE = SCRIPT_DIR / "ddl" / "055_runtime_queue_ddl.sql"
 DDL_056_FILE = SCRIPT_DIR / "ddl" / "056_work_item_ddl.sql"
 DDL_060_FILE = SCRIPT_DIR / "ddl" / "060_agent_task_write_ddl.sql"
 DDL_075_FILE = SCRIPT_DIR / "ddl" / "075_publisher_ddl.sql"
+DDL_076_FILE = SCRIPT_DIR / "ddl" / "076_kb_folder_ddl.sql"
 SEED_056_FILE = SCRIPT_DIR / "seed" / "056_work_item_seed.sql"
 SEED_057_FILE = SCRIPT_DIR / "seed" / "057_work_item_menu_seed.sql"
 SEED_058_FILE = SCRIPT_DIR / "seed" / "058_menu_rename_tasks_seed.sql"
@@ -201,7 +202,9 @@ SEED_039_FILE = SCRIPT_DIR / "seed" / "039_category_manage_seed.sql"
 SKILL_DEMO_ASSET_DIR = SCRIPT_DIR / "assets" / "skills" / "iter10-demo-skill"
 SKILL_DEMO_CODE = "iter10-demo-skill"
 SKILL_DEMO_INSTALL_REL = "skills/iter10-demo-skill/"
-KB_DEMO_DOCX = SCRIPT_DIR / "assets" / "kb_demo" / "平台使用说明.docx"
+# 源文件改用 ASCII 文件名：Windows tar.exe 解包中文文件名会 GBK 乱码（报告 §5 P3）；
+# 落库的展示名仍为 KB_DEMO_FILE_NAME（平台使用说明.docx），不受影响
+KB_DEMO_DOCX = SCRIPT_DIR / "assets" / "kb_demo" / "kb_demo.docx"
 KB_DEMO_BASE_NAME = "平台使用说明"
 KB_DEMO_FILE_NAME = "平台使用说明.docx"
 
@@ -1609,6 +1612,7 @@ def main() -> int:
         ("DDL-056 工作项与准入（work_item + admission_rule + admission_log）", DDL_056_FILE),
         ("DDL-060 对话注册定时任务单点闸（agent.task_write_enabled 扩列）", DDL_060_FILE),
         ("DDL-075 发布台（app_entry 扩列 + publish_log/tool_call_log）", DDL_075_FILE),
+        ("DDL-076 知识库文件夹链接（kb_folder 表 + (tenant,name) 唯一约束）", DDL_076_FILE),
         ("SEED-056 预警准入默认 observe 规则（影子决策，不自动执行）", SEED_056_FILE),
         ("SEED-057 工作项管理面菜单（dev-workitems 挂 task:manage，/dev/workitems）", SEED_057_FILE),
         ("SEED-058 菜单改名（dev-tasks 任务管理→任务运行记录，中英+i18n 同步）", SEED_058_FILE),
