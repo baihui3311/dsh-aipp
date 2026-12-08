@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16 - 2026-12-08
+
+- docs: 工具数量口径统一 14 → 17（README / launcher.mjs / locale zh+en 市场描述）；
+  市场与 README 描述补齐新功能：「发现」自定义网站入口、API 连接落库（服务器 JSON →
+  本地 SQLite 仓库，多连接共库）。
+
 ## 0.1.15 - 2026-12-08
 
 - fix(P1): MCP 挂载去 node 化——cordis.patch.yml 直连 Publisher .venv Python

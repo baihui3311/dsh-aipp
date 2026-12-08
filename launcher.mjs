@@ -3,7 +3,7 @@
  * dsh-aipp MCP stdio launcher。
  *
  * 本插件是 M10 Publisher（AI 工作发布台）的 DSH 伴侣包：MCP 工具实际由
- * M10 Publisher 的 MCP stdio 服务器（app.mcp_stdio，14 个工具）提供，
+ * M10 Publisher 的 MCP stdio 服务器（app.mcp_stdio，17 个工具）提供，
  * 本 launcher 负责定位 Publisher 安装目录并拉起它（stdio 直通）。
  *
  * 探测顺序：
@@ -64,7 +64,7 @@ const found = candidateList().find((c) => isPublisherHome(c.dir));
 if (!found) {
   console.error(TAG + ' 未找到 M10 Publisher 安装目录。');
   console.error(TAG + ' 本插件是 M10 Publisher（AI 工作发布台）的 DSH 伴侣包：');
-  console.error(TAG + ' 14 个 MCP 工具实际由 M10 Publisher 提供，需要先安装 Publisher 后本插件才有可用功能。');
+  console.error(TAG + ' 17 个 MCP 工具实际由 M10 Publisher 提供，需要先安装 Publisher 后本插件才有可用功能。');
   console.error(TAG + ' 处理方式（任选其一）：');
   console.error(TAG + '   1. 按 https://github.com/baihui3311/dsh-aipp 的 README 完成前置安装');
   console.error(TAG + '      （克隆仓库后运行根目录 install.ps1，会创建 .venv 与 data/m10agent.db）；');

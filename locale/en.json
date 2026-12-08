@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "AI Work Publisher (dsh-aipp)",
-    "description": "Publish agents, mini-apps, apps and dashboards generated in DSH sessions as cards: publish gallery, category management, online/offline with audit trail, data-source read-only queries and local-folder knowledge base. Requires M10 Publisher installed first (this plugin provides 14 MCP tools, no standalone UI)."
+    "description": "Publish agents, mini-apps, apps and dashboards generated in DSH sessions as cards: publish gallery, category management, online/offline with audit trail, data-source read-only queries, local-folder knowledge base, a configurable \"Discovery\" website entry, plus API connections landing server JSON into a local SQLite warehouse. Requires M10 Publisher installed first (this plugin provides 17 MCP tools, no standalone UI)."
   }
 }
