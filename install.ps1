@@ -1,4 +1,7 @@
-﻿# dsh-aipp：前置安装 M10 Publisher（AI 工作发布台）。
+﻿param(
+  [switch]$Light   # 透传给 scripts\local_install.ps1（轻量清单，无 torch/嵌入）
+)
+# dsh-aipp：前置安装 M10 Publisher（AI 工作发布台）。
 # 在本仓库根目录执行；安装到当前目录（不写死任何盘符）。
 # 说明：本插件是 M10 Publisher 的 DSH 伴侣包——MCP 工具由 Publisher 提供，
 #       需要先完成 Publisher 前置安装（.venv + data/m10agent.db）。
@@ -6,7 +9,7 @@ $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
 
 Write-Host "[dsh-aipp] 前置安装 M10 Publisher 到：$Root"
-& powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\local_install.ps1")
+& powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\local_install.ps1") $(if ($Light) { "-Light" })
 if ($LASTEXITCODE -ne 0) { throw "[dsh-aipp] M10 Publisher 前置安装失败（见上方日志）。" }
 
 Write-Host ""

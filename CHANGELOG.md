@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.15 - 2026-12-08
+
+- fix(P1): MCP 挂载去 node 化——cordis.patch.yml 直连 Publisher .venv Python
+  （!!js 探测链定位 Publisher 根：M10_PUBLISHER_HOME → 本包 m10-publisher.home →
+  常见盘符；零机器绝对路径），无 node 的机器 17 个工具不再全灭；launcher.mjs 保留备用。
+  （env 固化 APP_DB_KIND/M10_ALLOW_DEV_JWT_SECRET/PYTHONIOENCODING/NO_PROXY；
+  APP_DB 路径由 config.py REPO_ROOT 锚定，M10_EXPORTS_DIR 相对 cwd=backend。）
+- fix(P2): 脚本兼容性三修（zhang 机器实测）——start_backend.cmd 纯 ASCII（cmd OEM 936
+  解析 UTF-8 中文注释炸成命令）；local_service.ps1 $action/$Action 同名冲突改 $taskAction、
+  RunLevel 枚举 LeastPrivilege→Limited（PS 5.1）；探活重定向 nul→日志文件（部分环境
+  >/dev/null 解析失败污染退出码）。
+- feat(P3): local_install.ps1 Python 3.12 探测扩展——候选逐一实测版本（PATH python/
+  py -3.12/py -0p（含 uv/Astral 托管）/uv python find/常见目录 glob）；新增 -Light
+  开关装 requirements-ci.txt 轻量清单（~300MB，向量检索降级关键词）。
+
 ## 0.1.14 - 2026-12-07
 
 - fix(P0): 预设注册 effect 改回调式——0.1.13 的同步生成器 yield 了 async register 的

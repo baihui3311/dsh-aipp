@@ -1,20 +1,18 @@
 # dsh-aipp patch 层：把本包载入宿主，并按官方形态挂载 MCP stdio 服务器。
 #
 # 入口一（aipp）：loader 条目本身。让 client 半区（左侧菜单「M10 工作发布台」）
-#   进入 boot graph，并使 presets/ 的智能体预设随 bundle patch 生效。
-#   服务器逻辑见 server/index.js（apply 为空——本宿主不存在 mcpManager 服务，
-#   0.1.1/0.1.2 的 ctx.mcpManager.register 自注册方案已作废）。
+#   进入 boot graph，预设由 server/index.js 编程注册（0.1.12 起声明式行已移除）。
 #
-# 入口二（aipp-mcp）：@deepseek-ai/dsh-mcp-client 实例（官方推荐挂载形态，
-#   参见宿主 cordis-plugin-development 技能 templates/mcp）。stdio 由包内
-#   launcher.mjs 拉起 M10 Publisher 的 app.mcp_stdio（14 工具）。
-#   launcher 路径用 !!js 表达式在激活时求值：profileContext.dir 是本 profile
-#   安装目录，marketplace/link 安装都在其 node_modules 下；表达式取不到时
-#   回退相对路径（等价 0.1.0 行为，找不到 Publisher 不拖垮宿主）。
+# 入口二（aipp-mcp）：@deepseek-ai/dsh-mcp-client 实例（官方推荐挂载形态）。
+#   0.1.15 起 stdio 直连 Publisher 的 .venv Python——不再 command: 'node'：
+#   DSH 桌面版 runtime/bin/node 是依赖 DSH_DESKTOP_NODE_EXECUTABLE 的 sh shim，
+#   dsh-mcp-client 子进程清洗环境后该变量丢失，无 node 的机器上 17 个工具全部不可达
+#   （报告 Issue 2）。探测链与 launcher.mjs 同款（M10_PUBLISHER_HOME → 本包
+#   m10-publisher.home → 常见盘符默认路径），取不到时回退 PATH 的 python（降级不拖垮宿主）。
 #
-# 前置：本插件是 M10 Publisher（AI 工作发布台）的伴侣包——MCP 工具实际由
-#       Publisher 提供，需先完成 Publisher 前置安装（见 README「前置安装」，
-#       或环境变量 M10_PUBLISHER_HOME 指向 Publisher 安装目录）。
+# 环境说明：APP_DB_PATH / M10_EXPORTS_DIR 无需绝对路径——config.py 相对路径按
+#   REPO_ROOT（config.py 自身位置锚定）解析；M10_EXPORTS_DIR 例外按 CWD 解析，
+#   故给 cwd=backend 下的相对值 ../work/exports。
 # 红线：patch env 只放非敏感项；仓库内零机器绝对路径；
 #       数据源口令永不出 M10 侧 DPAPI（项目红线）。
 
@@ -26,8 +24,19 @@
       config:
         serverName: m10
         transport: stdio
-        command: 'node'
+        command: !!js >-
+          (() => { const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const okHome = (d) => d && fs.existsSync(path.join(d, 'backend', 'app', 'main.py')); const pyOf = (d) => fs.existsSync(path.join(d, '.venv', 'Scripts', 'python.exe')) ? path.join(d, '.venv', 'Scripts', 'python.exe') : path.join(d, '.venv', 'bin', 'python'); const cands = []; const home = (process.env.M10_PUBLISHER_HOME || '').trim(); if (home && home.toLowerCase() !== 'off') cands.push(home); try { const cfg = path.join(profileContext.dir, 'node_modules', 'dsh-plugin-aipp', 'm10-publisher.home'); if (fs.existsSync(cfg)) { const v = fs.readFileSync(cfg, 'utf8').trim(); if (v) cands.push(v); } } catch (e) {} for (const drv of ['C', 'D', 'E', 'F', 'G']) cands.push(drv + ':' + path.sep + 'M10-Publisher'); try { cands.push(path.join(process.env.USERPROFILE || process.env.HOME || '', 'M10-Publisher')); } catch (e) {} const found = cands.find(okHome); return found ? pyOf(found) : 'python'; })()
         args:
-          - !!js >-
-            (() => { try { return process.getBuiltinModule('node:fs').realpathSync(process.getBuiltinModule('node:path').join(profileContext.dir, 'node_modules', 'dsh-plugin-aipp', 'launcher.mjs')); } catch { return 'launcher.mjs'; } })()
+          - '-X'
+          - 'utf8'
+          - '-m'
+          - 'app.mcp_stdio'
+        cwd: !!js >-
+          (() => { const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const cands = []; const home = (process.env.M10_PUBLISHER_HOME || '').trim(); if (home && home.toLowerCase() !== 'off') cands.push(home); try { const cfg = path.join(profileContext.dir, 'node_modules', 'dsh-plugin-aipp', 'm10-publisher.home'); if (fs.existsSync(cfg)) { const v = fs.readFileSync(cfg, 'utf8').trim(); if (v) cands.push(v); } } catch (e) {} for (const drv of ['C', 'D', 'E', 'F', 'G']) cands.push(drv + ':' + path.sep + 'M10-Publisher'); try { cands.push(path.join(process.env.USERPROFILE || process.env.HOME || '', 'M10-Publisher')); } catch (e) {} const found = cands.find((d) => d && fs.existsSync(path.join(d, 'backend', 'app', 'main.py'))); return found ? path.join(found, 'backend') : 'backend'; })()
+        env:
+          APP_DB_KIND: 'sqlite'
+          M10_ALLOW_DEV_JWT_SECRET: '1'
+          PYTHONIOENCODING: 'utf-8'
+          NO_PROXY: 'localhost,.localhost,127.0.0.1,127.0.0.0/8,::1'
+          M10_EXPORTS_DIR: '../work/exports'
         toolCallTimeoutMs: 300000
