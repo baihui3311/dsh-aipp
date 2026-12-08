@@ -1878,8 +1878,8 @@ function discRenderForm(url, note){
       <div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px;">${t('支持 http/https，最长 500 字符；不带协议时自动补 https://','http/https only, up to 500 chars; https:// is added when omitted')}</div>
     </div>
     <div class="field" style="text-align:left;"><label>${t('备注（可选）','Note (optional)')}</label>
-      <input id="disc-note" value="${esc(note||'')}" placeholder="${t('例如 MES 报工看板','e.g. MES dashboard')}" style="width:100%;box-sizing:border-box;border:1px solid var(--line-4);border-radius:10px;padding:9px 12px;font-size:13px;">
-      <div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px;">${t('仅用于页头副标题与悬停提示，最长 64 字','Shown as the subtitle only, up to 64 chars')}</div>
+      <input id="disc-note" value="" placeholder="${t('例如 MES 报工看板','e.g. MES dashboard')}" style="width:100%;box-sizing:border-box;border:1px solid var(--line-4);border-radius:10px;padding:9px 12px;font-size:13px;">
+      <div class="hint" style="font-size:11px;color:var(--caption);margin-top:4px;">${t('仅作页头副标题（最长 64 字）；留空保存即清除备注','Subtitle only (max 64 chars); saving empty clears the note')}</div>
     </div>
     <div class="btnrow"><button class="btn pri" style="flex:1" id="disc-save">${t('保存并打开','Save & open')}</button>${isEdit?`<button class="btn ghost" id="disc-cancel">${t('取消','Cancel')}</button>`:''}</div>
   </div>`;
