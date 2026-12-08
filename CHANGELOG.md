@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.14 - 2026-12-07
+
+- fix(P0): 预设注册 effect 改回调式——0.1.13 的同步生成器 yield 了 async register 的
+  Promise，cordis 4.1.0 只接受函数作为 disposer → TypeError: Invalid effect → 条目激活
+  失败被插件管理器撤销（profile 清单中包消失）。改回「effect 函数返回异步 disposer」形态，
+  与方案一报告 §2.1 一致；已装 0.1.13 的机器请直接升级/重装 0.1.14 即可恢复登记。
+
 ## 0.1.13 - 2026-12-07
 
 - fix(P0): 干净机器安装修复——恢复 init_db.py/check_seed.py 依赖的 scripts/precheck_009_skill.py

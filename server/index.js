@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 const pkgRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 
 export const name = 'dsh-plugin-aipp'
-export const version = '0.1.13'
+export const version = '0.1.14'
 export const kind = 'publisher-companion'
 // 注入 agentPresets 服务：预设注册由声明式 bundle patch（presets/aipp-dsh-inventoryagent.patch.yml，
 // 0.1.11 及以前）迁移到这里的编程注册 —— 该声明式行的 name 字段是 @deepseek-ai/dsh-agent-preset，
@@ -32,10 +32,19 @@ const PRESET = {
 
 export function apply(ctx) {
   // agent-preset-registry 对重复预设 id 抛 Duplicate agent preset —— 声明式行已随 0.1.12
-  // 一次性移除，编程注册是唯一注册路径。yield 注册器（Promise → disposer）交由 cordis
-  // 生命周期管理：插件卸载/禁用时自动从预设名册摘除。
-  ctx.effect(function* () {
-    yield ctx.agentPresets.register(PRESET)
+  // 一次性移除，编程注册是唯一注册路径。
+  // 生命周期形态（0.1.14 修正）：effect 用回调函数、返回异步 disposer——cordis 4.1.0 的
+  // 同步生成器 effect 只接受 yield 函数（m10-glue 的 commands.register 即同步返回），
+  // yield Promise 会抛 TypeError: Invalid effect，导致条目激活失败被管理器撤销（0.1.13 事故）。
+  ctx.effect(() => {
+    let unregister = null
+    const ready = ctx.agentPresets.register(PRESET).then((dispose) => {
+      unregister = dispose
+    })
+    return async () => {
+      await ready
+      if (unregister) await unregister()
+    }
   }, 'dsh-plugin-aipp: preset lifecycle')
 }
 
