@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.18 - 2026-12-09
+
+- chore: .gitattributes EOL 规范化（`* text=auto eol=lf` + 二进制标记 + .bat/.cmd/.ps1
+  固定 CRLF）——根治 REST API 上传（LF）与 Windows checkout（CRLF）反复分叉导致的
+  推送 422/溯源缺口
+- docs: README「插件安装」节新增「插件更新（已安装用户必读）」——市场安装一次性固化
+  版本、不跟随 latest（曾有机器停在 0.1.0 达 8 天），三种更新方式 + 更新后必须重启 DSH
+- scripts/startup_autostart.ps1（免管理员开机自启）与 deploy_publisher.ps1 下载兜底
+  （详见 0.1.17 未发布节记录）
+
 ## 0.1.17 - 2026-12-09
 
 - feat(P1): 发布台面板自愈——down 态每 5 秒自动重试探活，「DSH 先启动、后端后起来」
