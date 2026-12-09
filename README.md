@@ -32,13 +32,25 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 dsh plugin --profile <name> add <安装目录>
 ```
 
-（或按插件市场的安装入口直接安装；`cordis.patch.yml` 以 `node launcher.mjs` 拉起 MCP 服务器。）
+（或按插件市场的安装入口直接安装；MCP 服务器自 0.1.15 起由 `cordis.patch.yml` 直连
+Publisher 的 `.venv` Python 拉起，不再依赖 PATH 中的 `node`。）
+
+> **硬性要求：安装/更新插件后，必须完全退出并重启 DSH 桌面应用。**
+> 客户端模块（侧栏菜单、面板）与 MCP 挂载都在**宿主启动时**组装，运行中安装不会热加载——
+> 不重启会出现「面板空白 / 后端不可达 / `mcp__m10__*` 工具 unknown」（现场报告 §7 实证）。
 
 ## 验证
 
-1. 启动 Publisher 后端：`cd <安装目录>\backend && .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010`，浏览器打开发布台 `http://127.0.0.1:8010/`；
-2. 重启 DSH 宿主（或设置环境变量 `M10_PUBLISHER_HOME=<安装目录>` 后重启）；
-3. 新建 DSH 会话，说「列出可发布分类」——走 `list_categories` 工具返回分类表即安装成功。
+1. 启动 Publisher 后端（二选一）：
+   - 前台：`cd <安装目录>\backend && .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010`；
+   - **后台常驻（推荐）**：`scripts\keepalive.ps1` —— 经 WMI 脱离式拉起 `run_headless.cmd`
+     （`pythonw` 无控制台句柄，免疫 CTRL_C_EVENT 误杀），幂等（已健康则跳过）并等待健康就绪；
+2. 浏览器打开发布台 `http://127.0.0.1:8010/` 应正常；
+3. 重启 DSH 宿主（或设置环境变量 `M10_PUBLISHER_HOME=<安装目录>` 后重启）；
+4. 新建 DSH 会话，说「列出可发布分类」——走 `list_categories` 工具返回分类表即安装成功。
+
+判定速查：面板报「后端不可达」但 8010 有监听且 `/health` 正常 → 是**面板/客户端未加载**，
+完全重启 DSH 桌面应用即可；后端被控制台关闭波及（日志尾部裸 `^C`）→ 改用 `run_headless.cmd`。
 
 ## 技术栈
 

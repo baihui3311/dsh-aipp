@@ -1,5 +1,16 @@
 # Changelog
 
+## 未发布
+
+- feat(ops): 后端保活两件套回写上游（zhang 机器现场增强）——`run_headless.cmd`
+  （pythonw 无控制台启动器，免疫 CTRL_C_EVENT 误杀：控制台内启动的 uvicorn 会在
+  所属工具进程被回收时收到 CTRL_C_EVENT 退出，日志尾部裸 `^C` 为判据）与
+  `scripts/keepalive.ps1`（WMI Win32_Process.Create 脱离式拉起，祖先链脱离应用进程；
+  幂等：端口监听且 /health ok 则跳过；轮询等待健康）。
+- docs: README 补「安装/更新插件后必须完全重启 DSH」硬性要求（客户端模块与 MCP 挂载
+  在宿主启动时组装，运行中安装不热加载——面板空白/工具 unknown 的根因）；
+  MCP 拉起方式描述更新为 0.1.15 的 Python 直连。
+
 ## 0.1.16 - 2026-12-08
 
 - docs: 工具数量口径统一 14 → 17（README / launcher.mjs / locale zh+en 市场描述）；
