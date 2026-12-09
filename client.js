@@ -19,10 +19,26 @@ window.__ModuleLoader__.load({
 				react.createElement("rect", { x: 2, y: 2, width: 60, height: 60, rx: 14, fill: "#0A0A0A" }),
 				react.createElement("path", { d: "M14 48 L26 22 L36 42 L44 26 L52 48 Z", fill: "#ffffff" }));
 		}
-		// 面板三态：probing（探活中）→ ok（内嵌发布台）/ down（后端不可达：失败卡 + 重试）。
-		// 探活 = no-cors fetch /health：任何 HTTP 响应（含 404）都算可达；连接拒绝/超时判不可达。
+		// 面板状态机：probing（探活中）→ ok（内嵌发布台）/ down（失败卡 + 每 5 秒自动重试）。
+		// 探活双通道：no-cors fetch /health（任何 HTTP 响应算可达）+ 隐藏 script 标记
+		//（部分渲染进程环境 fetch 受限时，script onload/onerror 仍能给出可达性信号），
+		// 任一通道确认可达即渲染 iframe。down 态每 5 秒自动重试——「DSH 先启动、后端后起来」
+		//（开机自启时序）时面板自愈，无需人工干预（现场报告 §8 风险 5）。
 		const pad = { height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#F5F6F7" };
 		const card = { background: "#fff", borderRadius: 14, padding: "22px 26px", maxWidth: 520, textAlign: "center", border: "1px solid rgba(0,0,0,.08)" };
+		function probeReachable(signal) {
+			return fetch(PUBLISHER_URL + "health", { mode: "no-cors", signal })
+				.then(() => true)
+				.catch(() => new Promise((resolve) => {
+					const s = document.createElement("script");
+					s.src = PUBLISHER_URL + "?beacon=" + Date.now();
+					const done = (v) => { s.remove(); resolve(v); };
+					s.onload = () => done(true);
+					s.onerror = () => done(false);
+					document.head.appendChild(s);
+					setTimeout(() => done(false), 4000);
+				}));
+		}
 		function PublisherFrame() {
 			const [state, setState] = useState("probing");
 			const [attempt, setAttempt] = useState(0);
@@ -31,12 +47,18 @@ window.__ModuleLoader__.load({
 				const ctrl = new AbortController();
 				const timer = setTimeout(() => ctrl.abort(), 4000);
 				setState("probing");
-				fetch(PUBLISHER_URL + "health", { mode: "no-cors", signal: ctrl.signal })
-					.then(() => { if (alive) setState("ok"); })
+				probeReachable(ctrl.signal)
+					.then((ok) => { if (alive) setState(ok ? "ok" : "down"); })
 					.catch(() => { if (alive) setState("down"); })
 					.finally(() => clearTimeout(timer));
 				return () => { alive = false; ctrl.abort(); clearTimeout(timer); };
 			}, [attempt]);
+			// down 态自动重试（后端晚于 DSH 就绪时面板自愈）
+			useEffect(() => {
+				if (state !== "down") return;
+				const t = setTimeout(() => setAttempt((a) => a + 1), 5000);
+				return () => clearTimeout(t);
+			}, [state, attempt]);
 			if (state === "probing") {
 				return react.createElement("div", { style: pad },
 					react.createElement("div", { style: { fontSize: 13, color: "#61666B" } },
@@ -55,10 +77,12 @@ window.__ModuleLoader__.load({
 							"· 或手动：", react.createElement("code", null, "backend\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010"), "；",
 							react.createElement("br"),
 							"· 指向其它实例：宿主页面注入 ", react.createElement("code", null, "window.__M10_PUBLISHER_URL__"), "。"),
+						react.createElement("div", { style: { fontSize: 12, color: "#81858C", margin: "12px 0 4px" } },
+							"每 5 秒自动重试，后端就绪后面板自动恢复"),
 						react.createElement("button", {
 							onClick: () => setAttempt(attempt + 1),
-							style: { marginTop: 14, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }
-						}, "重试")));
+							style: { marginTop: 4, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }
+						}, "立即重试")));
 			}
 			return react.createElement("iframe", {
 				src: PUBLISHER_URL,
