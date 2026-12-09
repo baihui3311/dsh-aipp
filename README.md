@@ -39,6 +39,18 @@ Publisher 的 `.venv` Python 拉起，不再依赖 PATH 中的 `node`。）
 > 客户端模块（侧栏菜单、面板）与 MCP 挂载都在**宿主启动时**组装，运行中安装不会热加载——
 > 不重启会出现「面板空白 / 后端不可达 / `mcp__m10__*` 工具 unknown」（现场报告 §7 实证）。
 
+### 插件更新（已安装用户必读）
+
+市场安装会把版本**一次性固化**到 profile 的 `node_modules`，**不会自动跟随最新版**
+（曾有机器停在 0.1.0 首发版达 8 天，右侧空白）。更新方式任选其一：
+
+1. 插件市场 →「AI 工作发布台」→ 点**更新**（多个 profile 需逐个更新）；
+2. 命令行：`dsh plugin --profile <name> update dsh-plugin-aipp`（或卸载后重装）；
+3. pnpm：`pnpm --dir <profile目录> add dsh-plugin-aipp@latest`。
+
+更新后同样必须**完全重启 DSH**（见上方硬性要求）。当前最新版以
+`npm view dsh-plugin-aipp version` 为准。
+
 ## 验证
 
 1. 启动 Publisher 后端（二选一）：

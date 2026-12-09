@@ -1,0 +1,28 @@
+# Normalize line endings: repo objects are LF; prevents the recurring
+# EOL divergence between REST-API uploads (LF) and Windows checkouts (CRLF).
+* text=auto eol=lf
+
+# Windows shell scripts must keep CRLF (cmd.exe edge cases with LF-only files)
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets - never normalize
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.onnx binary
+*.onnx_data binary
+*.model binary
+*.pt binary
+*.bin binary
+*.tgz binary
+*.db binary
+*.db-shm binary
+*.db-wal binary
+*.lnk binary
