@@ -455,10 +455,20 @@ _INSERT_INTO = re.compile(r"\bINSERT\s+INTO\s+", re.IGNORECASE)
 
 
 def _merge_if_not_exists_insert(guard: str, insert: str) -> str:
-    """IF NOT EXISTS (<subq>) + INSERT → INSERT … SELECT … WHERE NOT EXISTS (<subq>)。"""
-    op = guard.find("(")
+    """IF [conds] NOT EXISTS (<subq>) + INSERT → INSERT … SELECT … WHERE NOT EXISTS (<subq>)。
+
+    conds（如 @var IS NOT NULL AND）原样并入 WHERE，保证变量为 NULL 时整条 INSERT 跳过
+    （否则数据源行缺失时 INSERT 带 NULL 执行 → 非空约束炸，2026-12-09）。
+    """
+    not_exists_at = guard.upper().index("NOT EXISTS")
+    op = guard.find("(", not_exists_at)
     cl = _match_paren(guard, op)
     subq = guard[op + 1:cl].strip()
+    conds = guard[:not_exists_at].strip()
+    conds = conds[3:].strip() if conds.upper() == "IF" else conds              # 恰为 "IF"（无变量条件）
+    conds = conds[3:].strip() if conds.upper().startswith("IF ") else conds    # 去掉 "IF "
+    conds = conds[:-4].strip() if conds.upper().endswith("AND") else conds    # 去掉尾部 "AND"
+    prefix = (conds + " AND ") if conds else ""
     im = re.match(r"^\s*INSERT\s+INTO\s+([^\s(]+)\s*(\(([^)]*)\))?\s*(VALUES|SELECT)(.*)$",
                   insert, re.IGNORECASE | re.DOTALL)
     if not im:
@@ -480,17 +490,17 @@ def _merge_if_not_exists_insert(guard: str, insert: str) -> str:
         selects = ", ".join("SELECT " + b for b in bodies)
         if len(bodies) == 1:
             return ("INSERT INTO " + target + " (" + cols + ") SELECT " + bodies[0]
-                    + " WHERE NOT EXISTS (" + subq + ")")
+                    + " WHERE " + prefix + "NOT EXISTS (" + subq + ")")
         return ("INSERT INTO " + target + " (" + cols + ") SELECT * FROM (" + selects
-                + ") WHERE NOT EXISTS (" + subq + ")")
+                + ") WHERE " + prefix + "NOT EXISTS (" + subq + ")")
     if re.search(r"\bGROUP\s+BY\b|\bORDER\s+BY\b|\bHAVING\b", tail, re.IGNORECASE):
         return ("INSERT INTO " + target + " (" + cols + ") SELECT * FROM (SELECT " + tail
-                + ") AS _seed WHERE NOT EXISTS (" + subq + ")")
+                + ") AS _seed WHERE " + prefix + "NOT EXISTS (" + subq + ")")
     if re.search(r"\bWHERE\b", tail, re.IGNORECASE):
         return ("INSERT INTO " + target + " (" + cols + ") SELECT " + tail
-                + " AND NOT EXISTS (" + subq + ")")
+                + " AND " + prefix + "NOT EXISTS (" + subq + ")")
     return ("INSERT INTO " + target + " (" + cols + ") SELECT " + tail
-            + " WHERE NOT EXISTS (" + subq + ")")
+            + " WHERE " + prefix + "NOT EXISTS (" + subq + ")")
 
 
 _JOIN_KW = re.compile(
@@ -707,7 +717,7 @@ def script_statements(sql_text: str) -> Tuple[List[Dict[str, str]], Dict[str, in
                 i += 2
                 continue
         cim = re.match(
-            r"^\s*IF\s+(?:@\w+\s+IS\s+NOT\s+NULL\s+AND\s+)+NOT\s+EXISTS\s*\(",
+            r"^\s*IF\s+((?:@\w+\s+IS\s+NOT\s+NULL\s+AND\s+)+)NOT\s+EXISTS\s*\(",
             eff, re.IGNORECASE)
         if re.match(r"^\s*IF\s+@\w+\s+IS\s+NULL\b", eff, re.IGNORECASE):
             # IF @var IS NULL PRINT 警告提示语句 → 丢弃
@@ -715,17 +725,21 @@ def script_statements(sql_text: str) -> Tuple[List[Dict[str, str]], Dict[str, in
             i += 1
             continue
         if cim:
-            # IF @var… IS NOT NULL AND NOT EXISTS (subq) INSERT … → 幂等 merge
-            #（@var 由 ensure_erp_* 播种保证存在，条件并入 NOT EXISTS merge 即等价）
+            # IF @var… IS NOT NULL AND NOT EXISTS (subq) INSERT … → 幂等 merge。
+            # 注意：变量非空条件必须并入 WHERE——数据源行缺失时 @var 为 NULL，
+            # 只留 NOT EXISTS 会让 INSERT 带着 NULL 执行（干净机器安装实测炸
+            # datasource_view.datasource_id 非空约束，2026-12-09）。
             open_idx = cim.end() - 1
             close2 = _match_paren(eff, open_idx)
             if close2 != -1:
                 subq = eff[open_idx:close2 + 1]
                 rest = eff[close2 + 1:].strip()
                 if re.match(r"INSERT\s+INTO\b", rest, re.IGNORECASE):
+                    var_conds = cim.group(1).strip()
                     out.append({"kind": "sql",
                                 "sql": translate_sql(
-                                    _merge_if_not_exists_insert("IF NOT EXISTS " + subq, rest))})
+                                    _merge_if_not_exists_insert(
+                                        "IF " + var_conds + "NOT EXISTS " + subq, rest))})
                     stats["merged_guards"] += 1
                     i += 1
                     continue

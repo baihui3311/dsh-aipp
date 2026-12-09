@@ -71,77 +71,77 @@ GO
 DECLARE @ds_k3_id INT;
 SELECT @ds_k3_id = id FROM dbo.datasource WHERE tenant_id = 1 AND code = N'erp-k3';
 IF @ds_k3_id IS NULL
-  PRINT N'[008] 警告：erp-k3 数据源不存在（init_db 编排顺序异常？），④-1 跳过';
-IF @ds_k3_id IS NOT NULL AND NOT EXISTS (
-  SELECT 1 FROM dbo.datasource_view WHERE datasource_id = @ds_k3_id AND view_name = N'dbo.v_agent_po_progress'
-)
+  PRINT N'[008] 警告：erp-k3 数据源不存在（未配置 ERP 数据源，非 ERP 部署正常现象），④-1 跳过';
 INSERT INTO dbo.datasource_view
   (datasource_id, view_name, display_name, description, columns_json, sensitive_json, status, registered_by)
-VALUES
-  (@ds_k3_id, N'dbo.v_agent_po_progress', N'采购订单全链路进度总览',
+SELECT
+    (@ds_k3_id, N'dbo.v_agent_po_progress', N'采购订单全链路进度总览',
    N'采购订单分录级全链路进度：四环节（收料/入库/开票/付款）累计数量、进度状态机计算列 [进度状态]、独立 [逾期标记]；[订单分录内码] 为收料明细回指锚点（B9）',
    N'[{"name":"采购订单号","data_type":"nvarchar","is_nullable":false,"ordinal":1},{"name":"行号","data_type":"int","is_nullable":false,"ordinal":2},{"name":"订单分录内码","data_type":"int","is_nullable":false,"ordinal":3},{"name":"供应商编码","data_type":"nvarchar","is_nullable":true,"ordinal":4},{"name":"供应商名称","data_type":"nvarchar","is_nullable":true,"ordinal":5},{"name":"物料编码","data_type":"nvarchar","is_nullable":true,"ordinal":6},{"name":"物料名称","data_type":"nvarchar","is_nullable":true,"ordinal":7},{"name":"规格型号","data_type":"nvarchar","is_nullable":true,"ordinal":8},{"name":"订单日期","data_type":"datetime","is_nullable":false,"ordinal":9},{"name":"交货日期","data_type":"datetime","is_nullable":true,"ordinal":10},{"name":"订购数量","data_type":"decimal","is_nullable":false,"ordinal":11},{"name":"含税单价","data_type":"decimal","is_nullable":true,"ordinal":12},{"name":"价税合计","data_type":"decimal","is_nullable":true,"ordinal":13},{"name":"累计收料数量","data_type":"decimal","is_nullable":false,"ordinal":14},{"name":"累计入库数量","data_type":"decimal","is_nullable":false,"ordinal":15},{"name":"累计开票数量","data_type":"decimal","is_nullable":false,"ordinal":16},{"name":"剩余收料数量","data_type":"decimal","is_nullable":false,"ordinal":17},{"name":"剩余入库数量","data_type":"decimal","is_nullable":false,"ordinal":18},{"name":"单据状态","data_type":"char","is_nullable":false,"ordinal":19},{"name":"关闭状态","data_type":"char","is_nullable":false,"ordinal":20},{"name":"审核日期","data_type":"datetime","is_nullable":true,"ordinal":21},{"name":"进度状态","data_type":"varchar","is_nullable":false,"ordinal":22},{"name":"逾期标记","data_type":"int","is_nullable":false,"ordinal":23}]',
-   N'["含税单价","价税合计"]', N'active', 1);
+   N'["含税单价","价税合计"]', N'active', 1)
+WHERE
+  @ds_k3_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM dbo.datasource_view WHERE datasource_id = @ds_k3_id AND view_name = N'dbo.v_agent_po_progress');
 GO
 
 -- ④-2 v_agent_po_receive 收料环节明细（12 列；T_PUR_RECEIVE 主口径 D8-2，B2 实测不过滤）
 DECLARE @ds_k3_id INT;
 SELECT @ds_k3_id = id FROM dbo.datasource WHERE tenant_id = 1 AND code = N'erp-k3';
-IF @ds_k3_id IS NOT NULL AND NOT EXISTS (
-  SELECT 1 FROM dbo.datasource_view WHERE datasource_id = @ds_k3_id AND view_name = N'dbo.v_agent_po_receive'
-)
 INSERT INTO dbo.datasource_view
   (datasource_id, view_name, display_name, description, columns_json, sensitive_json, status, registered_by)
-VALUES
-  (@ds_k3_id, N'dbo.v_agent_po_receive', N'采购收料环节明细',
+SELECT
+    (@ds_k3_id, N'dbo.v_agent_po_receive', N'采购收料环节明细',
    N'收料环节单据分录明细（T_PUR_RECEIVE 主口径，D8-2；B2 实测全类型收料均回指采购订单不过滤）；[订单分录内码] 回指 V1 查订单号',
    N'[{"name":"收料单号","data_type":"nvarchar","is_nullable":false,"ordinal":1},{"name":"收料日期","data_type":"datetime","is_nullable":true,"ordinal":2},{"name":"供应商编码","data_type":"nvarchar","is_nullable":true,"ordinal":3},{"name":"供应商名称","data_type":"nvarchar","is_nullable":true,"ordinal":4},{"name":"物料编码","data_type":"nvarchar","is_nullable":true,"ordinal":5},{"name":"物料名称","data_type":"nvarchar","is_nullable":true,"ordinal":6},{"name":"应收数量","data_type":"decimal","is_nullable":false,"ordinal":7},{"name":"实收数量","data_type":"decimal","is_nullable":false,"ordinal":8},{"name":"仓库","data_type":"nvarchar","is_nullable":true,"ordinal":9},{"name":"单据状态","data_type":"char","is_nullable":false,"ordinal":10},{"name":"审核日期","data_type":"datetime","is_nullable":true,"ordinal":11},{"name":"订单分录内码","data_type":"int","is_nullable":false,"ordinal":12}]',
-   NULL, N'active', 1);
+   NULL, N'active', 1)
+WHERE
+  @ds_k3_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM dbo.datasource_view WHERE datasource_id = @ds_k3_id AND view_name = N'dbo.v_agent_po_receive');
 GO
 
 -- ④-3 v_agent_po_instock 入库环节明细（15 列；B4 补 [批号] 文本列，库位保留内码）
 DECLARE @ds_k3_id INT;
 SELECT @ds_k3_id = id FROM dbo.datasource WHERE tenant_id = 1 AND code = N'erp-k3';
-IF @ds_k3_id IS NOT NULL AND NOT EXISTS (
-  SELECT 1 FROM dbo.datasource_view WHERE datasource_id = @ds_k3_id AND view_name = N'dbo.v_agent_po_instock'
-)
 INSERT INTO dbo.datasource_view
   (datasource_id, view_name, display_name, description, columns_json, sensitive_json, status, registered_by)
-VALUES
-  (@ds_k3_id, N'dbo.v_agent_po_instock', N'采购入库环节明细',
+SELECT
+    (@ds_k3_id, N'dbo.v_agent_po_instock', N'采购入库环节明细',
    N'入库环节单据分录明细（T_STK_INSTOCK；B3 实测不过滤；[批号] 经 T_BD_LOTMASTER 解析 B4，库位表 AIS 侧不存在保留 [库位内码]）；[采购订单号] 实测 8/17 行有值',
    N'[{"name":"入库单号","data_type":"nvarchar","is_nullable":false,"ordinal":1},{"name":"入库日期","data_type":"datetime","is_nullable":false,"ordinal":2},{"name":"采购订单号","data_type":"nvarchar","is_nullable":false,"ordinal":3},{"name":"供应商名称","data_type":"nvarchar","is_nullable":true,"ordinal":4},{"name":"物料编码","data_type":"nvarchar","is_nullable":true,"ordinal":5},{"name":"物料名称","data_type":"nvarchar","is_nullable":true,"ordinal":6},{"name":"实收数量","data_type":"decimal","is_nullable":false,"ordinal":7},{"name":"仓库","data_type":"nvarchar","is_nullable":true,"ordinal":8},{"name":"库位内码","data_type":"int","is_nullable":false,"ordinal":9},{"name":"批号内码","data_type":"int","is_nullable":false,"ordinal":10},{"name":"批号","data_type":"nvarchar","is_nullable":true,"ordinal":11},{"name":"生产日期","data_type":"datetime","is_nullable":true,"ordinal":12},{"name":"有效期至","data_type":"datetime","is_nullable":true,"ordinal":13},{"name":"单据状态","data_type":"char","is_nullable":false,"ordinal":14},{"name":"审核日期","data_type":"datetime","is_nullable":true,"ordinal":15}]',
-   NULL, N'active', 1);
+   NULL, N'active', 1)
+WHERE
+  @ds_k3_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM dbo.datasource_view WHERE datasource_id = @ds_k3_id AND view_name = N'dbo.v_agent_po_instock');
 GO
 
 -- ④-4 v_agent_po_payable 开票/应付环节明细（14 列；T_AP_PAYABLE 立账口径 D8-3）
 DECLARE @ds_k3_id INT;
 SELECT @ds_k3_id = id FROM dbo.datasource WHERE tenant_id = 1 AND code = N'erp-k3';
-IF @ds_k3_id IS NOT NULL AND NOT EXISTS (
-  SELECT 1 FROM dbo.datasource_view WHERE datasource_id = @ds_k3_id AND view_name = N'dbo.v_agent_po_payable'
-)
 INSERT INTO dbo.datasource_view
   (datasource_id, view_name, display_name, description, columns_json, sensitive_json, status, registered_by)
-VALUES
-  (@ds_k3_id, N'dbo.v_agent_po_payable', N'采购开票应付明细',
+SELECT
+    (@ds_k3_id, N'dbo.v_agent_po_payable', N'采购开票应付明细',
    N'开票（应付立账）环节单据分录明细（T_AP_PAYABLE，D8-3；含 [核销状态]/[到期日]，付款环节行级回链以其核销状态代理 B7）；[来源订单号] 实测 15/55 行回指 CGDD 采购订单',
    N'[{"name":"应付单号","data_type":"nvarchar","is_nullable":false,"ordinal":1},{"name":"来源订单号","data_type":"nvarchar","is_nullable":false,"ordinal":2},{"name":"业务日期","data_type":"datetime","is_nullable":false,"ordinal":3},{"name":"供应商名称","data_type":"nvarchar","is_nullable":true,"ordinal":4},{"name":"物料编码","data_type":"nvarchar","is_nullable":true,"ordinal":5},{"name":"物料名称","data_type":"nvarchar","is_nullable":true,"ordinal":6},{"name":"计价数量","data_type":"decimal","is_nullable":false,"ordinal":7},{"name":"含税单价","data_type":"decimal","is_nullable":false,"ordinal":8},{"name":"价税合计","data_type":"decimal","is_nullable":false,"ordinal":9},{"name":"开票金额","data_type":"decimal","is_nullable":false,"ordinal":10},{"name":"到期日","data_type":"datetime","is_nullable":false,"ordinal":11},{"name":"核销状态","data_type":"char","is_nullable":false,"ordinal":12},{"name":"单据状态","data_type":"char","is_nullable":false,"ordinal":13},{"name":"审核日期","data_type":"datetime","is_nullable":true,"ordinal":14}]',
-   N'["含税单价","价税合计","开票金额"]', N'active', 1);
+   N'["含税单价","价税合计","开票金额"]', N'active', 1)
+WHERE
+  @ds_k3_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM dbo.datasource_view WHERE datasource_id = @ds_k3_id AND view_name = N'dbo.v_agent_po_payable');
 GO
 
 -- ④-5 v_agent_po_paybill 付款环节明细（8 列；B5 仅供应商付款，B6 补 [币别]）
 DECLARE @ds_k3_id INT;
 SELECT @ds_k3_id = id FROM dbo.datasource WHERE tenant_id = 1 AND code = N'erp-k3';
-IF @ds_k3_id IS NOT NULL AND NOT EXISTS (
-  SELECT 1 FROM dbo.datasource_view WHERE datasource_id = @ds_k3_id AND view_name = N'dbo.v_agent_po_paybill'
-)
 INSERT INTO dbo.datasource_view
   (datasource_id, view_name, display_name, description, columns_json, sensitive_json, status, registered_by)
-VALUES
-  (@ds_k3_id, N'dbo.v_agent_po_paybill', N'供应商付款明细',
+SELECT
+    (@ds_k3_id, N'dbo.v_agent_po_paybill', N'供应商付款明细',
    N'付款环节单据表头明细（T_AP_PAYBILL 仅供应商付款 B5；[币别] 经 T_BD_CURRENCY_L 解析 B6；行级回链实测不通，按供应商+日期聚合呈现 B7 降级口径）',
    N'[{"name":"付款单号","data_type":"nvarchar","is_nullable":false,"ordinal":1},{"name":"付款日期","data_type":"datetime","is_nullable":false,"ordinal":2},{"name":"供应商名称","data_type":"nvarchar","is_nullable":true,"ordinal":3},{"name":"实付金额","data_type":"decimal","is_nullable":false,"ordinal":4},{"name":"币别内码","data_type":"int","is_nullable":false,"ordinal":5},{"name":"币别","data_type":"nvarchar","is_nullable":true,"ordinal":6},{"name":"单据状态","data_type":"char","is_nullable":false,"ordinal":7},{"name":"审核日期","data_type":"datetime","is_nullable":true,"ordinal":8}]',
-   N'["实付金额"]', N'active', 1);
+   N'["实付金额"]', N'active', 1)
+WHERE
+  @ds_k3_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM dbo.datasource_view WHERE datasource_id = @ds_k3_id AND view_name = N'dbo.v_agent_po_paybill');
 GO
 
 -- ==================== ⑤ 8 SQL 模板（D8-11 定稿；sql_text 经五道关同款函数离线预检 D8-16） ====================
