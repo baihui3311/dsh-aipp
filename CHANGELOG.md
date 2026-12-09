@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.19 - 2026-12-09
+
+- chore(release): 版本号与 npm 已发布的 0.1.19 对齐（维护者在有凭证环境直接发布）。
+  含 0.1.12 以来全部修复：Invalid effect 回调式、MCP 去 node 化、面板自愈+探活双通道、
+  免管理员自启、种子 008 NULL 安全、部署下载兜底、EOL 规范化。
+
 ## 0.1.18 - 2026-12-09
 
 - chore: .gitattributes EOL 规范化（`* text=auto eol=lf` + 二进制标记 + .bat/.cmd/.ps1
