@@ -1,35 +1,67 @@
-# dsh-aipp：在一台新机器上部署 M10 Publisher（报告 §8.4 的一键化封装）。
-# 用法（在任意目录执行，不要放在仓库目录内）：
-#   powershell -ExecutionPolicy Bypass -File scripts\deploy_publisher.ps1 [-InstallDir D:\M10-Publisher]
-# 行为：clone 仓库 → install.ps1（.venv + data\m10agent.db + .env）→ 后台启动后端 → 健康自检 →
-#       打印 DSH 重启提示。重复执行安全：目录已存在则跳过 clone，后端已监听则跳过启动。
+# dsh-aipp: one-shot deployment of M10 Publisher on a fresh machine
+# (wraps field report section 8.4: clone -> install.ps1 -> detached backend start -> health check).
+# Usage (from any directory; do NOT run inside the repo working copy):
+#   powershell -ExecutionPolicy Bypass -File scripts\deploy_publisher.ps1 `
+#     [-InstallDir D:\M10-Publisher] [-Port 8010] [-Light]
+# Idempotent: skips clone when the dir is already a repository, skips start
+# when the port is already listening.
+# NOTE: kept ASCII-only on purpose - Windows PowerShell 5.1 reads no-BOM
+# UTF-8 scripts as ANSI/GBK on CJK system locales and Chinese strings in
+# throw messages broke parsing (field report M10-PUB-FIX-20261209).
 param(
   [string]$InstallDir = "D:\M10-Publisher",
-  [int]$Port = 8010
+  [int]$Port = 8010,
+  [switch]$Light   # pass through to install.ps1: requirements-ci.txt (~300MB, no torch/embedding)
 )
 $ErrorActionPreference = "Stop"
 $RepoUrl = "https://github.com/baihui3311/dsh-aipp.git"
 
-# 1. 取代码
+# 1. source - git clone first; if the git transport fails (github.com reset is
+#    common on some networks), fall back to the codeload tarball download
+#    (tar.exe ships with Windows 10+; no git needed on the target machine).
+$oldEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"   # native stderr must not abort (PS 5.1 trap, field report 4.8)
 if (Test-Path (Join-Path $InstallDir ".git")) {
-  Write-Host "[1/5] $InstallDir 已是仓库，跳过 clone（git -C $InstallDir pull 自行决定是否更新）"
+  Write-Host "[1/5] $InstallDir is already a repository - skip clone (git -C $InstallDir pull to update)"
 } else {
   Write-Host "[1/5] clone $RepoUrl -> $InstallDir"
   git clone $RepoUrl $InstallDir
-  if ($LASTEXITCODE -ne 0) { throw "clone 失败：检查网络或换镜像地址后重试" }
+}
+if (-not (Test-Path (Join-Path $InstallDir "install.ps1"))) {
+  Write-Host "      git clone unavailable - downloading codeload tarball instead"
+  $tmp = Join-Path $env:TEMP ("m10-src-" + [guid]::NewGuid().ToString("N"))
+  New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+  $tgzFile = Join-Path $tmp "src.tar.gz"
+  Invoke-WebRequest "https://codeload.github.com/baihui3311/dsh-aipp/tar.gz/refs/heads/main" `
+    -OutFile $tgzFile -UseBasicParsing -TimeoutSec 300
+  # Pin Windows built-in bsdtar: a PATH "tar" may resolve to an MSYS/unix tar
+  # that fails on Windows-style paths (field-tested failure on this machine).
+  $TarExe = Join-Path $env:SystemRoot "System32\tar.exe"
+  if (-not (Test-Path $TarExe)) { $TarExe = "tar" }
+  & $TarExe -xzf $tgzFile -C $tmp
+  $extracted = Join-Path $tmp "dsh-aipp-main"
+  if (-not (Test-Path (Join-Path $extracted "install.ps1"))) { throw "tarball extraction failed" }
+  if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force }
+  Move-Item $extracted $InstallDir
+  Remove-Item $tmp -Recurse -Force
+  Write-Host "      source extracted to $InstallDir"
+}
+$ErrorActionPreference = $oldEap
+if (-not (Test-Path (Join-Path $InstallDir "install.ps1"))) {
+  throw "source not available at $InstallDir (clone and tarball download both failed)"
 }
 
-# 2. 前置安装（.venv + data\m10agent.db + .env）
-Write-Host "[2/5] 前置安装（.venv + SQLite 初始化 + .env）"
-& powershell -ExecutionPolicy Bypass -File (Join-Path $InstallDir "install.ps1")
-if ($LASTEXITCODE -ne 0) { throw "前置安装失败（见上方日志）。" }
+# 2. prerequisite install (.venv + data\m10agent.db + .env)
+Write-Host "[2/5] prerequisite install (.venv + SQLite init + .env)"
+& powershell -ExecutionPolicy Bypass -File (Join-Path $InstallDir "install.ps1") $(if ($Light) { "-Light" })
+if ($LASTEXITCODE -ne 0) { throw "prerequisite install failed (see log above)." }
 
-# 3. 后台启动后端（已监听则跳过）
+# 3. detached backend start (skip if port already listening)
 $Listening = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
 if ($Listening) {
-  Write-Host "[3/5] 端口 $Port 已有监听，跳过启动（如需重启先停止该进程）"
+  Write-Host "[3/5] port $Port already listening - skip start (stop that process to restart)"
 } else {
-  Write-Host "[3/5] 后台启动后端（日志：$InstallDir\backend\publisher.log）"
+  Write-Host "[3/5] starting backend in background (log: $InstallDir\backend\publisher.log)"
   Start-Process -FilePath (Join-Path $InstallDir ".venv\Scripts\python.exe") `
     -ArgumentList "-X","utf8","-m","uvicorn","app.main:app","--host","127.0.0.1","--port","$Port" `
     -WorkingDirectory (Join-Path $InstallDir "backend") -WindowStyle Hidden `
@@ -38,8 +70,8 @@ if ($Listening) {
   Start-Sleep -Seconds 8
 }
 
-# 4. 健康自检
-Write-Host "[4/5] 健康自检 http://127.0.0.1:$Port/health"
+# 4. health check
+Write-Host "[4/5] health check http://127.0.0.1:$Port/health"
 $ok = $false
 for ($i = 0; $i -lt 5; $i++) {
   try {
@@ -47,11 +79,11 @@ for ($i = 0; $i -lt 5; $i++) {
     if ($h.status -eq "ok") { $ok = $true; break }
   } catch { Start-Sleep -Seconds 3 }
 }
-if (-not $ok) { throw "健康检查未通过：查看 $InstallDir\backend\publisher.log" }
-Write-Host "    后端就绪：发布台 http://127.0.0.1:$Port/"
+if (-not $ok) { throw "health check failed: see $InstallDir\backend\publisher.log" }
+Write-Host "    backend ready: publisher UI http://127.0.0.1:$Port/"
 
-# 5. DSH 侧收尾提示
-Write-Host "[5/5] 让 DSH 侧栏与 17 个 MCP 工具生效（任选其一）："
-Write-Host "    a. 重启 DeepSeek Harness——launcher 探测到 $InstallDir 即挂载；"
-Write-Host "    b. 或设系统环境变量 M10_PUBLISHER_HOME=$InstallDir 后重启 DSH。"
-Write-Host "验证：浏览器开 http://127.0.0.1:$Port/ 应见发布台；DSH 新会话说「列出可发布分类」。"
+# 5. DSH side
+Write-Host "[5/5] enable the DSH sidebar + 17 MCP tools (either):"
+Write-Host "    a. restart the DeepSeek Harness desktop app - launcher detects $InstallDir;"
+Write-Host "    b. or set system env M10_PUBLISHER_HOME=$InstallDir and restart DSH."
+Write-Host "Verify: open http://127.0.0.1:$Port/ ; in a new DSH session say list_categories."
