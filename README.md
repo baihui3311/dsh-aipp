@@ -45,6 +45,7 @@ Publisher 的 `.venv` Python 拉起，不再依赖 PATH 中的 `node`。）
    - 前台：`cd <安装目录>\backend && .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010`；
    - **后台常驻（推荐）**：`scripts\keepalive.ps1` —— 经 WMI 脱离式拉起 `run_headless.cmd`
      （`pythonw` 无控制台句柄，免疫 CTRL_C_EVENT 误杀），幂等（已健康则跳过）并等待健康就绪；
+     开机自启（免管理员）：`scripts\startup_autostart.ps1 -Action install`（启动文件夹快捷方式）；
 2. 浏览器打开发布台 `http://127.0.0.1:8010/` 应正常；
 3. 重启 DSH 宿主（或设置环境变量 `M10_PUBLISHER_HOME=<安装目录>` 后重启）；
 4. 新建 DSH 会话，说「列出可发布分类」——走 `list_categories` 工具返回分类表即安装成功。

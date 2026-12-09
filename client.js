@@ -77,6 +77,8 @@ window.__ModuleLoader__.load({
 							"· 或手动：", react.createElement("code", null, "backend\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010"), "；",
 							react.createElement("br"),
 							"· 指向其它实例：宿主页面注入 ", react.createElement("code", null, "window.__M10_PUBLISHER_URL__"), "。"),
+						react.createElement("div", { style: { fontSize: 12, color: "#DC2626", textAlign: "left", lineHeight: 1.7 } },
+							"· 后端已在运行仍不可达？完全重启 DSH 桌面应用——插件面板在宿主启动时组装，运行中安装不会热加载。"),
 						react.createElement("div", { style: { fontSize: 12, color: "#81858C", margin: "12px 0 4px" } },
 							"每 5 秒自动重试，后端就绪后面板自动恢复"),
 						react.createElement("button", {
