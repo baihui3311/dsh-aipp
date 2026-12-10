@@ -26,6 +26,25 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 `install.ps1` 会在 `<安装目录>` 内创建 `.venv`、初始化 `data\m10agent.db`（SQLite + 种子数据）、生成 `.env`。
 
+### 插件市场安装的用户（未 clone 仓库）
+
+市场装到的**只是挂载器**（13 个文件，零 Python），后端须另有来源。npm 包自带一键部署器
+`scripts\deploy_publisher.ps1`（clone 失败自动降级 tarball 下载 → `.venv` → init_db → 后台
+启动 → 健康检查，装到 `D:\M10-Publisher`），在包目录执行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "<profile目录>\node_modules\dsh-plugin-aipp\scripts\deploy_publisher.ps1"
+```
+
+或本机连仓库都没有时，一条命令在线拉取执行（面板「后端不可达」卡片的
+「复制一键部署后端命令」按钮即此命令）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -Command "iwr https://raw.githubusercontent.com/baihui3311/dsh-aipp/main/scripts/deploy_publisher.ps1 -OutFile $env:TEMP\deploy_publisher.ps1 -UseBasicParsing; & powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\deploy_publisher.ps1"
+```
+
+包内 `install.ps1` 同样自洽：检测到后端未装时自动转入一键部署，已装则提示重启 DSH。
+
 ## 插件安装（DSH 宿主）
 
 ```text

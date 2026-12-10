@@ -42,6 +42,7 @@ window.__ModuleLoader__.load({
 		function PublisherFrame() {
 			const [state, setState] = useState("probing");
 			const [attempt, setAttempt] = useState(0);
+			const [copied, setCopied] = useState(false);
 			useEffect(() => {
 				let alive = true;
 				const ctrl = new AbortController();
@@ -65,6 +66,20 @@ window.__ModuleLoader__.load({
 						"正在连接 M10 发布台（127.0.0.1:8010）…"));
 			}
 			if (state === "down") {
+				// 一键部署命令（自包含）：市场装到的只是挂载器，后端须另有来源——
+				// 这条命令拉取仓库自带的一键部署器（clone 失败自动降级 codeload tarball），
+				// 完成 .venv + init_db + 后台启动 + 健康检查（现场高频问题「右侧没有部署成功」）。
+				const deployCmd = 'powershell -NoProfile -ExecutionPolicy Bypass -Command "' +
+					'iwr https://raw.githubusercontent.com/baihui3311/dsh-aipp/main/scripts/deploy_publisher.ps1 -OutFile $env:TEMP\\deploy_publisher.ps1 -UseBasicParsing; ' +
+					'& powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\\deploy_publisher.ps1"';
+				const copyDeploy = () => {
+					try {
+						navigator.clipboard.writeText(deployCmd).then(
+							() => setCopied(true),
+							() => setCopied(false)
+						);
+					} catch (e) { console.error("[dsh-plugin-aipp] clipboard unavailable:", e); }
+				};
 				return react.createElement("div", { style: pad },
 					react.createElement("div", { style: card },
 						react.createElement("div", { style: { fontSize: 30 } }, "🔌"),
@@ -72,13 +87,19 @@ window.__ModuleLoader__.load({
 							"M10 发布台后端未启动或不可达"),
 						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", textAlign: "left", lineHeight: 1.7 } },
 							"后端地址：", react.createElement("code", null, PUBLISHER_URL), react.createElement("br"),
-							"· 在仓库根目录执行 ", react.createElement("code", null, "scripts\\deploy_publisher.ps1"),
+							"· 本机没装过后端？点下方按钮复制一条命令，粘贴到 PowerShell 执行即可自动部署；", react.createElement("br"),
+							"· 已有仓库：在仓库根目录执行 ", react.createElement("code", null, "scripts\\deploy_publisher.ps1"),
 							"（clone+安装+后台启动 一条龙）；", react.createElement("br"),
 							"· 或手动：", react.createElement("code", null, "backend\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010"), "；",
 							react.createElement("br"),
 							"· 指向其它实例：宿主页面注入 ", react.createElement("code", null, "window.__M10_PUBLISHER_URL__"), "。"),
 						react.createElement("div", { style: { fontSize: 12, color: "#DC2626", textAlign: "left", lineHeight: 1.7 } },
 							"· 后端已在运行仍不可达？完全重启 DSH 桌面应用——插件面板在宿主启动时组装，运行中安装不会热加载。"),
+						react.createElement("button", {
+							onClick: copyDeploy,
+							title: "复制一键部署命令（下载 deploy_publisher.ps1 并执行）",
+							style: { marginTop: 10, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }
+						}, copied ? "✓ 已复制，粘贴到 PowerShell 执行" : "复制一键部署后端命令"),
 						react.createElement("div", { style: { fontSize: 12, color: "#81858C", margin: "12px 0 4px" } },
 							"每 5 秒自动重试，后端就绪后面板自动恢复"),
 						react.createElement("button", {
