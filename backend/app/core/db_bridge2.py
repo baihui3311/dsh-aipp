@@ -127,6 +127,62 @@ def _rewrite_delete_from(out: str) -> str:
             f"(SELECT {alias}.rowid FROM {tail})")
 
 
+def _has_top_level_comma(s: str) -> bool:
+    """括号内（深度 0）是否存在顶层逗号（引号内的逗号不计数）。"""
+    depth = 0
+    quote = ""
+    for ch in s:
+        if quote:
+            if ch == quote:
+                quote = ""
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            return True
+    return False
+
+
+def _flatten_insert_select_rowvalue(sql: str) -> str:
+    r"""INSERT…SELECT (行值投影) WHERE… → 去掉投影外层括号。
+
+    SQLite 与 T-SQL 均不接受 INSERT…SELECT 投影中的行值元组（row value misused；
+    现场 zhang 机器 init_db 实测，报告 M10-PUB-FIX-20261209 §1.3——种子 008 的
+    行值写法 + 守卫合并运行时生成的同形态）。
+    三重防误伤（与现场补丁语义一致）：
+      ① 括号内首词为 SELECT/VALUES → 是子查询/包装，不动；
+      ② 元组内部无顶层逗号 → 标量括号表达式，不动；
+      ③ 右括号后非 WHERE / ; / 串尾 → 不是 INSERT…SELECT…WHERE 形态，不动。
+    """
+    pat = re.compile(
+        r"(\bINSERT\s+INTO\s+[^\s(]+\s*\([^)]*\)\s*SELECT\s*)\(",
+        re.IGNORECASE)
+    m = pat.search(sql)
+    if not m:
+        return sql
+    op = m.end() - 1   # "(" 的位置
+    cl = _match_paren(sql, op)
+    if cl == -1:
+        return sql
+    inner = sql[op + 1:cl]
+    after = sql[cl + 1:].lstrip()
+    low = inner.lstrip().lower()
+    # ① 子查询 / VALUES 包装 → 不动
+    if low.startswith(("select", "values")):
+        return sql
+    # ② 无顶层逗号 → 标量括号表达式，不动
+    if not _has_top_level_comma(inner):
+        return sql
+    # ③ 右括号后必须是 WHERE / ; / 串尾
+    if after and not (after.startswith("WHERE") or after.startswith(";")):
+        return sql
+    return sql[:op] + inner + sql[cl + 1:]
+
+
 def translate_sql(sql: str) -> str:
     """语句级方言转译（幂等）。"""
     out = sql
@@ -137,6 +193,7 @@ def translate_sql(sql: str) -> str:
     out = re.sub(r"(UPDATE\s+\w+\s+SET\s+)\1\.", r"\1", out, flags=re.IGNORECASE)
     out = _rewrite_update_from(out)
     out = _rewrite_delete_from(out)
+    out = _flatten_insert_select_rowvalue(out)
     return out
 
 
