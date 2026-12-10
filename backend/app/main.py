@@ -86,10 +86,20 @@ app = FastAPI(
 # 请求日志（请求ID / 耗时），最内层
 app.add_middleware(RequestLogMiddleware)
 
-# CORS（最外层）：本机单用户，收敛 localhost
+# CORS（最外层）：本机单用户。
+#
+# allow_origin_regex 的由来（现场报告 M10-PUB-CORS-20261210）：原配置只放行
+# Vite 5173，而 DSH 桌面宿主的 Web 端口每次启动随机分配（实测 6525/2978/38858/9716…），
+# 宿主面板以 iframe + fetch 跨源访问 8010，Origin 永远不在静态清单里——
+# CORSMiddleware 只回 allow-credentials 不回 allow-origin，浏览器判无效 CORS，
+# 面板长期显示「后端不可达」而 /health 实际 200（命令行无 Origin 头测不出来）。
+# 修复：allow_origin_regex 放行任意本机回环来源（http/https + localhost/127.0.0.1/[::1]
+# + 任意端口），覆盖 DSH 随机端口且不放宽到外部主机（evil.com/内网 IP 实测仍拒绝）。
+# 注意：allow_credentials=True 时 ACAO 必须回显具体来源，不能是 *。
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
