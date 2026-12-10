@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.21 - 2026-12-10
+
+- fix(release): 版本回声对齐 + 发布前一致性断言——server/index.js 回声未随 0.1.20 升版
+  跟进（第 4 次漂移）；新增 scripts/check-version.mjs（package.json / server 回声 /
+  CHANGELOG 顶部三处校验，不一致非零退出），package.json 挂 prepublishOnly 自动拦截。
+- feat(plugin): 市场装完一键拉后端，修「右侧没有部署成功」——根因是包内 install.ps1
+  引用不随包分发的 scripts\local_install.ps1（市场用户死路）。现 install.ps1 双模式
+  （repo 场景原链路；npm 包场景探测既有后端，未装自动调包内 deploy_publisher.ps1
+  一键部署：clone 失败降级 tarball → venv → init_db → 后台启动 → 健康检查）；
+  files 白名单补 scripts/deploy_publisher.ps1（实包 13→14 文件）；面板 down 态新增
+  「复制一键部署后端命令」按钮；README 新增市场用户部署节。
+
 ## 0.1.20 - 2026-12-10
 
 - fix(P0): CORS 放行任意本机回环来源（main.py `allow_origin_regex`）——DSH 桌面宿主
