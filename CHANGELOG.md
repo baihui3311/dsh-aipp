@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.20 - 2026-12-10
+
+- fix(P0): CORS 放行任意本机回环来源（main.py `allow_origin_regex`）——DSH 桌面宿主
+  Web 端口每次启动随机分配（实测 6525/2978/38858/9716），静态白名单仅 Vite 5173，
+  宿主 iframe + fetch 跨源被浏览器判无效 CORS，面板长期显示「后端不可达」而
+  /health 实际 200；命令行不带 Origin 头测不出（OPTIONS 预检 400→200 为判据）。
+  外部来源（evil.com/内网 IP）实测仍拒绝，安全边界不变。
+- fix(P0): db_bridge2 行值投影归一化——`INSERT…SELECT (a,b,c) WHERE …` 行值元组在
+  SQLite 与 T-SQL 下均非法（row value misused）；translate_sql() 出口拍平外层行值
+  括号，三重防误伤（子查询/VALUES 包装、标量括号、非 WHERE 后缀均不动）。
+  覆盖 seed 008 十三处写法 + 守卫合并运行时形态；附 6 项单元用例。
+  （干净机器实测：init_db 26/26、check_seed 252/252。）
+- feat(ops): 离线包三件套——`make_offline_package.ps1`（一条命令产出离线包：源码
+  tarball + npm 插件 tgz + pip wheels + SHA256 清单）、`download_offline_package.ps1`
+  （无现成离线包的机器一键下载组装，免 git/免凭证）、`deploy_offline.ps1`（6 步断网
+  部署：探 Python→解包→venv→离线装依赖→随机 JWT .env→init_db）。三脚本 ASCII-only。
+
 ## 0.1.19 - 2026-12-09
 
 - chore(release): 版本号与 npm 已发布的 0.1.19 对齐（维护者在有凭证环境直接发布）。
@@ -22,17 +39,6 @@
   （开机自启时序）时面板自动恢复，无需人工点重试（现场报告 §8 风险 5）。
 - feat(P1): 探活双通道——no-cors fetch 受限的渲染进程环境，加隐藏 script 标记信标
   （任一通道确认可达即渲染 iframe）。
-
-## 未发布
-
-- feat(ops): 后端保活两件套回写上游（zhang 机器现场增强）——`run_headless.cmd`
-  （pythonw 无控制台启动器，免疫 CTRL_C_EVENT 误杀：控制台内启动的 uvicorn 会在
-  所属工具进程被回收时收到 CTRL_C_EVENT 退出，日志尾部裸 `^C` 为判据）与
-  `scripts/keepalive.ps1`（WMI Win32_Process.Create 脱离式拉起，祖先链脱离应用进程；
-  幂等：端口监听且 /health ok 则跳过；轮询等待健康）。
-- docs: README 补「安装/更新插件后必须完全重启 DSH」硬性要求（客户端模块与 MCP 挂载
-  在宿主启动时组装，运行中安装不热加载——面板空白/工具 unknown 的根因）；
-  MCP 拉起方式描述更新为 0.1.15 的 Python 直连。
 
 ## 0.1.16 - 2026-12-08
 
