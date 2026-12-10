@@ -251,7 +251,8 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> List[str]:
-        """CORS 放行来源列表（开发期为 Vite 5173）。"""
+        """CORS 放行来源列表（开发期为 Vite 5173；DSH 宿主 iframe 场景由
+        main.py 的 allow_origin_regex 覆盖任意回环端口，无需在此枚举）。"""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     @property
