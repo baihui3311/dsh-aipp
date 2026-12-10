@@ -1,28 +1,90 @@
 ﻿param(
-  [switch]$Light   # 透传给 scripts\local_install.ps1（轻量清单，无 torch/嵌入）
+  [switch]$Light   # pass through: requirements-ci.txt (~300MB, no torch/embedding model)
 )
-# dsh-aipp：前置安装 M10 Publisher（AI 工作发布台）。
-# 在本仓库根目录执行；安装到当前目录（不写死任何盘符）。
-# 说明：本插件是 M10 Publisher 的 DSH 伴侣包——MCP 工具由 Publisher 提供，
-#       需要先完成 Publisher 前置安装（.venv + data/m10agent.db）。
+# dsh-aipp prerequisite installer - two modes, chosen by what shipped next to this file:
+#
+# A) repo checkout (scripts\local_install.ps1 present): installs .venv + data\m10agent.db
+#    into THIS tree (the backend lives here).
+#
+# B) npm package (the npm files whitelist ships scripts/deploy_publisher.ps1 but NOT
+#    scripts\local_install.ps1): the package is a DSH mounter only - backend source must
+#    come from the repo. Detect an existing backend install first; if none, run
+#    deploy_publisher.ps1 (self-contained: clone -> codeload tarball fallback -> venv ->
+#    init_db -> detached start -> health check) into the default install dir.
+#
+#    This closes the field gap "market install shows the sidebar but the panel reports
+#    the backend missing": the package itself can now pull the backend in one command.
+#
+# ASCII-only on purpose: Windows PowerShell 5.1 reads no-BOM UTF-8 scripts as ANSI/GBK
+# on CJK system locales and Chinese strings broke parsing
+# (field report M10-PUB-FIX-20261209).
 $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
 
-Write-Host "[dsh-aipp] 前置安装 M10 Publisher 到：$Root"
-& powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\local_install.ps1") $(if ($Light) { "-Light" })
-if ($LASTEXITCODE -ne 0) { throw "[dsh-aipp] M10 Publisher 前置安装失败（见上方日志）。" }
+if (Test-Path (Join-Path $Root "scripts\local_install.ps1")) {
+  # ----- Mode A: repo checkout (original behavior) -----
+  Write-Host "[dsh-aipp] repo checkout detected - installing M10 Publisher into: $Root"
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\local_install.ps1") $(if ($Light) { "-Light" })
+  if ($LASTEXITCODE -ne 0) { throw "[dsh-aipp] M10 Publisher prerequisite install failed (see log above)." }
 
+  Write-Host ""
+  Write-Host "[dsh-aipp] prerequisite install done (.venv + data\m10agent.db)."
+  Write-Host "[dsh-aipp] start backend:"
+  Write-Host "[dsh-aipp]   cd $Root\backend"
+  Write-Host "[dsh-aipp]   .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010"
+  Write-Host "[dsh-aipp] publisher UI: http://127.0.0.1:8010/"
+  Write-Host ""
+  Write-Host "[dsh-aipp] make the plugin usable (either):"
+  Write-Host "[dsh-aipp]   1. restart the DSH desktop app - launcher detects $Root;"
+  Write-Host "[dsh-aipp]   2. or set env M10_PUBLISHER_HOME=$Root and restart DSH."
+  Write-Host "[dsh-aipp] verify: new DSH session, say 'list categories' (list_categories tool)."
+  Write-Host "[dsh-aipp] registering backend autostart (scheduled task; failure is non-fatal):"
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\local_service.ps1") -Action install
+  if ($LASTEXITCODE -ne 0) { Write-Host "[dsh-aipp] autostart registration failed (manual: scripts\local_service.ps1 -Action install)" }
+  exit 0
+}
+
+# ----- Mode B: npm package (mounter only) -----
+Write-Host "[dsh-aipp] npm package mode (this package mounts DSH to a locally installed backend)."
+
+# Probe chain mirrors cordis.patch.yml: M10_PUBLISHER_HOME -> marker file -> common dirs.
+# Backend-ready = backend\app\main.py AND .venv\Scripts\python.exe both exist.
+$candidates = @()
+if ($env:M10_PUBLISHER_HOME) { $candidates += $env:M10_PUBLISHER_HOME }
+$marker = Join-Path $Root "m10-publisher.home"
+if (Test-Path $marker) { $candidates += (Get-Content $marker -Raw).Trim() }
+$candidates += @(
+  (Join-Path $Root "M10-Publisher"),
+  "D:\M10-Publisher",
+  (Join-Path $env:USERPROFILE "M10-Publisher"),
+  "C:\M10-Publisher",
+  "E:\M10-Publisher"
+)
+
+$backendHome = $null
+foreach ($c in $candidates) {
+  if ($c -and (Test-Path (Join-Path $c "backend\app\main.py")) -and (Test-Path (Join-Path $c ".venv\Scripts\python.exe"))) {
+    $backendHome = $c; break
+  }
+}
+
+if ($backendHome) {
+  Write-Host "[dsh-aipp] backend already installed at: $backendHome"
+  Write-Host "[dsh-aipp] nothing to install - fully restart the DSH desktop app and the"
+  Write-Host "[dsh-aipp] panel will mount it (17 MCP tools + publisher UI at http://127.0.0.1:8010/)."
+  Write-Host "[dsh-aipp] backend not auto-starting? run:"
+  Write-Host "[dsh-aipp]   powershell -ExecutionPolicy Bypass -File $backendHome\scripts\keepalive.ps1"
+  exit 0
+}
+
+# No backend anywhere - pull it in. deploy_publisher.ps1 ships inside this package.
+$deploy = Join-Path $Root "scripts\deploy_publisher.ps1"
+if (-not (Test-Path $deploy)) { throw "deploy_publisher.ps1 not found in package: $deploy" }
+Write-Host "[dsh-aipp] no backend install found - deploying M10 Publisher backend now"
+Write-Host "[dsh-aipp]   (default dir D:\M10-Publisher; clone with codeload tarball fallback;"
+Write-Host "[dsh-aipp]    then .venv + init_db + detached start + health check)"
+& powershell -ExecutionPolicy Bypass -File $deploy $(if ($Light) { "-Light" })
+if ($LASTEXITCODE -ne 0) { throw "[dsh-aipp] backend deployment failed (see log above). Manual: download scripts\deploy_publisher.ps1 from github.com/baihui3311/dsh-aipp and run it." }
 Write-Host ""
-Write-Host "[dsh-aipp] Publisher 前置安装完成（.venv + data\m10agent.db 已就绪）。"
-Write-Host "[dsh-aipp] 启动 Publisher 后端："
-Write-Host "[dsh-aipp]   cd $Root\backend"
-Write-Host "[dsh-aipp]   .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010"
-Write-Host "[dsh-aipp] 发布台界面：http://127.0.0.1:8010/"
-Write-Host ""
-Write-Host "[dsh-aipp] 让本插件可用（任选其一）："
-Write-Host "[dsh-aipp]   1. 重启 DSH 宿主——launcher 按默认路径探测到本目录；"
-Write-Host "[dsh-aipp]   2. 或设置环境变量 M10_PUBLISHER_HOME=$Root 后重启 DSH。"
-Write-Host "[dsh-aipp] 验证：新建 DSH 会话，说「列出可发布分类」（走 list_categories 工具）。"
-Write-Host "[dsh-aipp] 注册后端开机自启（Windows 计划任务，失败自动重试；失败不影响安装）："
-& powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\local_service.ps1") -Action install
-if ($LASTEXITCODE -ne 0) { Write-Host "[dsh-aipp] 自启注册失败（可手动：scripts\local_service.ps1 -Action install）" }
+Write-Host "[dsh-aipp] backend deployed and running - fully restart the DSH desktop app."
+Write-Host "[dsh-aipp] verify: panel 'M10 Publisher' shows the UI; in a new session say 'list categories'."
