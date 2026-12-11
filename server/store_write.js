@@ -4,6 +4,11 @@
 import { join } from 'node:path'
 import { unprotect, protect } from './dpapi.js'
 import { DatabaseSync } from 'node:sqlite'
+import { isoZ } from './sqlite.js'
+function safeParse(json) { try { return json ? JSON.parse(json) : null } catch { return null } }
+
+// safeParse/isoZ/q0 由 tools.js/sqlite.js 导入复用；此处 re-export 避免循环
+const __dbSyncMod = { DatabaseSync }
 
 const CODE_RE = /^[a-z][a-z0-9_-]{0,63}$/
 
@@ -60,7 +65,7 @@ export function createDatasource(db, body, dpapi) {
   if (!name) return err(400, 40001, 'name 不能为空')
   if (!code || !CODE_RE.test(code)) return err(400, 40001, '编码格式不合法（小写字母开头，小写字母/数字/_/-）')
   if (db.prepare('SELECT id FROM datasource WHERE tenant_id = 1 AND code = ?').get(code)) return err(400, 40001, '编码已存在')
-  const database = type === 'api' ? null : (body.database == null ? null : String(body.database))
+  const database = type === 'api' ? '' : (body.database == null ? '' : String(body.database))
   if (type !== 'api' && !database) return err(400, 40001, 'SQL 类数据源 database 必填')
   const authType = body.auth_type || (type === 'api' ? 'none' : 'sql')
   const enc = dpapi.protect(Buffer.from(JSON.stringify({
@@ -136,6 +141,99 @@ export function datasourceTestWrite(db, dsId, dpapi) {
   return { success: false, latency_ms: 0, reason_code: 'pending-node-dialect' }
 }
 
+// ---- api-connections 作业管理（对齐 create_job/update_job/run_job/toggle）----
+function jobOutRow(db, j) {
+  return {
+    id: Number(j.id), code: j.code, name: j.name, description: j.description ?? null,
+    datasource_id: Number(j.datasource_id), path: j.path,
+    method: String(j.method || 'GET').toUpperCase(), body: safeParse(j.body_json),
+    query: safeParse(j.query_json), rows_path: j.rows_path ?? null,
+    page_mode: j.page_mode || 'none', page_param: safeParse(j.page_param_json) || {},
+    target_table: j.target_table, columns: safeParse(j.columns_json),
+    write_mode: j.write_mode, pk_columns: (j.pk_columns || '').split(',').filter(Boolean),
+    watermark_column: j.watermark_column ?? null, watermark_value: j.watermark_value ?? null,
+    empty_protect: !!j.empty_protect, max_rows: Number(j.max_rows ?? 50000),
+    interval_minutes: Number(j.interval_minutes ?? 60), enabled: !!j.enabled,
+    last_run_at: isoZ(j.last_run_at), last_status: j.last_status ?? null,
+    last_error: j.last_error ?? null, last_rows: j.last_rows != null ? Number(j.last_rows) : null,
+    next_run_at: null, created_at: isoZ(j.created_at), updated_at: isoZ(j.updated_at),
+  }
+}
+
+export function createJob(db, dsId, body, tablePrefix) {
+  const code = String(body.code || '').trim()
+  const name = String(body.name || '').trim()
+  const path = String(body.path || '').trim()
+  if (!code || !CODE_RE.test(code)) return err(400, 40001, '编码格式不合法（小写字母开头，小写字母/数字/_/-）')
+  if (!name) return err(400, 40001, 'name 不能为空')
+  if (!path) return err(400, 40001, 'path 必填')
+  const table = (body.target_table || `${tablePrefix}${code}`).slice(0, 64)
+  const dup = db.prepare('SELECT name FROM api_sync_job WHERE tenant_id = 1 AND (code = ? OR target_table = ?)').get(code, table)
+  if (dup) return err(400, 40001, `同步作业 ${dup.code === code ? 'code' : '目标表 ' + table} 已被作业 ${dup.name} 占用，请改用其它 code`)
+  db.prepare(`INSERT INTO api_sync_job (tenant_id, datasource_id, code, name, path, method, body_json, description, query_json, rows_path, page_mode, page_param_json, target_table, columns_json, write_mode, pk_columns, watermark_column, watermark_value, empty_protect, max_rows, interval_minutes, enabled, created_at, updated_at)
+    VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
+    .run(dsId, code, name, path, String(body.method || 'GET').toUpperCase(),
+      body.body ? JSON.stringify(body.body) : null, body.description ?? null,
+      body.query ? JSON.stringify(body.query) : null, body.rows_path ?? null,
+      body.page_mode || 'none', body.page_param ? JSON.stringify(body.page_param) : null,
+      table, body.columns ? JSON.stringify(body.columns) : null,
+      body.write_mode || 'replace', (body.pk_columns || []).join(','), body.watermark_column ?? null,
+      body.watermark_value ?? null, body.empty_protect !== false, Number(body.max_rows ?? 50000),
+      Number(body.interval_minutes ?? 60), body.enabled !== false)
+  const row = db.prepare('SELECT * FROM api_sync_job ORDER BY id DESC LIMIT 1').get()
+  writeAudit(db, 'api_job.create', `job:${row.code}`, { job_id: row.id, code: row.code })
+  return jobOutRow(db, row)
+}
+
+export function updateJob(db, jobId, body) {
+  const j = db.prepare('SELECT * FROM api_sync_job WHERE tenant_id = 1 AND id = ?').get(Number(jobId))
+  if (!j) return err(404, 40401, '作业不存在')
+  const sets = [], vals = [], allowed = ['name', 'path', 'method', 'description', 'rows_path', 'page_mode', 'target_table', 'write_mode', 'pk_columns', 'watermark_column', 'watermark_value', 'empty_protect', 'max_rows', 'interval_minutes', 'enabled']
+  const jsonCols = { query: 'query_json', page_param: 'page_param_json', columns: 'columns_json', body: 'body_json' }
+  for (const k of allowed) {
+    if (body[k] === undefined) continue
+    if (jsonCols[k]) { sets.push(`${jsonCols[k]} = ?`); vals.push(body[k] ? JSON.stringify(body[k]) : null) }
+    else { sets.push(`${k} = ?`); vals.push(k === 'max_rows' || k === 'interval_minutes' ? Number(body[k]) : String(body[k])) }
+  }
+  if (!sets.length) return jobOutRow(db, j)
+  sets.push('updated_at = CURRENT_TIMESTAMP')
+  db.prepare(`UPDATE api_sync_job SET ${sets.join(', ')} WHERE id = ?`).run(...vals, Number(jobId))
+  writeAudit(db, 'api_job.update', `job:${j.code}`, { job_id: j.id, changed: sets.length })
+  return jobOutRow(db, db.prepare('SELECT * FROM api_sync_job WHERE id = ?').get(j.id))
+}
+
+export function deleteJob(db, home, jobId) {
+  const j = db.prepare('SELECT * FROM api_sync_job WHERE tenant_id = 1 AND id = ?').get(Number(jobId))
+  if (!j) return err(404, 40401, '作业不存在')
+  const { DatabaseSync } = __dbSyncMod
+  const wh = new __dbSyncMod.DatabaseSync(join(home, 'data', 'm10warehouse.db'))
+  try { wh.exec(`DROP TABLE IF EXISTS ${q0(j.target_table)}`) } catch { /* not created */ } finally { wh.close() }
+  db.prepare('DELETE FROM api_sync_run WHERE job_id = ?').run(j.id)
+  db.prepare('DELETE FROM api_sync_job WHERE id = ?').run(j.id)
+  writeAudit(db, 'api_job.delete', `job:${j.code}`, { job_id: j.id, dropped: j.target_table })
+  return { id: Number(jobId), deleted: true, dropped_tables: [j.target_table] }
+}
+
+export function toggleJob(db, jobId, enabled) {
+  const j = db.prepare('SELECT * FROM api_sync_job WHERE tenant_id = 1 AND id = ?').get(Number(jobId))
+  if (!j) return err(404, 40401, '作业不存在')
+  db.prepare('UPDATE api_sync_job SET enabled = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(enabled ? 1 : 0, j.id)
+  return jobOutRow(db, db.prepare('SELECT * FROM api_sync_job WHERE id = ?').get(j.id))
+}
+
+export function listJobRuns(db, jobId, limit = 50) {
+  const rows = db.prepare('SELECT * FROM api_sync_run WHERE tenant_id = 1 AND job_id = ? ORDER BY id DESC LIMIT ?').all(Number(jobId), Number(limit))
+  return { items: rows.map((r) => ({
+    id: Number(r.id), job_id: Number(r.job_id), trigger: r.trigger,
+    started_at: isoZ(r.started_at), finished_at: isoZ(r.finished_at),
+    duration_ms: Number(r.duration_ms ?? 0), http_status: r.http_status != null ? Number(r.http_status) : null,
+    pages_fetched: Number(r.pages_fetched ?? 0), rows_fetched: Number(r.rows_fetched ?? 0),
+    rows_written: Number(r.rows_written ?? 0), truncated: !!r.truncated,
+    status: r.status, error: r.error ?? null, url_redacted: r.url_redacted ?? null,
+    target_table: r.target_table ?? null,
+  })) }
+}
+
 // ---- api-connections 写 ----
 export function createApiConnection(db, body, dpapi) {
   const code = String(body.code || '').trim()
@@ -179,7 +277,7 @@ export function deleteApiConnection(db, home, dsId, force) {
   if (ds.type !== 'api') return err(400, 40001, '数据源不是 API 类型')
   const jobs = db.prepare('SELECT id, target_table FROM api_sync_job WHERE tenant_id = 1 AND datasource_id = ?').all(ds.id)
   if (jobs.length && !force) return err(400, 40902, `该连接下仍有 ${jobs.length} 个同步作业，force=true 可强制删除`)
-  const wh = new DatabaseSync(join(home, 'data', 'm10warehouse.db'))
+  const wh = new __dbSyncMod.DatabaseSync(join(home, 'data', 'm10warehouse.db'))
   try { for (const j of jobs) { try { wh.exec(`DROP TABLE IF EXISTS ${q0(j.target_table)}`) } catch { /* not created */ } } } finally { wh.close() }
   db.prepare('DELETE FROM api_sync_job WHERE datasource_id = ?').run(ds.id)
   db.prepare('DELETE FROM datasource WHERE id = ?').run(ds.id)
