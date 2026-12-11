@@ -58,131 +58,10 @@ window.__ModuleLoader__.load({
 					});
 				});
 		}
+		// 面板主区（0.1.24）：slots.register 第二参对齐 mold/erp 形态——渲染函数直接
+		// 返回 iframe（同源形态引擎随宿主进程，无 Python 冷启动，探活状态机退役）；
+		// hooks 组件形态在新宿主内核下不再被调用（渲染空、错误被 slot 边界吞掉）。
 		function PublisherFrame() {
-			const [state, setState] = useState("probing");
-			const [attempt, setAttempt] = useState(0);
-			const [probe, setProbe] = useState(null);
-			useEffect(() => {
-				let alive = true;
-				const ctrl = new AbortController();
-				const timer = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT_MS);
-				setState("probing");
-				probeDetailed(ctrl.signal)
-					.then(res => {
-						if (!alive) return;
-						setProbe(res);
-						setState(res.state);
-						console.info("[dsh-plugin-aipp] probe", res.state, res.ms + "ms", res.http || "", res.body || res.error || "");
-					})
-					.finally(() => clearTimeout(timer));
-				return () => { alive = false; ctrl.abort(); clearTimeout(timer); };
-			}, [attempt]);
-			// 自动重试仅覆盖 slow/mismatch/blocked（冷启动、端口占用、CORS 属瞬态/可自愈场景）；
-			// down（后端未部署/没起）按 2026-12-11 定稿不自动重试——动作交给「本地重新部署」按钮。
-			useEffect(() => {
-				if (state !== "slow" && state !== "mismatch" && state !== "blocked") return;
-				const t = setTimeout(() => setAttempt(a => a + 1), PROBE_RETRY_MS);
-				return () => clearTimeout(t);
-			}, [state, attempt]);
-			// deploying：用户点「本地重新部署」后进入——持续静默新连接（3 秒一轮），
-			// 部署窗口把后端拉起后 /health 出身份三元组即自动进入发布台。
-			useEffect(() => {
-				if (state !== "deploying") return;
-				let alive = true;
-				let timer;
-				const tick = () => {
-					const ctrl = new AbortController();
-					const t = setTimeout(() => ctrl.abort(), 3000);
-					fetch(PUBLISHER_URL + "health", { signal: ctrl.signal, cache: "no-store" })
-						.then(r => r.json().then(j => ({ j }), () => ({ j: null })))
-						.then(({ j }) => {
-							clearTimeout(t);
-							if (!alive) return;
-							if (j && j.status && j.db) setState("ok");
-							else timer = setTimeout(tick, 3000);
-						})
-						.catch(() => {
-							clearTimeout(t);
-							if (!alive) return;
-							timer = setTimeout(tick, 3000);
-						});
-				};
-				tick();
-				return () => { alive = false; if (timer) clearTimeout(timer); };
-			}, [state]);
-			if (state === "probing") {
-				return react.createElement("div", { style: pad },
-					react.createElement("div", { style: { fontSize: 13, color: "#61666B" } },
-						"正在连接 M10 发布台（127.0.0.1:8010）…"));
-			}
-			if (state === "deploying") {
-				return react.createElement("div", { style: pad },
-					react.createElement("div", { style: card },
-						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600 } }, "正在部署，请查看弹出的部署窗口…"),
-						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", marginTop: 8, lineHeight: 1.7 } },
-							"clone / 安装 / 后台启动 / 健康检查 一条龙，完成后自动进入发布台。"),
-						react.createElement("div", { style: { fontSize: 12, color: "#81858C", marginTop: 8 } },
-							"连接探测中 ···")));
-			}
-			if (state === "slow") {
-				return react.createElement("div", { style: pad },
-					react.createElement("div", { style: card },
-						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600 } }, "后端正在启动…"),
-						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", marginTop: 8 } },
-							"已等待 " + PROBE_TIMEOUT_MS / 1000 + " 秒未响应（冷启动通常 4–8 秒），10 秒后自动重试。"),
-						react.createElement("div", { style: { fontSize: 12, color: "#81858C", marginTop: 8 } },
-							"若持续如此，请在 PowerShell 查看后端日志：Get-Content <安装目录>\\backend\\publisher.log -Tail 30")));
-			}
-			if (state === "mismatch") {
-				return react.createElement("div", { style: pad },
-					react.createElement("div", { style: card },
-						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600 } }, "8010 有响应，但不是发布台"),
-						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", textAlign: "left", lineHeight: 1.7, marginTop: 8 } },
-							"HTTP " + (probe && probe.http != null ? probe.http : "?") + "，返回体不是 {status, db, version}。",
-							react.createElement("br"),
-							"常见原因：端口被 IIS / 金蝶 K3Cloud ManageSite 占用。处理：后端换端口（如 8011）并同步修改本插件的发布台地址，或停掉占用方。"),
-						react.createElement("button", {
-							onClick: () => setAttempt(attempt + 1),
-							style: { marginTop: 10, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }
-						}, "重试")));
-			}
-			if (state === "blocked") {
-				return react.createElement("div", { style: pad },
-					react.createElement("div", { style: card },
-						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600 } }, "后端在跑，但请求被挡住"),
-						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", textAlign: "left", lineHeight: 1.7, marginTop: 8 } },
-							"信标通道能连上 8010，fetch 却失败 → 属于 CORS / 宿主 CSP 拦截，不是后端没起。",
-							react.createElement("br"),
-							"验证：curl 带 Origin 头检查响应是否回显 access-control-allow-origin（后端需为回环来源回显具体 Origin）。")));
-			}
-			if (state === "down") {
-				// 同源形态（0.1.23 摘除 Python）：PUBLISHER_URL 是相对路径 m10/——引擎随宿主
-				// 进程，down 态=宿主同源路由未注册，处置=重启 DSH 应用（路由由插件轮询在
-				// 启动后 5 分钟窗口内自动注册）。8010 独立形态（__M10_PUBLISHER_URL__ 覆盖）
-				// 保留 m10deploy:// 本地重新部署协议（install.ps1 注册，HKCU 免管理员）。
-				// 2026-12-11 定稿：无复制按钮、无自动重试、无立即重试。
-				const sameOrigin = !/^https?:/i.test(PUBLISHER_URL);
-				const action = sameOrigin
-					? () => { window.location.reload(); }
-					: () => {
-						try { window.location.href = "m10deploy://redeploy"; } catch (e) { console.error("[dsh-plugin-aipp] protocol launch failed:", e); }
-						setState("deploying");
-					};
-				return react.createElement("div", { style: pad },
-					react.createElement("div", { style: card },
-						react.createElement("div", { style: { fontSize: 30 } }, "🔌"),
-						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600, margin: "10px 0 4px" } },
-							sameOrigin ? "发布台面板未就绪" : "M10 发布台后端未部署或不可达"),
-						react.createElement("button", {
-							onClick: action,
-							title: sameOrigin ? "重启 DSH 应用后插件轮询会自动注册面板路由" : "就地执行本地部署（幂等：已部署则只做启动与健康检查）",
-							style: { marginTop: 12, padding: "10px 30px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#1F6FEB", color: "#fff", cursor: "pointer", fontWeight: 600 }
-						}, sameOrigin ? "重启 DSH 应用" : "本地重新部署"),
-						react.createElement("div", { style: { fontSize: 11.5, color: "#81858C", marginTop: 8 } },
-							sameOrigin
-								? "面板引擎随 DSH 宿主进程运行（零 Python）；重启后 1 分钟内自动恢复"
-								: "点击后系统会弹出部署窗口，完成后自动进入发布台")));
-			}
 			return react.createElement("iframe", {
 				src: PUBLISHER_URL,
 				title: "M10 工作发布台",
@@ -197,13 +76,16 @@ window.__ModuleLoader__.load({
 				label: () => "M10 工作发布台",
 				locale: NS
 			}, PanelIcon));
-			ctx.slots.inject("main", function* () {
-				yield ctx.slots.register({
-					name: "main",
-					key: PANEL_ID,
-					locale: NS
-				}, PublisherFrame);
-			});
+			try {
+				ctx.slots.inject("main", () => {
+					ctx.slots.register({
+						name: "main",
+						key: PANEL_ID,
+						locale: NS
+					}, PublisherFrame);
+					return () => {};
+				});
+			} catch (e) { console.error("[dsh-plugin-aipp] inject main failed:", e); }
 			// 发布台 SPA（iframe）→ 宿主桥：切回会话列 + 新会话（可选预填启动提示词）。
 			// layout/uiWorkspace 经 ctx.get 软探测（不声明 inject，缺服务时仅降级不崩）。
 			ctx.effect(() => {
