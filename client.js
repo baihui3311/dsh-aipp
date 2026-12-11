@@ -144,29 +144,20 @@ window.__ModuleLoader__.load({
 						react.createElement("div", { style: { fontSize: 30 } }, "🔌"),
 						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600, margin: "10px 0 4px" } },
 							"M10 发布台后端未部署或不可达"),
-						react.createElement("div", { style: { fontSize: 12, color: "#61666B", textAlign: "left", marginTop: 4 } },
-							"最后一次探测：" + (probe ? (probe.state + " · " + probe.ms + "ms") : "-") +
-							" · 目标 " + PUBLISHER_URL + "health"),
-						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", textAlign: "left", lineHeight: 1.7, marginTop: 6 } },
-							"先确认安装目录还在（误删误装会连带数据库）：", react.createElement("code", null, "Test-Path <安装目录>\\data\\m10agent.db"), react.createElement("br"),
-							"· 后端只是没起：运行 ", react.createElement("code", null, "scripts\\keepalive.ps1"), "（脱离式拉起，勿在终端裸起）；", react.createElement("br"),
-							"· 指向其它实例：宿主页面注入 ", react.createElement("code", null, "window.__M10_PUBLISHER_URL__"), "。"),
-						react.createElement("div", { style: { fontSize: 12, color: "#DC2626", textAlign: "left", lineHeight: 1.7 } },
-							"· 后端已在运行仍不可达？完全重启 DSH 桌面应用——插件面板在宿主启动时组装，运行中安装不会热加载。"),
 						react.createElement("button", {
 							onClick: redeploy,
 							title: "就地执行本地部署（幂等：已部署则只做启动与健康检查）",
-							style: { marginTop: 12, padding: "10px 26px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#1F6FEB", color: "#fff", cursor: "pointer", fontWeight: 600 }
+							style: { marginTop: 12, padding: "10px 30px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#1F6FEB", color: "#fff", cursor: "pointer", fontWeight: 600 }
 						}, redeployAsked ? "已请求部署——请在弹出的部署窗口查看进度" : "本地重新部署"),
-						react.createElement("div", { style: { fontSize: 11.5, color: "#81858C", marginTop: 6 } },
+						react.createElement("div", { style: { fontSize: 11.5, color: "#81858C", marginTop: 8, lineHeight: 1.7 } },
 							redeployAsked
-								? "部署完成后面板自动恢复，无需重启 DSH；若没有弹出部署窗口（协议未注册），用下方复制按钮"
+								? "部署完成后面板自动恢复，无需重启 DSH；若没有弹出部署窗口，可用下方复制命令"
 								: "点击后系统会弹出部署窗口（clone/安装/后台启动/健康检查 一条龙）"),
 						react.createElement("button", {
 							onClick: copyDeploy,
 							title: "复制一键部署命令（下载 deploy_publisher.ps1 并执行）",
-							style: { marginTop: 8, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }
-						}, copied ? "✓ 已复制，粘贴到 PowerShell 执行" : "复制部署命令（协议未注册时用）"),
+							style: { marginTop: 8, padding: "6px 18px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", color: "#61666B", fontSize: 11.5, cursor: "pointer" }
+						}, copied ? "✓ 已复制部署命令" : "复制部署命令"),
 						react.createElement("div", { style: { fontSize: 12, color: "#81858C", margin: "12px 0 4px" } },
 							"每 10 秒自动重试，后端就绪后面板自动恢复"),
 						react.createElement("button", {
