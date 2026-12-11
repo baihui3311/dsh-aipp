@@ -2,11 +2,13 @@
 // createRoutes 独立导出（mold 同款）：冒烟探针可挂 node:http 全链路验证，零 Host 依赖。
 // 契约基线：server/compat/openapi-python.json —— 响应封装 {code,message,data} 同形；
 // 未实现端点一律 501 {code:50100,...}（双轨期切流按阶段补齐，写端点随阶段 2 MCP 一起切）。
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, mkdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
 import * as store from './store.js'
 import * as storeData from './store_data.js'
+import * as sw from './store_write.js'
+import * as dpapiMod from './dpapi.js'
 import { isoZ } from './sqlite.js'
 import { implement as implFn } from './tools.js'
 let implCache = null
@@ -119,6 +121,63 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       return ok(store.publishLogs(db, { action: qp('action'), actor: qp('actor'), page: qp('page') || 1, size: qp('size') || 50 }))
     if (method === 'GET' && path === '/api/v1/system-info') return ok(store.systemInfo(db))
 
+    // ---- 数据面写层（阶段 7 续）：store_write.js 契约对齐 Python 管理面 ----
+    const swr = (r) => (r && r.json && r.status ? r : ok(r))
+    const wtry = (fn) => {
+      try { return swr(fn()) }
+      catch (e) { return err(e.http || 400, e.code || 40000, String((e && e.message) || e).slice(0, 200)) }
+    }
+    const wtryAsync = async (fn) => {
+      try { return swr(await fn()) }
+      catch (e) { return err(e.http || 400, e.code || 40000, String((e && e.message) || e).slice(0, 200)) }
+    }
+    const dpapiH = { protect: dpapiMod.protect, unprotect: dpapiMod.unprotect }
+    {
+      const m = path.match(/^\/api\/v1\/datasources\/(\d+)$/)
+      if (method === 'POST' && path === '/api/v1/datasources')
+        return wtry(() => sw.createDatasource(db, JSON.parse(req.body || '{}'), dpapiH))
+      if (m && method === 'PUT') {
+        const body = JSON.parse(req.body || '{}'); body.id = Number(m[1])
+        return wtry(() => sw.updateDatasource(db, body, dpapiH))
+      }
+      if (m && method === 'DELETE') return wtry(() => sw.deleteDatasource(db, Number(m[1]), qp('force') === 'true'))
+      const mt = path.match(/^\/api\/v1\/datasources\/(\d+)\/test$/)
+      if (mt && method === 'POST') {
+        const r = wtry(() => sw.datasourceTestWrite(db, Number(mt[1]), dpapiH))
+        return r
+      }
+    }
+    {
+      const m = path.match(/^\/api\/v1\/api-connections\/(\d+)$/)
+      if (method === 'POST' && path === '/api/v1/api-connections')
+        return wtry(() => sw.createApiConnection(db, JSON.parse(req.body || '{}'), dpapiH))
+      if (m && method === 'PUT') return wtry(() => sw.updateApiConnection(db, Number(m[1]), JSON.parse(req.body || '{}'), dpapiH))
+      if (m && method === 'DELETE') return wtry(() => sw.deleteApiConnection(db, home, Number(m[1]), qp('force') === 'true'))
+    }
+    {
+      const m = path.match(/^\/api\/v1\/api-connections\/jobs\/(\d+)(\/(run|toggle))?$/
+      )
+      if (method === 'POST' && path === '/api/v1/api-connections/jobs') {
+        const body = JSON.parse(req.body || '{}')
+        return wtry(() => {
+          const ds = db.prepare('SELECT * FROM datasource WHERE tenant_id = 1 AND id = ?').get(Number(body.datasource_id))
+          if (!ds) return err(404, 40401, '数据源不存在')
+          const extras = sw.connExtras(ds)
+          const prefix = extras.table_prefix || `api_${String(ds.code).replace(/[^A-Za-z0-9]/g, '_')}_`
+          return sw.createJob(db, Number(body.datasource_id), body, prefix)
+        })
+      }
+      if (m && method === 'PUT' && !m[2]) return wtry(() => sw.updateJob(db, Number(m[1]), JSON.parse(req.body || '{}')))
+      if (m && method === 'DELETE' && !m[2]) return wtry(() => sw.deleteJob(db, home, Number(m[1])))
+      if (m && method === 'PUT' && m[3] === 'toggle') {
+        const body = JSON.parse(req.body || '{}')
+        return wtry(() => sw.toggleJob(db, Number(m[1]), body.enabled !== false))
+      }
+      if (m && method === 'POST' && m[3] === 'run') {
+        return wtryAsync(() => writeImpl().api_sync({ job_id: Number(m[1]) }))
+      }
+    }
+
     // ---- 产物页（SPA 之外的同源产物面，与 main.py 三端点同形） ----
     {
       const m = path.match(/^\/webapp\/(\d+)$/)
@@ -143,11 +202,6 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       }
       const mv = path.match(/^\/api\/v1\/datasources\/(\d+)\/views$/)
       if (mv && method === 'GET') return ok(storeData.datasourceViews(db, mv[1]))
-      const mt = path.match(/^\/api\/v1\/datasources\/(\d+)\/test$/)
-      if (mt && method === 'POST') {
-        const ds = storeData.datasourceTest(db, mt[1])
-        return ds ? ok(ds) : notFound('数据源不存在')
-      }
     }
     if (method === 'GET' && path === '/api/v1/api-connections') return ok(storeData.listApiConnections(db, home))
     {
@@ -238,15 +292,22 @@ export function wrapHandler(handler) {
       const req = a, res = b
       const url = new URL(req.url, 'http://127.0.0.1')
       const rawBody = ['POST', 'PUT', 'DELETE'].includes(req.method) ? await readBody(req) : null
-      void rawBody // 阶段 1 只读面：写端点统一 501，body 暂不消费
       const r = await Promise.resolve(handler({
         method: req.method,
         path: url.pathname,
         query: url.searchParams,
         headers: req.headers,
+        body: rawBody ? rawBody.toString('utf8') : undefined,
       }))
-      res.writeHead(r.status, Object.assign({ 'Content-Type': r.contentType || 'application/json; charset=utf-8' }, r.headers || {}))
-      res.end(r.raw != null ? r.raw : (r.json === undefined || r.json === null ? '' : JSON.stringify(r.json)))
+        .then((r) => {
+          res.writeHead(r.status, Object.assign({ 'Content-Type': r.contentType || 'application/json; charset=utf-8' }, r.headers || {}))
+          res.end(r.raw != null ? r.raw : (r.json === undefined || r.json === null ? '' : JSON.stringify(r.json)))
+        })
+        .catch((e) => {
+          const payload = JSON.stringify({ code: e.http || 500, message: String((e && e.message) || e).slice(0, 200), data: null })
+          res.writeHead(e.http || 500, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(payload)
+        })
       return undefined
     }
     return handler(a)

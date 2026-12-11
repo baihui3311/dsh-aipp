@@ -21,7 +21,7 @@ function writeAudit(db, action, target, detail) {
 function q(ident) { return '"' + String(ident).replace(/"/g, '""') + '"' }
 function tsNow() { return new Date().toISOString().slice(0, 19).replace('T', ' ') }
 
-function connExtras(ds) {
+export function connExtras(ds) {
   let extras = { headers: {}, insecure: false, table_prefix: '', write_mode: 'replace', empty_protect: true }
   try {
     const plain = JSON.parse(unprotect(Buffer.from(ds.conn_json_encrypted, 'base64')).toString('utf8'))
