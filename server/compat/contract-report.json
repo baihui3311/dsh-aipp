@@ -1,0 +1,701 @@
+[
+  {
+    "key": "GET /app-catalog",
+    "verdict": "PASS",
+    "variant": "/app-catalog"
+  },
+  {
+    "key": "GET /datasources/options",
+    "verdict": "PASS",
+    "variant": "/datasources/options"
+  },
+  {
+    "key": "GET /datasources/grant-users",
+    "verdict": "PASS",
+    "variant": "/datasources/grant-users"
+  },
+  {
+    "key": "GET /datasources",
+    "verdict": "PASS",
+    "variant": "/datasources"
+  },
+  {
+    "key": "POST /datasources",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /datasources/{}",
+    "verdict": "PASS",
+    "variant": "/datasources/1"
+  },
+  {
+    "key": "PUT /datasources/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /datasources/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /datasources/{}/test",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /datasources/{}/grants",
+    "verdict": "PASS",
+    "variant": "/datasources/1/grants"
+  },
+  {
+    "key": "POST /datasources/{}/grants",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /datasources/{}/grants/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /datasources/{}/views",
+    "verdict": "PASS",
+    "variant": "/datasources/1/views"
+  },
+  {
+    "key": "POST /datasources/{}/views",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /datasources/{}/views/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /datasources/{}/views/{}/columns",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  },
+  {
+    "key": "POST /datasources/{}/views/{}/preview",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /datasources/{}/scan-views",
+    "verdict": "PASS",
+    "variant": "/datasources/1/scan-views"
+  },
+  {
+    "key": "GET /datasources/{}/tables",
+    "verdict": "PASS",
+    "variant": "/datasources/8/tables"
+  },
+  {
+    "key": "POST /datasources/{}/tables/preview",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /datasources/{}/table-regs",
+    "verdict": "PASS",
+    "variant": "/datasources/1/table-regs"
+  },
+  {
+    "key": "PUT /datasources/{}/table-regs",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /datasources/{}/scope-options",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  },
+  {
+    "key": "GET /datasources/{}/templates",
+    "verdict": "PASS",
+    "variant": "/datasources/1/templates"
+  },
+  {
+    "key": "POST /datasources/{}/templates",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "PUT /datasources/{}/templates/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /datasources/{}/templates/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /datasources/{}/templates/{}/test",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /discovery/config",
+    "verdict": "PASS",
+    "variant": "/discovery/config"
+  },
+  {
+    "key": "PUT /discovery/config",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /discovery/probe",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  },
+  {
+    "key": "GET /audit/logs",
+    "verdict": "PASS",
+    "variant": "/audit/logs"
+  },
+  {
+    "key": "GET /audit/logs/export",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  },
+  {
+    "key": "GET /audit/operators",
+    "verdict": "PASS",
+    "variant": "/audit/operators"
+  },
+  {
+    "key": "GET /agents",
+    "verdict": "PASS",
+    "variant": "/agents"
+  },
+  {
+    "key": "POST /agents",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /agents/options",
+    "verdict": "PASS",
+    "variant": "/agents/options"
+  },
+  {
+    "key": "PUT /agents/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /agents/{}/publish",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /agents/{}/offline",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /agents/{}/versions",
+    "verdict": "PASS",
+    "variant": "/agents/1/versions"
+  },
+  {
+    "key": "GET /agents/{}/knowledge-bases",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  },
+  {
+    "key": "GET /apps",
+    "verdict": "PASS",
+    "variant": "/apps"
+  },
+  {
+    "key": "POST /apps",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /apps/categories",
+    "verdict": "PASS",
+    "variant": "/apps/categories"
+  },
+  {
+    "key": "PUT /apps/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /apps/{}/publish",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /apps/{}/offline",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /kb/bases",
+    "verdict": "PASS",
+    "variant": "/kb/bases"
+  },
+  {
+    "key": "POST /kb/bases",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /kb/bases/{}/restore",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "PUT /kb/bases/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /kb/bases/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /kb/bases/{}/toggle",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /kb/bases/{}/purge",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /kb/bases/{}/docs",
+    "verdict": "PASS",
+    "variant": "/kb/bases/1/docs"
+  },
+  {
+    "key": "POST /kb/bases/{}/docs",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /kb/docs/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /kb/docs/{}/reparse",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /kb/docs/{}/chunks",
+    "verdict": "PASS",
+    "variant": "/kb/docs/1/chunks"
+  },
+  {
+    "key": "GET /kb/bases/{}/access",
+    "verdict": "PASS",
+    "variant": "/kb/bases/1/access"
+  },
+  {
+    "key": "PUT /kb/bases/{}/access",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /kb/docs/{}/access",
+    "verdict": "PASS",
+    "variant": "/kb/docs/1/access"
+  },
+  {
+    "key": "PUT /kb/docs/{}/access",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /kb/grants",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /kb/grants/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /kb/search",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /kb/bases/{}/bindings",
+    "verdict": "PASS",
+    "variant": "/kb/bases/1/bindings"
+  },
+  {
+    "key": "POST /kb/bases/{}/bindings",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /kb/bases/{}/bindings/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /kb/agent-options",
+    "verdict": "PASS",
+    "variant": "/kb/agent-options"
+  },
+  {
+    "key": "GET /kb/folders",
+    "verdict": "PASS",
+    "variant": "/kb/folders"
+  },
+  {
+    "key": "POST /kb/folders",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /kb/folders/drives",
+    "verdict": "PASS",
+    "variant": "/kb/folders/drives"
+  },
+  {
+    "key": "GET /kb/folders/browse",
+    "verdict": "PASS",
+    "variant": "/kb/folders/browse"
+  },
+  {
+    "key": "PUT /kb/folders/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /kb/folders/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /kb/folders/{}/files",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  },
+  {
+    "key": "POST /kb/folders/{}/search",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /orgs/tree",
+    "verdict": "PASS",
+    "variant": "/orgs/tree"
+  },
+  {
+    "key": "GET /orgs/options",
+    "verdict": "PASS",
+    "variant": "/orgs/options"
+  },
+  {
+    "key": "POST /orgs",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "PUT /orgs/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /orgs/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "PUT /orgs/{}/move",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "PUT /orgs/{}/status",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /orgs/{}/users",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  },
+  {
+    "key": "GET /configs",
+    "verdict": "PASS",
+    "variant": "/configs"
+  },
+  {
+    "key": "POST /configs",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "PUT /configs/{}/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /configs/{}/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /webapps",
+    "verdict": "PASS",
+    "variant": "/webapps"
+  },
+  {
+    "key": "POST /webapps",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /webapps/options",
+    "verdict": "PASS",
+    "variant": "/webapps/options"
+  },
+  {
+    "key": "GET /webapps/{}/latest",
+    "verdict": "PASS",
+    "variant": "/webapps/17/latest"
+  },
+  {
+    "key": "GET /webapps/{}/files/{}",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  },
+  {
+    "key": "GET /webapps/{}",
+    "verdict": "PASS",
+    "variant": "/webapps/17"
+  },
+  {
+    "key": "PUT /webapps/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /webapps/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /webapp-refresh-tasks",
+    "verdict": "DIFF",
+    "variant": "/webapp-refresh-tasks?webapp_id=1",
+    "diffs": [
+      "node status=400 body={\"code\":40001,\"message\":\"参数校验失败：webapp_id Field required\",\"data\":null}"
+    ]
+  },
+  {
+    "key": "POST /webapp-refresh-tasks",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "PUT /webapp-refresh-tasks/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /webapp-refresh-tasks/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /webapp-refresh-tasks/{}/run",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /api-connections/tables",
+    "verdict": "PASS",
+    "variant": "/api-connections/tables"
+  },
+  {
+    "key": "GET /api-connections/data",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  },
+  {
+    "key": "GET /api-connections/data/detail",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  },
+  {
+    "key": "POST /api-connections/warehouse",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /api-connections/dry-run",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /api-connections/jobs",
+    "verdict": "PASS",
+    "variant": "/api-connections/jobs"
+  },
+  {
+    "key": "POST /api-connections/jobs",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "PUT /api-connections/jobs/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /api-connections/jobs/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /api-connections/jobs/{}/run",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /api-connections/jobs/{}/dry-run",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /api-connections/jobs/{}/runs",
+    "verdict": "PASS",
+    "variant": "/api-connections/jobs/5/runs"
+  },
+  {
+    "key": "PUT /api-connections/jobs/{}/toggle",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /api-connections/jobs/{}/snapshot",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /api-connections",
+    "verdict": "PASS",
+    "variant": "/api-connections"
+  },
+  {
+    "key": "POST /api-connections",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /api-connections/{}",
+    "verdict": "PASS",
+    "variant": "/api-connections/8"
+  },
+  {
+    "key": "PUT /api-connections/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /api-connections/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /api-connections/{}/test",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /sys/categories",
+    "verdict": "DIFF",
+    "variant": null,
+    "diffs": []
+  },
+  {
+    "key": "POST /sys/categories",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "PUT /sys/categories/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /sys/categories/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /sys/categories/import",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /sys/categories/import-template",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  },
+  {
+    "key": "GET /i18n/bundle",
+    "verdict": "PASS",
+    "variant": "/i18n/bundle"
+  },
+  {
+    "key": "GET /i18n/namespaces",
+    "verdict": "PASS",
+    "variant": "/i18n/namespaces"
+  },
+  {
+    "key": "GET /i18n/entries",
+    "verdict": "PASS",
+    "variant": "/i18n/entries"
+  },
+  {
+    "key": "PUT /i18n/entry",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /i18n/seed",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /i18n/import",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /memory",
+    "verdict": "PASS",
+    "variant": "/memory"
+  },
+  {
+    "key": "DELETE /memory/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /memory/clear",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /memory/consolidate",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /gallery",
+    "verdict": "DIFF",
+    "variant": null,
+    "diffs": []
+  },
+  {
+    "key": "GET /publish-entries/{}",
+    "verdict": "DIFF",
+    "variant": null,
+    "diffs": []
+  },
+  {
+    "key": "PUT /publish-entries/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "DELETE /publish-entries/{}",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /publish-entries",
+    "verdict": "DIFF",
+    "variant": null,
+    "diffs": []
+  },
+  {
+    "key": "POST /publish-entries",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /publish-entries/{}/unpublish",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "POST /publish-entries/{}/republish",
+    "verdict": "write-skip"
+  },
+  {
+    "key": "GET /stats/dashboard",
+    "verdict": "PASS",
+    "variant": "/stats/dashboard"
+  },
+  {
+    "key": "GET /system-info",
+    "verdict": "DIFF",
+    "variant": "/system-info",
+    "diffs": [
+      ".data.DPAPI: missing in node",
+      ".data.DSH 挂载: missing in node",
+      ".data.嵌入模型: missing in node",
+      ".data.数据源: missing in node"
+    ]
+  },
+  {
+    "key": "GET /publish-logs",
+    "verdict": "DIFF",
+    "variant": null,
+    "diffs": []
+  },
+  {
+    "key": "GET //health",
+    "verdict": "python-error-or-empty",
+    "variant": "",
+    "pyStatus": "none"
+  }
+]
