@@ -28,6 +28,10 @@ from app.core.logging import RequestLogMiddleware, configure_logging
 configure_logging(settings.log_level)
 logger = logging.getLogger(__name__)
 
+import time as _time
+
+_STARTED_AT = _time.time()  # B-3（现场报告 2026-12-11）：/health 带启动时长，面板/doctor 据此判定实例身份
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -132,7 +136,12 @@ def _db_up() -> bool:
 
 @app.get("/health", tags=["meta"], summary="健康检查（无需认证）")
 def health() -> JSONResponse:
-    """应用库探活；down 时 status=degraded 且 HTTP 503。"""
+    """应用库探活 + 进程身份（pid/启动秒数/库路径）。
+
+    B-3（现场报告 2026-12-11）：面板探活此前 no-cors 拿不到状态码与响应体，
+    8010 被别的服务占用时误判「可达」。返回体带 {status,db,version} 身份三元组
+    （面板 mismatch 判定依据）与 pid/uptime_s/db_path/warehouse（doctor 冒烟用）。
+    """
     db = "up" if _db_up() else "down"
     return JSONResponse(
         status_code=200 if db == "up" else 503,
@@ -140,6 +149,10 @@ def health() -> JSONResponse:
             "status": "ok" if db == "up" else "degraded",
             "db": db,
             "version": settings.app_version,
+            "pid": os.getpid(),
+            "uptime_s": int(_time.time() - _STARTED_AT),
+            "db_path": settings.app_db_path,
+            "warehouse": str(settings.warehouse_db_file),
         },
     )
 

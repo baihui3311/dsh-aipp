@@ -18,7 +18,10 @@ $ErrorActionPreference = "Stop"
 $RunPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $ValueName = "M10 Publisher Backend"
 $keepalive = Join-Path $Root "scripts\keepalive.ps1"
-$cmd = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$keepalive`" -Root `"$Root`""
+# 5-second delay at logon (field report 2026-12-11 section 6.7): lets disk/AV
+# settle before the backend import (~3.5s cold start), so the DSH panel probe
+# no longer races the boot and shows a false "unreachable" card.
+$cmd = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"Start-Sleep -Seconds 5; & '$keepalive' -Root '$Root'`""
 
 if ($Action -eq "status") {
   $cur = (Get-ItemProperty -LiteralPath $RunPath -ErrorAction SilentlyContinue).$ValueName

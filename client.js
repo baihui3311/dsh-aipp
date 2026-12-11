@@ -19,51 +19,103 @@ window.__ModuleLoader__.load({
 				react.createElement("rect", { x: 2, y: 2, width: 60, height: 60, rx: 14, fill: "#0A0A0A" }),
 				react.createElement("path", { d: "M14 48 L26 22 L36 42 L44 26 L52 48 Z", fill: "#ffffff" }));
 		}
-		// 面板状态机：probing（探活中）→ ok（内嵌发布台）/ down（失败卡 + 每 5 秒自动重试）。
-		// 探活双通道：no-cors fetch /health（任何 HTTP 响应算可达）+ 隐藏 script 标记
-		//（部分渲染进程环境 fetch 受限时，script onload/onerror 仍能给出可达性信号），
-		// 任一通道确认可达即渲染 iframe。down 态每 5 秒自动重试——「DSH 先启动、后端后起来」
-		//（开机自启时序）时面板自愈，无需人工干预（现场报告 §8 风险 5）。
+		// 面板状态机（B-2，现场报告 2026-12-11）：probing → ok（内嵌发布台）/ slow（启动中）/
+		// mismatch（8010 被别的服务占用）/ blocked（服务在但请求被 CORS/CSP 挡）/ down（真不可达）。
+		// 旧版两态的三个硬伤：①4 秒超时 < 冷启动实测 3.53s（import app.main 占 3.44s），
+		// 开机抢跑必见红卡；②no-cors 拿不到状态码，8010 被占（金蝶/IIS）也判「可达」；
+		// ③失败卡是终态观感，重试隐形。现探活读 /health JSON 判身份三元组 {status,db,version}，
+		// fetch 失败再用 script 信标分流 blocked/down；8 秒预算 + 非 ok 态 10 秒自动重试。
+		const PROBE_TIMEOUT_MS = 8000;
+		const PROBE_RETRY_MS = 10000;
 		const pad = { height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#F5F6F7" };
 		const card = { background: "#fff", borderRadius: 14, padding: "22px 26px", maxWidth: 520, textAlign: "center", border: "1px solid rgba(0,0,0,.08)" };
-		function probeReachable(signal) {
-			return fetch(PUBLISHER_URL + "health", { mode: "no-cors", signal })
-				.then(() => true)
-				.catch(() => new Promise((resolve) => {
-					const s = document.createElement("script");
-					s.src = PUBLISHER_URL + "?beacon=" + Date.now();
-					const done = (v) => { s.remove(); resolve(v); };
-					s.onload = () => done(true);
-					s.onerror = () => done(false);
-					document.head.appendChild(s);
-					setTimeout(() => done(false), 4000);
-				}));
+		// 返回 {state, ms, http, body}；state ∈ ok / slow / mismatch / blocked / down
+		function probeDetailed(signal) {
+			const t0 = performance.now();
+			const ms = () => Math.round(performance.now() - t0);
+			return fetch(PUBLISHER_URL + "health", { signal, cache: "no-store" })
+				.then(r => r.json().then(j => ({ http: r.status, j }), () => ({ http: r.status, j: null })))
+				.then(({ http, j }) => {
+					const isM10 = !!(j && j.status && j.db);
+					return { state: isM10 ? "ok" : "mismatch", http: http, body: j, ms: ms() };
+				})
+				.catch(e => ({ state: (e && e.name === "AbortError") ? "slow" : "fetchfail", ms: ms(), error: String(e) }))
+				.then(res => {
+					if (res.state !== "fetchfail") return res;
+					// fetch 失败用 script 通道分流：能加载=服务在但请求被挡（CORS/CSP）；
+					// 加载不了=真没跑（连接拒绝）
+					return new Promise(resolve => {
+						const s = document.createElement("script");
+						const done = v => { s.remove(); resolve(Object.assign({}, res, { state: v ? "blocked" : "down", ms: ms() })); };
+						s.src = PUBLISHER_URL + "?beacon=" + Date.now();
+						s.onload = () => done(true);
+						s.onerror = () => done(false);
+						document.head.appendChild(s);
+						setTimeout(() => done(false), 4000);
+					});
+				});
 		}
 		function PublisherFrame() {
 			const [state, setState] = useState("probing");
 			const [attempt, setAttempt] = useState(0);
 			const [copied, setCopied] = useState(false);
+			const [probe, setProbe] = useState(null);
 			useEffect(() => {
 				let alive = true;
 				const ctrl = new AbortController();
-				const timer = setTimeout(() => ctrl.abort(), 4000);
+				const timer = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT_MS);
 				setState("probing");
-				probeReachable(ctrl.signal)
-					.then((ok) => { if (alive) setState(ok ? "ok" : "down"); })
-					.catch(() => { if (alive) setState("down"); })
+				probeDetailed(ctrl.signal)
+					.then(res => {
+						if (!alive) return;
+						setProbe(res);
+						setState(res.state);
+						console.info("[dsh-plugin-aipp] probe", res.state, res.ms + "ms", res.http || "", res.body || res.error || "");
+					})
 					.finally(() => clearTimeout(timer));
 				return () => { alive = false; ctrl.abort(); clearTimeout(timer); };
 			}, [attempt]);
-			// down 态自动重试（后端晚于 DSH 就绪时面板自愈）
+			// 非 ok 态自动重试（后端晚于 DSH 就绪时面板自愈；slow 档等冷启动完成）
 			useEffect(() => {
-				if (state !== "down") return;
-				const t = setTimeout(() => setAttempt((a) => a + 1), 5000);
+				if (state === "ok" || state === "probing") return;
+				const t = setTimeout(() => setAttempt(a => a + 1), PROBE_RETRY_MS);
 				return () => clearTimeout(t);
 			}, [state, attempt]);
 			if (state === "probing") {
 				return react.createElement("div", { style: pad },
 					react.createElement("div", { style: { fontSize: 13, color: "#61666B" } },
 						"正在连接 M10 发布台（127.0.0.1:8010）…"));
+			}
+			if (state === "slow") {
+				return react.createElement("div", { style: pad },
+					react.createElement("div", { style: card },
+						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600 } }, "后端正在启动…"),
+						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", marginTop: 8 } },
+							"已等待 " + PROBE_TIMEOUT_MS / 1000 + " 秒未响应（冷启动通常 4–8 秒），10 秒后自动重试。"),
+						react.createElement("div", { style: { fontSize: 12, color: "#81858C", marginTop: 8 } },
+							"若持续如此，请在 PowerShell 查看后端日志：Get-Content <安装目录>\\backend\\publisher.log -Tail 30")));
+			}
+			if (state === "mismatch") {
+				return react.createElement("div", { style: pad },
+					react.createElement("div", { style: card },
+						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600 } }, "8010 有响应，但不是发布台"),
+						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", textAlign: "left", lineHeight: 1.7, marginTop: 8 } },
+							"HTTP " + (probe && probe.http != null ? probe.http : "?") + "，返回体不是 {status, db, version}。",
+							react.createElement("br"),
+							"常见原因：端口被 IIS / 金蝶 K3Cloud ManageSite 占用。处理：后端换端口（如 8011）并同步修改本插件的发布台地址，或停掉占用方。"),
+						react.createElement("button", {
+							onClick: () => setAttempt(attempt + 1),
+							style: { marginTop: 10, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }
+						}, "重试")));
+			}
+			if (state === "blocked") {
+				return react.createElement("div", { style: pad },
+					react.createElement("div", { style: card },
+						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600 } }, "后端在跑，但请求被挡住"),
+						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", textAlign: "left", lineHeight: 1.7, marginTop: 8 } },
+							"信标通道能连上 8010，fetch 却失败 → 属于 CORS / 宿主 CSP 拦截，不是后端没起。",
+							react.createElement("br"),
+							"验证：curl 带 Origin 头检查响应是否回显 access-control-allow-origin（后端需为回环来源回显具体 Origin）。")));
 			}
 			if (state === "down") {
 				// 一键部署命令（自包含）：市场装到的只是挂载器，后端须另有来源——
@@ -85,13 +137,13 @@ window.__ModuleLoader__.load({
 						react.createElement("div", { style: { fontSize: 30 } }, "🔌"),
 						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600, margin: "10px 0 4px" } },
 							"M10 发布台后端未启动或不可达"),
-						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", textAlign: "left", lineHeight: 1.7 } },
-							"后端地址：", react.createElement("code", null, PUBLISHER_URL), react.createElement("br"),
+						react.createElement("div", { style: { fontSize: 12, color: "#61666B", textAlign: "left", marginTop: 4 } },
+							"最后一次探测：" + (probe ? (probe.state + " · " + probe.ms + "ms") : "-") +
+							" · 目标 " + PUBLISHER_URL + "health"),
+						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", textAlign: "left", lineHeight: 1.7, marginTop: 6 } },
+							"先确认安装目录还在（误删误装会连带数据库）：", react.createElement("code", null, "Test-Path <安装目录>\\data\\m10agent.db"), react.createElement("br"),
+							"· 后端没起：运行 ", react.createElement("code", null, "scripts\\keepalive.ps1"), "（脱离式拉起，勿在终端裸起）；", react.createElement("br"),
 							"· 本机没装过后端？点下方按钮复制一条命令，粘贴到 PowerShell 执行即可自动部署；", react.createElement("br"),
-							"· 已有仓库：在仓库根目录执行 ", react.createElement("code", null, "scripts\\deploy_publisher.ps1"),
-							"（clone+安装+后台启动 一条龙）；", react.createElement("br"),
-							"· 或手动：", react.createElement("code", null, "backend\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010"), "；",
-							react.createElement("br"),
 							"· 指向其它实例：宿主页面注入 ", react.createElement("code", null, "window.__M10_PUBLISHER_URL__"), "。"),
 						react.createElement("div", { style: { fontSize: 12, color: "#DC2626", textAlign: "left", lineHeight: 1.7 } },
 							"· 后端已在运行仍不可达？完全重启 DSH 桌面应用——插件面板在宿主启动时组装，运行中安装不会热加载。"),
@@ -101,7 +153,7 @@ window.__ModuleLoader__.load({
 							style: { marginTop: 10, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }
 						}, copied ? "✓ 已复制，粘贴到 PowerShell 执行" : "复制一键部署后端命令"),
 						react.createElement("div", { style: { fontSize: 12, color: "#81858C", margin: "12px 0 4px" } },
-							"每 5 秒自动重试，后端就绪后面板自动恢复"),
+							"每 10 秒自动重试，后端就绪后面板自动恢复"),
 						react.createElement("button", {
 							onClick: () => setAttempt(attempt + 1),
 							style: { marginTop: 4, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }

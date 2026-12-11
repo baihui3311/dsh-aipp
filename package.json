@@ -38,6 +38,7 @@
     "glue/",
     "install.ps1",
     "scripts/deploy_publisher.ps1",
+    "scripts/m10_doctor.ps1",
     "cordis.patch.yml",
     "icon.svg",
     "CHANGELOG.md",

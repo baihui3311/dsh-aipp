@@ -41,7 +41,17 @@ if (-not (Test-Path (Join-Path $InstallDir "install.ps1"))) {
   & $TarExe -xzf $tgzFile -C $tmp
   $extracted = Join-Path $tmp "dsh-aipp-main"
   if (-not (Test-Path (Join-Path $extracted "install.ps1"))) { throw "tarball extraction failed" }
-  if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force }
+  # DATA PROTECTION (field incident 2026-12-11): the old "delete-then-move" wiped
+  # D:\M10-Publisher including data\m10agent.db (published entries + landed rows
+  # lost). Back up an existing data directory before any destructive step.
+  if (Test-Path $InstallDir) {
+    if (Test-Path (Join-Path $InstallDir "data\m10agent.db")) {
+      $bak = Join-Path $InstallDir ("data.bak-" + (Get-Date -Format "yyyyMMddHHmmss"))
+      Copy-Item (Join-Path $InstallDir "data") $bak -Recurse -Force
+      Write-Host "      existing data backed up to $bak"
+    }
+    Remove-Item $InstallDir -Recurse -Force
+  }
   Move-Item $extracted $InstallDir
   Remove-Item $tmp -Recurse -Force
   Write-Host "      source extracted to $InstallDir"
