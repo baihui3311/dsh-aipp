@@ -10,9 +10,6 @@ import * as store from './store.js'
 function ok(data) { return { status: 200, json: { code: 0, message: 'ok', data } } }
 function err(status, code, message) { return { status, json: { code, message, data: null } } }
 function notFound(message = '资源不存在') { return err(404, 40401, message) }
-function pending(path) {
-  return err(501, 50100, `endpoint pending (node stage rollout): ${path}`)
-}
 
 function webappPageHtml(db, id) {
   const html = store.webappPage(db, id)
@@ -46,7 +43,8 @@ function spaIndex(distDir) {
 // query: URLSearchParams 或普通对象；path: 去掉前缀后的路径（如 "/gallery"）
 const STARTED_AT = Date.now()
 
-export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedAt = STARTED_AT }) {  return function handler(req) {
+export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedAt = STARTED_AT, pythonOrigin = 'http://127.0.0.1:8010' }) {
+  return async function handler(req) {
     const path = (req.path || '').replace(new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '') || '/'
     const method = (req.method || 'GET').toUpperCase()
     const q = req.query || {}
@@ -111,8 +109,26 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       return spaIndex(distDir)
     }
 
-    // ---- 其余 /api/*：结构化 501（双轨期切流清单） ----
-    if (path.startsWith('/api/')) return pending(path)
+    // ---- 其余 /api/*：双轨切流——Python 后端在场时透明反代（同源全功能），
+    //      不在场时结构化 503（面板壳/已实现面仍可用）。
+    if (path.startsWith('/api/')) {
+      try {
+        const target = pythonOrigin + path + (req.search || '')
+        const resp = await fetch(target, {
+          method,
+          headers: req.headers && req.headers.authorization ? { Authorization: req.headers.authorization } : {},
+          signal: AbortSignal.timeout(15000),
+        })
+        const text = await resp.text()
+        let json = null
+        try { json = JSON.parse(text) } catch { /* 非 JSON 原样透传 text */ }
+        return json
+          ? { status: resp.status, json }
+          : { status: resp.status, raw: text, contentType: resp.headers.get('content-type') || 'text/plain' }
+      } catch (e) {
+        return err(503, 50300, `Python 后端未运行（8010 不可达）：${String(e && e.message || e).slice(0, 100)}；同源只读面（画廊/产物页）不受影响`)
+      }
+    }
     return notFound('Not Found')
   }
 }

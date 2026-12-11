@@ -69,9 +69,9 @@ db.prepare(`INSERT INTO webapp_file (tenant_id, webapp_id, name, kind, content, 
 
 // -- 3. node:http 起 createRoutes（契约 handler 适配 (req,res)）--
 const routes = createRoutes({ db, distDir, prefix: '/m10', home: tmp })
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://127.0.0.1')
-  const r = routes({ method: req.method, path: u.pathname, query: u.searchParams })
+  const r = await routes({ method: req.method, path: u.pathname, query: u.searchParams })
   res.writeHead(r.status, Object.assign({ 'Content-Type': r.contentType || 'application/json; charset=utf-8' }, r.headers || {}))
   res.end(r.raw != null ? r.raw : JSON.stringify(r.json))
 })
@@ -123,7 +123,10 @@ async function get(p) {
 { const r = await get('/webapp/99999')
   assert('webapp 404 同形', r.status === 404 && r.json.code === 40401) }
 { const r = await get('/api/v1/datasources')
-  assert('未实现端点结构化 501', r.status === 501 && r.json.code === 50100) }
+  // 反代兜底（阶段 6.5）：Python 8010 在场 → 透传真实数据；离场 → 503 结构化
+  const proxied = r.status === 200 && r.json && r.json.code === 0
+  const degraded = r.status === 503 && r.json && r.json.code === 50300
+  assert('未实现端点反代兜底', proxied || degraded, JSON.stringify(r.json).slice(0, 120)) }
 { const r = await get('/')
   assert('SPA 静态兜底', r.status === 200 && r.text.includes('<') ) }
 
