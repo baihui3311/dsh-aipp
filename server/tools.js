@@ -541,7 +541,7 @@ export function implement(db, fsMod, opts = {}) {
         ins.run(...vals, now, runId, hash)
       }
       // 作业状态/运行历史在主库（m10agent.db），warehouse 只承载落库数据表
-      db.prepare('UPDATE api_sync_job SET last_run_at = ?, last_status = ?, last_error = ? WHERE id = ?').run(now, 'ok', null, job.id)
+      db.prepare('UPDATE api_sync_job SET last_run_at = ?, last_status = ?, last_error = ?, last_rows = ? WHERE id = ?').run(now, 'ok', null, rows.length, job.id)
       db.prepare(`INSERT INTO api_sync_run (tenant_id, job_id, job_code, conn_name, trigger, started_at, finished_at, duration_ms, http_status, pages_fetched, rows_fetched, rows_written, truncated, status, url_redacted, target_table)
         VALUES (1, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?)`)
         .run(job.id, job.code, ds.name, new Date(started).toISOString().slice(0, 19).replace('T', ' '), now, Date.now() - started, httpStatus, pages, rows.length, rows.length, truncated ? 1 : 0, method + ' ' + base + '/' + String(job.path || '').replace(/^\/+/, ''), t)

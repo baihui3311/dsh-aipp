@@ -89,9 +89,25 @@ function jobOut(j) {
   }
 }
 
-export function connOut(db, ds) {
+export function connOut(db, ds, home) {
   const extras = connExtras(ds)
   const jobs = db.prepare('SELECT * FROM api_sync_job WHERE tenant_id = 1 AND datasource_id = ? ORDER BY id').all(ds.id)
+  // 行数口径：last_rows（Node sync 写入）优先，历史行（Python 时代未写）回退
+  // warehouse 实际 COUNT——与 tables 端点同口径，避免「落库 0 行」假象
+  const whCounts = (() => {
+    const map = new Map()
+    if (!home) return map
+    try {
+      const wh = new DatabaseSync(join(home, 'data', 'm10warehouse.db'), { readOnly: true })
+      try {
+        for (const j of jobs) {
+          try { map.set(j.target_table, Number(wh.prepare('SELECT COUNT(*) AS n FROM "' + String(j.target_table).replace(/"/g, '""') + '"').get()?.n || 0)) } catch { map.set(j.target_table, 0) }
+        }
+      } finally { wh.close() }
+    } catch { /* warehouse 缺失按 0 */ }
+    return map
+  })()
+  const rowsOf = (j) => j.last_rows != null ? Number(j.last_rows) : (whCounts.get(j.target_table) ?? 0)
   return {
     id: Number(ds.id), name: ds.name, code: ds.code, base_url: ds.host,
     auth_type: ds.auth_type, username: ds.username ?? null, status: ds.status,
@@ -100,8 +116,8 @@ export function connOut(db, ds) {
     table_prefix: extras.table_prefix || `api_${String(ds.code).replace(/[^A-Za-z0-9]/g, '_')}_`,
     write_mode: extras.write_mode, empty_protect: !!extras.empty_protect,
     created_at: isoZ(ds.created_at), updated_at: isoZ(ds.updated_at),
-    jobs: jobs.map(jobOut), job_count: jobs.length,
-    row_total: jobs.reduce((acc, j) => acc + Number(j.last_rows || 0), 0),
+    jobs: jobs.map((j) => Object.assign(jobOut(j), { rows: rowsOf(j), last_rows: rowsOf(j) })), job_count: jobs.length,
+    row_total: jobs.reduce((acc, j) => acc + rowsOf(j), 0),
   }
 }
 
@@ -111,7 +127,7 @@ function warehouseBytes(home) {
 
 export function listApiConnections(db, home) {
   const rows = db.prepare("SELECT * FROM datasource WHERE tenant_id = 1 AND type = 'api' ORDER BY id").all()
-  const items = rows.map((ds) => connOut(db, ds))
+  const items = rows.map((ds) => connOut(db, ds, home))
   return {
     items, total: items.length,
     job_total: items.reduce((a, b) => a + b.job_count, 0),
@@ -120,9 +136,9 @@ export function listApiConnections(db, home) {
   }
 }
 
-export function getApiConnection(db, dsId) {
+export function getApiConnection(db, dsId, home) {
   const ds = db.prepare("SELECT * FROM datasource WHERE tenant_id = 1 AND type = 'api' AND id = ?").get(Number(dsId))
-  return ds ? connOut(db, ds) : null
+  return ds ? connOut(db, ds, home) : null
 }
 
 export function listJobs(db, dsId) {

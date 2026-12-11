@@ -507,7 +507,7 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
     {
       const m = path.match(/^\/api\/v1\/api-connections\/(\d+)$/)
       if (m && method === 'GET') {
-        const c = storeData.getApiConnection(db, m[1])
+        const c = storeData.getApiConnection(db, m[1], home)
         return c ? ok(c) : notFound('API 连接不存在')
       }
       const mj = path.match(/^\/api\/v1\/api-connections\/jobs$/)
