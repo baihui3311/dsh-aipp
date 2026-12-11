@@ -4,15 +4,21 @@
 #   进入 boot graph，预设由 server/index.js 编程注册（0.1.12 起声明式行已移除）。
 #
 # 入口二（aipp-mcp）：@deepseek-ai/dsh-mcp-client 实例（官方推荐挂载形态）。
-#   0.1.15 起 stdio 直连 Publisher 的 .venv Python——不再 command: 'node'：
-#   DSH 桌面版 runtime/bin/node 是依赖 DSH_DESKTOP_NODE_EXECUTABLE 的 sh shim，
-#   dsh-mcp-client 子进程清洗环境后该变量丢失，无 node 的机器上 17 个工具全部不可达
-#   （报告 Issue 2）。探测链与 launcher.mjs 同款（M10_PUBLISHER_HOME → 本包
-#   m10-publisher.home → 常见盘符默认路径），取不到时回退 PATH 的 python（降级不拖垮宿主）。
+#
+# 0.1.22 起默认切 **Node 同源 MCP**（server/mcp.mjs）——架构改造（2026-12-11）
+# 后 17 个工具在 Node 侧全功能对齐（发布域/落库/知识库/多方言/导出，22 项冒烟），
+# 且零 Python 依赖：新装机器不再需要 Python 3.12/pip/venv，装完重启 DSH 即用
+# （server/index.js autopilot 自动部署数据面）。
+#
+#   command 探测链（!!js）：DSH 桌面 node 运行时（DSH_DESKTOP_NODE_EXECUTABLE
+#   shim；patch env 显式回注该变量——0.1.15 发现 dsh-mcp-client 子进程清洗环境
+#   后 shim 失效，env 回注是镜像解法）+ server/mcp.mjs 绝对路径。
+#   回退：M10_MCP_ENTRY=python（env 开关）或宿主 node 不可用时走 0.1.15 的
+#   Python 直连链（.venv python -m app.mcp_stdio，全量清单 ~300MB——老机器
+#   完整功能面）。两个入口读写同一 m10agent.db（WAL 共存）。
 #
 # 环境说明：APP_DB_PATH / M10_EXPORTS_DIR 无需绝对路径——config.py 相对路径按
-#   REPO_ROOT（config.py 自身位置锚定）解析；M10_EXPORTS_DIR 例外按 CWD 解析，
-#   故给 cwd=backend 下的相对值 ../work/exports。
+#   REPO_ROOT 解析；Node 入口不消费这些（自带探测链与输出目录）。
 # 红线：patch env 只放非敏感项；仓库内零机器绝对路径；
 #       数据源口令永不出 M10 侧 DPAPI（项目红线）。
 
@@ -25,18 +31,18 @@
         serverName: m10
         transport: stdio
         command: !!js >-
-          (() => { const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const okHome = (d) => d && fs.existsSync(path.join(d, 'backend', 'app', 'main.py')); const pyOf = (d) => fs.existsSync(path.join(d, '.venv', 'Scripts', 'python.exe')) ? path.join(d, '.venv', 'Scripts', 'python.exe') : path.join(d, '.venv', 'bin', 'python'); const cands = []; const home = (process.env.M10_PUBLISHER_HOME || '').trim(); if (home && home.toLowerCase() !== 'off') cands.push(home); try { const cfg = path.join(profileContext.dir, 'node_modules', 'dsh-plugin-aipp', 'm10-publisher.home'); if (fs.existsSync(cfg)) { const v = fs.readFileSync(cfg, 'utf8').trim(); if (v) cands.push(v); } } catch (e) {} for (const drv of ['C', 'D', 'E', 'F', 'G']) cands.push(drv + ':' + path.sep + 'M10-Publisher'); try { cands.push(path.join(process.env.USERPROFILE || process.env.HOME || '', 'M10-Publisher')); } catch (e) {} const found = cands.find(okHome); return found ? pyOf(found) : 'python'; })()
+          (() => { const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const homeOf = () => { const cands = []; const home = (process.env.M10_PUBLISHER_HOME || '').trim(); if (home && home.toLowerCase() !== 'off') cands.push(home); try { const cfg = path.join(profileContext.dir, 'node_modules', 'dsh-plugin-aipp', 'm10-publisher.home'); if (fs.existsSync(cfg)) { const v = fs.readFileSync(cfg, 'utf8').trim(); if (v) cands.push(v); } } catch (e) {} for (const drv of ['C', 'D', 'E', 'F', 'G']) cands.push(drv + ':' + path.sep + 'M10-Publisher'); try { cands.push(path.join(process.env.USERPROFILE || process.env.HOME || '', 'M10-Publisher')); } catch (e) {} return cands; }; if ((process.env.M10_MCP_ENTRY || 'node') !== 'python') { const nodeExe = process.env.DSH_DESKTOP_NODE_EXECUTABLE || process.execPath; if (nodeExe && fs.existsSync(nodeExe)) return nodeExe; } const pyOf = (d) => fs.existsSync(path.join(d, '.venv', 'Scripts', 'python.exe')) ? path.join(d, '.venv', 'Scripts', 'python.exe') : path.join(d, '.venv', 'bin', 'python'); const found = homeOf().find((d) => d && fs.existsSync(path.join(d, 'backend', 'app', 'main.py'))); return found ? pyOf(found) : 'python'; })()
         args:
-          - '-X'
-          - 'utf8'
-          - '-m'
-          - 'app.mcp_stdio'
+          !!js >-
+          (() => { const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const pkg = path.join(profileContext.dir, 'node_modules', 'dsh-plugin-aipp'); if ((process.env.M10_MCP_ENTRY || 'node') !== 'python' && (process.env.DSH_DESKTOP_NODE_EXECUTABLE || process.execPath)) { const mjs = path.join(pkg, 'server', 'mcp.mjs'); if (fs.existsSync(mjs)) return [mjs]; } const pyOf = (d) => fs.existsSync(path.join(d, '.venv', 'Scripts', 'python.exe')) ? path.join(d, '.venv', 'Scripts', 'python.exe') : path.join(d, '.venv', 'bin', 'python'); const cands = []; const home = (process.env.M10_PUBLISHER_HOME || '').trim(); if (home && home.toLowerCase() !== 'off') cands.push(home); for (const drv of ['C', 'D', 'E', 'F', 'G']) cands.push(drv + ':' + path.sep + 'M10-Publisher'); const found = cands.find((d) => d && fs.existsSync(path.join(d, 'backend', 'app', 'main.py'))); return found ? ['-X', 'utf8', '-m', 'app.mcp_stdio'] : ['-m', 'app.mcp_stdio']; })()
         cwd: !!js >-
-          (() => { const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const cands = []; const home = (process.env.M10_PUBLISHER_HOME || '').trim(); if (home && home.toLowerCase() !== 'off') cands.push(home); try { const cfg = path.join(profileContext.dir, 'node_modules', 'dsh-plugin-aipp', 'm10-publisher.home'); if (fs.existsSync(cfg)) { const v = fs.readFileSync(cfg, 'utf8').trim(); if (v) cands.push(v); } } catch (e) {} for (const drv of ['C', 'D', 'E', 'F', 'G']) cands.push(drv + ':' + path.sep + 'M10-Publisher'); try { cands.push(path.join(process.env.USERPROFILE || process.env.HOME || '', 'M10-Publisher')); } catch (e) {} const found = cands.find((d) => d && fs.existsSync(path.join(d, 'backend', 'app', 'main.py'))); return found ? path.join(found, 'backend') : 'backend'; })()
+          (() => { const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const pkg = path.join(profileContext.dir, 'node_modules', 'dsh-plugin-aipp'); if ((process.env.M10_MCP_ENTRY || 'node') !== 'python') return pkg; const cands = []; const home = (process.env.M10_PUBLISHER_HOME || '').trim(); if (home && home.toLowerCase() !== 'off') cands.push(home); for (const drv of ['C', 'D', 'E', 'F', 'G']) cands.push(drv + ':' + path.sep + 'M10-Publisher'); const found = cands.find((d) => d && fs.existsSync(path.join(d, 'backend', 'app', 'main.py'))); return found ? path.join(found, 'backend') : 'backend'; })()
         env:
           APP_DB_KIND: 'sqlite'
           M10_ALLOW_DEV_JWT_SECRET: '1'
           PYTHONIOENCODING: 'utf-8'
           NO_PROXY: 'localhost,.localhost,127.0.0.1,127.0.0.0/8,::1'
           M10_EXPORTS_DIR: '../work/exports'
+          DSH_DESKTOP_NODE_EXECUTABLE: !!js >-
+            (process.env.DSH_DESKTOP_NODE_EXECUTABLE || process.execPath || '')
         toolCallTimeoutMs: 300000

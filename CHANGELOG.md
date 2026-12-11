@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.22 - 2026-12-11
+
+- feat(arch): **架构改造**——对齐 dsh-erp/dsh-mold 的 node:sqlite 同源架构（六阶段，
+  详见可行性报告）：①发布域同源面（webServer /m10/* 只读+产物页+SPA 兜底）
+  ②Node 版 MCP server（server/mcp.mjs，17 工具全功能、零 Python：发布域写路径
+  过守闸、warehouse 落库、记忆/知识库关键词面、多方言取数 tedious/mysql2/
+  postgres 纯 JS、report_export 四格式 exceljs/docx/pptxgenjs、doc_read 全格式
+  pdf-parse/mammoth/xlsx——依赖全部纯 JS 随包分发）③api_sync 真实现（分页/
+  截断/landing 对齐/_m10_ 三列）④DPAPI 桥（Node↔Python 密文互通）⑤知识库
+  （1024/128 分块 + bi-gram 降级检索）⑥cordis.patch 切 Node MCP 入口
+  （DSH_DESKTOP_NODE_EXECUTABLE env 回注 + M10_MCP_ENTRY=python 回退开关）。
+  「市场装完即用」体验拉平 erp/mold（有 Python 机器差异收敛为数据面 autopilot
+  自动部署；无 Python 机器 MCP 直接可用）。冒烟：stage-1 16、stage-2 22、
+  patch 自检 10——全绿；Python 后端双轨保留（8010 链路不变）。
+- chore: 发布物零数据隔离审计（HEAD 树/历史/npm 包三面 0 数据文件）+
+  .gitignore 运行时产物补全
+- fix(deploy): 部署下载瘦身——默认 Light 安装（~300MB），torch 全量改 -Full
+  opt-in（现场 1GB+ 下载根因）；clone --depth 1 + 90s 超时兜底
+- fix(P0): 12-11 数据面八项修复（warehouse 路由/缺省源/PUT 部分更新/同步空跑/
+  html_path/守闸前移/slug 化/2MB 校验）与探活五态+数据保护（详见当日报告）
+
 ## 0.1.21 - 2026-12-10
 
 - fix(release): 版本回声对齐 + 发布前一致性断言——server/index.js 回声未随 0.1.20 升版
