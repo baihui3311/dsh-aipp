@@ -156,27 +156,32 @@ window.__ModuleLoader__.load({
 							"验证：curl 带 Origin 头检查响应是否回显 access-control-allow-origin（后端需为回环来源回显具体 Origin）。")));
 			}
 			if (state === "down") {
-				// 本地重新部署（m10deploy:// 自定义协议）：市场装到的只是挂载器，后端须另有
-				// 来源。渲染进程无法直接起进程，协议处理器由 install.ps1 注册（HKCU 免管理员，
-				// 命令固定指向包内 deploy_publisher.ps1，无参数拼接无注入面）。点击后进入
-				// deploying 态持续新连接，部署窗口把后端拉起后自动进入发布台。
+				// 同源形态（0.1.23 摘除 Python）：PUBLISHER_URL 是相对路径 m10/——引擎随宿主
+				// 进程，down 态=宿主同源路由未注册，处置=重启 DSH 应用（路由由插件轮询在
+				// 启动后 5 分钟窗口内自动注册）。8010 独立形态（__M10_PUBLISHER_URL__ 覆盖）
+				// 保留 m10deploy:// 本地重新部署协议（install.ps1 注册，HKCU 免管理员）。
 				// 2026-12-11 定稿：无复制按钮、无自动重试、无立即重试。
-				const redeploy = () => {
-					try { window.location.href = "m10deploy://redeploy"; } catch (e) { console.error("[dsh-plugin-aipp] protocol launch failed:", e); }
-					setState("deploying");
-				};
+				const sameOrigin = !/^https?:/i.test(PUBLISHER_URL);
+				const action = sameOrigin
+					? () => { window.location.reload(); }
+					: () => {
+						try { window.location.href = "m10deploy://redeploy"; } catch (e) { console.error("[dsh-plugin-aipp] protocol launch failed:", e); }
+						setState("deploying");
+					};
 				return react.createElement("div", { style: pad },
 					react.createElement("div", { style: card },
 						react.createElement("div", { style: { fontSize: 30 } }, "🔌"),
 						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600, margin: "10px 0 4px" } },
-							"M10 发布台后端未部署或不可达"),
+							sameOrigin ? "发布台面板未就绪" : "M10 发布台后端未部署或不可达"),
 						react.createElement("button", {
-							onClick: redeploy,
-							title: "就地执行本地部署（幂等：已部署则只做启动与健康检查）",
+							onClick: action,
+							title: sameOrigin ? "重启 DSH 应用后插件轮询会自动注册面板路由" : "就地执行本地部署（幂等：已部署则只做启动与健康检查）",
 							style: { marginTop: 12, padding: "10px 30px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#1F6FEB", color: "#fff", cursor: "pointer", fontWeight: 600 }
-						}, "本地重新部署"),
+						}, sameOrigin ? "重启 DSH 应用" : "本地重新部署"),
 						react.createElement("div", { style: { fontSize: 11.5, color: "#81858C", marginTop: 8 } },
-							"点击后系统会弹出部署窗口，完成后自动进入发布台")));
+							sameOrigin
+								? "面板引擎随 DSH 宿主进程运行（零 Python）；重启后 1 分钟内自动恢复"
+								: "点击后系统会弹出部署窗口，完成后自动进入发布台")));
 			}
 			return react.createElement("iframe", {
 				src: PUBLISHER_URL,
