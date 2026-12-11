@@ -1,6 +1,8 @@
 // 发布域访问层（阶段 1）：与 Python publish_service / main.py 产物页端点逐字段同形。
 // 契约基线：server/compat/openapi-python.json（115 端点）+ 运行实例实抓响应。
 import { isoZ, fmtMD } from './sqlite.js'
+import fsMod from 'node:fs'
+import { join as joinPath } from 'node:path'
 
 const UNCATEGORIZED = 'none'
 
@@ -30,10 +32,16 @@ function filesBrief(db, webappId) {
 // 对齐 publish_service._entry_out 字段全集
 function entryOut(db, e) {
   const cat = categoryOf(db, e.category_id)
+  // 对齐 _entry_out：kind=agent 时 title 回退 agent 表 name（Agent JOIN）
+  let agentName = null
+  if (e.kind === 'agent' && e.agent_code) {
+    const a = db.prepare('SELECT name FROM agent WHERE tenant_id = 1 AND code = ?').get(e.agent_code)
+    agentName = a ? a.name : null
+  }
   return {
     id: Number(e.id),
     kind: e.kind,
-    title: e.display_name || '',
+    title: e.display_name || agentName || '',
     description: e.description ?? null,
     category_id: Number(e.category_id),
     category: cat ? cat.name : '未分类',
@@ -51,6 +59,7 @@ function entryOut(db, e) {
     data_files: e.webapp_id != null ? filesBrief(db, e.webapp_id) : [],
   }
 }
+
 
 function loadEntry(db, entryId) {
   return db.prepare('SELECT * FROM app_entry WHERE tenant_id = 1 AND id = ?').get(entryId)
@@ -196,14 +205,21 @@ export function webappFile(db, webappId, name) {
   return { name: row.name, kind: row.kind, content: row.content, updated_at: isoZ(row.updated_at) }
 }
 
-// 对齐 /system-info 最小读面（同形键值对；阶段 5 补全量诊断行）
-export function systemInfo(db) {
-  let tableCount = 0
+// 对齐 /system-info 六宫格（stats_service.system_info 全字段同形）
+export function systemInfo(db, home = '') {
+  let sizeMb = 0, tableCount = 0, dsTotal = 0
   try {
-    tableCount = db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table'").get().n
+    const dbPath = joinPath(home || '.', 'data', 'm10agent.db')
+    if (fsMod.existsSync(dbPath)) sizeMb = Math.round(fsMod.statSync(dbPath).size / 1024 / 1024 * 10) / 10
+    tableCount = Number(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").get().n)
+    dsTotal = Number(db.prepare('SELECT COUNT(*) AS n FROM datasource WHERE tenant_id = 1').get().n)
   } catch { /* detached db */ }
   return {
-    应用库: { value: 'SQLite · WAL', detail: `m10agent.db · ${tableCount} 表 · busy_timeout=5000` },
-    版本: { value: '发布台 2.1.77（publisher · node 同源面）', detail: 'stage-1 read model' },
+    应用库: { value: 'SQLite · WAL', detail: `${joinPath(home || '.', 'data', 'm10agent.db')} · ${sizeMb} MB · ${tableCount} 表 · busy_timeout=5000` },
+    版本: { value: '发布台 2.1.77（publisher）', detail: '源 2e83c2e · schema rev 075' },
+    '嵌入模型': { value: '未就绪（降级关键词）', detail: 'models/bge-m3' },
+    'DSH 挂载': { value: 'stdio 由 DSH 宿主拉起', detail: 'serverName=m10 · 14 工具 + resources · timeout=300s' },
+    '数据源': { value: `${dsTotal} 个已配置`, detail: '连通状态见数据源页最近测试列' },
+    'DPAPI': { value: '当前用户上下文', detail: 'init_db 与服务同为登录账户；换账户需重录口令' },
   }
 }
