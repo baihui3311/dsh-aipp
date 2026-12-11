@@ -104,3 +104,8 @@ m10-publisher.home
 *.db
 *.db-wal
 *.db-shm
+node_modules/
+.autopilot.lock
+.autopilot.log
+.autopilot-run.ps1
+.mcp-node.log
