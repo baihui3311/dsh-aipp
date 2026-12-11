@@ -1376,8 +1376,8 @@ async function vApiData(){
     +(data.orphan_count? ' · '+t('未归属','orphan')+' '+data.orphan_count : '');
   const subEl = document.querySelector('#phead .sub');
   if(subEl){ subEl.textContent = subTxt; subEl.title = (data.db_path||''); }
-  v.innerHTML = '<div style="display:flex;gap:14px;align-items:flex-start">'
-    + '<div style="width:300px;flex:none;min-width:0">'
+  v.innerHTML = '<div style="display:flex;gap:14px;align-items:stretch;min-height:calc(100vh - 90px)">'
+    + '<div style="width:300px;flex:none;min-width:0;align-self:flex-start">'
     +   '<div style="display:flex;align-items:center;gap:6px;height:32px;border:0.5px solid var(--line-2);border-radius:12px;background:var(--bg);padding:0 12px;margin-bottom:10px">'
     +     '<span style="color:var(--caption);font-size:12px">🔍</span>'
     +     '<input id="api-q" placeholder="'+t('搜索表 / 作业 / 连接…','Search tables / jobs / connections…')+'" value="'+esc(window._apiQ||'')+'"'
@@ -1388,7 +1388,7 @@ async function vApiData(){
     +   '<div class="banner" style="font-size:11.5px" title="'+t('一个库多张表：表名 api_连接code_作业code，按连接分组即命名空间','One DB, many tables: api_conn_job naming — grouping by connection is the namespace')+'">📦 '
     +     t('一个库多张表 · 表名 api_连接_作业','One DB · tables named api_conn_job')+'</div>'
     + '</div>'
-    + '<div style="flex:1;min-width:0" id="api-browse"><div class="empty">'+t('点左侧表名查看数据','Pick a table on the left')+'</div></div>'
+    + '<div style="flex:1;min-width:0;display:flex;flex-direction:column" id="api-browse"><div class="empty">'+t('点左侧表名查看数据','Pick a table on the left')+'</div></div>'
     + '</div>';
   if((window._apiTables||[]).length) apiBrowse(window._apiTables[0].table, 1);
   else apiGroupRender();
@@ -1456,7 +1456,7 @@ async function apiBrowse(table, page){
   }).join('')+'</tr>').join('')
     || '<tr><td colspan="'+cols.length+'" style="color:var(--caption)">'+t('无数据','No rows')+'</td></tr>';
   const runTip = (meta.last_status==='error'? t('上次同步失败','Last sync failed')+' '+(meta.last_error||'') : t('最近同步','Last sync')+' '+(meta.last_synced_at?fmtDT(meta.last_synced_at):'—')+' · '+(meta.rows||0)+' '+t('行','rows'));
-  box.innerHTML = '<div class="dotline" style="display:flex;align-items:center;gap:8px;margin-bottom:10px">'
+  box.innerHTML = '<div class="dotline" style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex:none">'
     + '<b class="nw" style="font-size:13px;color:var(--label);max-width:200px" title="'+esc(table)+'">'+esc(table)+'</b>'
     + (meta.conn_code? '<span class="tag">'+esc(meta.conn_code)+'</span>' : '<span class="tag">'+t('未归属','Unassigned')+'</span>')
     + (meta.job_name? '<span class="tag">'+esc(meta.job_name)+'</span>' : '')
@@ -1467,9 +1467,9 @@ async function apiBrowse(table, page){
     + '<button class="btn sm ghost" onclick="copyText(\'SELECT * FROM '+esc(table)+'\');toast(\'已复制\')">'+t('复制 SQL','Copy SQL')+'</button>'
     + (meta.job_id? '<button class="btn sm info" onclick="jobRun('+meta.job_id+',this)">'+t('同步该表','Sync table')+'</button>' : '')
     + '</div>'
-    + '<div class="tblcard hscroll" style="max-height:520px;overflow-y:auto"><table class="tbl"><tr>'
+    + '<div class="tblcard hscroll" style="flex:1;min-height:200px;overflow:auto"><table class="tbl"><tr>'
     + cols.map(c=>'<th title="'+esc(c)+'">'+esc(c)+'</th>').join('')+'</tr>'+rowsHtml+'</table></div>'
-    + '<div class="dotline" style="display:flex;align-items:center;gap:8px;margin-top:10px">'
+    + '<div class="dotline" style="display:flex;align-items:center;gap:8px;margin-top:10px;flex:none">'
     + '<button class="btn sm outl" '+(page<=1?'disabled':'')+' onclick="apiBrowse(\''+esc(table)+'\','+(page-1)+')">'+t('上一页','Prev')+'</button>'
     + '<span class="nw" style="font-size:11.5px;color:var(--caption)">'+((d.page-1)*d.size+1)+'–'+Math.min(d.page*d.size, d.total)+' / '+d.total+' '+t('行','rows')+'</span>'
     + '<button class="btn sm outl" '+(d.page*d.size>=d.total?'disabled':'')+' onclick="apiBrowse(\''+esc(table)+'\','+(page+1)+')">'+t('下一页','Next')+'</button>'
