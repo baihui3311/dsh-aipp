@@ -28,7 +28,13 @@ if (Test-Path (Join-Path $InstallDir ".git")) {
   Write-Host "[1/5] $InstallDir is already a repository - skip clone (git -C $InstallDir pull to update)"
 } else {
   Write-Host "[1/5] shallow clone $RepoUrl -> $InstallDir"
-  git clone --depth 1 $RepoUrl $InstallDir
+  # 90s timeout: on networks where github.com:443 is reset, git hangs forever and
+  # the codeload fallback below is never reached (field-tested on a broken-net machine).
+  $cloneJob = Start-Job -ScriptBlock { param($u, $d) git clone --depth 1 $u $d } -ArgumentList $RepoUrl, $InstallDir
+  if (Wait-Job $cloneJob -Timeout 90) { Receive-Job $cloneJob } else {
+    Stop-Job $cloneJob; Remove-Job $cloneJob -Force
+    Write-Host "      git clone timed out (90s) - will use codeload tarball fallback"
+  }
 }
 if (-not (Test-Path (Join-Path $InstallDir "install.ps1"))) {
   Write-Host "      git clone unavailable - downloading codeload tarball instead"
