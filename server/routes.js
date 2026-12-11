@@ -6,6 +6,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
 import * as store from './store.js'
+import { implement as implFn } from './tools.js'
+let implCache = null
 
 function ok(data) { return { status: 200, json: { code: 0, message: 'ok', data } } }
 function err(status, code, message) { return { status, json: { code, message, data: null } } }
@@ -77,6 +79,38 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       if (m && method === 'GET') {
         const e = store.entryDetail(db, m[1])
         return e ? ok(e) : notFound('发布条目不存在')
+      }
+    }
+
+    // ---- 发布域写面（阶段 7）：actor=ui / confirm 恒真（界面人工操作），
+    //      复用 tools.js 的发布域实现（守闸/血缘/2MB 校验/audit/log 全对齐） ----
+    const writeImpl = () => {
+      implCache = implCache || implFn(db, { existsSync, readFileSync, statSync, mkdirSync, writeFileSync }, { home, actor: 'ui', confirmDefault: true })
+      return implCache
+    }
+    if (method === 'POST' && path === '/api/v1/publish-entries') {
+      const body = JSON.parse(req.body || '{}')
+      return ok(writeImpl().app_publish(body))
+    }
+    {
+      const m = path.match(/^\/api\/v1\/publish-entries\/(\d+)\/(unpublish|republish)$/)
+      if (m && method === 'POST') {
+        const args = { entry_id: Number(m[1]), confirm: true }
+        const r = m[2] === 'unpublish' ? writeImpl().app_unpublish(args) : writeImpl().app_republish(args)
+        return ok(r)
+      }
+    }
+    {
+      const m = path.match(/^\/api\/v1\/publish-entries\/(\d+)$/)
+      if (method === 'PUT' && m) {
+        const body = JSON.parse(req.body || '{}')
+        body.entry_id = Number(m[1])
+        return ok(writeImpl().app_update(body))
+      }
+      if (method === 'DELETE' && m) {
+        // 删除条目（快照按血缘保留）——对齐 publisher.py delete_entry
+        const e = store.deleteEntry(db, Number(m[1]))
+        return ok(e)
       }
     }
     if (method === 'GET' && path === '/api/v1/publish-logs')

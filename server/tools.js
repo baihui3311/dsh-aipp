@@ -246,6 +246,8 @@ function resolveData(data, dataPath, fsMod) {
 // 工具实现表（db: DatabaseSync；fs: node:fs 模块）
 // ---------------------------------------------------------------------------
 export function implement(db, fsMod, opts = {}) {
+  const ACTOR = opts.actor || 'dsh'
+  const CONFIRM_DEFAULT = !!opts.confirmDefault
   const home = opts.home || ''
 
   function listCategories() {
@@ -261,7 +263,7 @@ export function implement(db, fsMod, opts = {}) {
     if (!title) { const e = new Error('title 必填'); e.http = 400; throw e }
     const html = resolveHtml(args.html ?? null, args.html_path ?? null, fsMod)
     const data = resolveData(args.data ?? null, args.data_path ?? null, fsMod)
-    guardWrite(db, 'create', !!args.confirm)
+    guardWrite(db, 'create', args.confirm != null ? !!args.confirm : CONFIRM_DEFAULT)
     const categoryId = resolveCategory(db, args.category_code)
     const now = new Date().toISOString()
     let webappId = null, agentCode = null
@@ -289,7 +291,7 @@ export function implement(db, fsMod, opts = {}) {
         args.prompt_preset ? JSON.stringify(args.prompt_preset) : null, kind, webappId,
         'dsh-session', args.description ?? null)
     const entryId = Number(db.prepare('SELECT id FROM app_entry ORDER BY id DESC LIMIT 1').get().id)
-    publishLog(db, entryId, 'publish', 'dsh', { kind, category: args.category_code ?? null, title })
+    publishLog(db, entryId, 'publish', ACTOR, { kind, category: args.category_code ?? null, title })
     writeAudit(db, 'publish.publish', `app:${entryId}`, { kind, title })
     return { published: true, entry: entryOut(db, db.prepare('SELECT * FROM app_entry WHERE id = ?').get(entryId)), gallery_url: 'http://127.0.0.1:8010/', hint: '已在发布台画廊可见；可在 DSH 会话继续用 app_list/app_update 维护' }
   }
@@ -299,7 +301,7 @@ export function implement(db, fsMod, opts = {}) {
     if (!e0) { const e = new Error('发布条目不存在'); e.http = 404; throw e }
     const html = resolveHtml(args.html ?? null, args.html_path ?? null, fsMod)
     const data = resolveData(args.data ?? null, args.data_path ?? null, fsMod)
-    guardWrite(db, 'update', !!args.confirm)
+    guardWrite(db, 'update', args.confirm != null ? !!args.confirm : CONFIRM_DEFAULT)
     const changes = {}
     if (args.title != null) {
       db.prepare('UPDATE app_entry SET display_name = ? WHERE id = ?').run(String(args.title).slice(0, 100), e0.id)
@@ -323,18 +325,35 @@ export function implement(db, fsMod, opts = {}) {
     }
     db.prepare('UPDATE app_entry SET updated_at = ? WHERE id = ?').run(new Date().toISOString().slice(0, 19).replace('T', ' '), e0.id)
     if (Object.keys(changes).length) {
-      publishLog(db, e0.id, args.status === 'disabled' ? 'unpublish' : 'update', 'dsh', changes)
+      publishLog(db, e0.id, args.status === 'disabled' ? 'unpublish' : 'update', ACTOR, changes)
       writeAudit(db, 'publish.update', `app:${e0.id}`, changes)
     }
     return entryOut(db, db.prepare('SELECT * FROM app_entry WHERE id = ?').get(e0.id))
   }
 
+  function appRepublish(args) {
+    const e0 = db.prepare('SELECT * FROM app_entry WHERE tenant_id = 1 AND id = ?').get(Number(args.entry_id))
+    if (!e0) { const e = new Error('发布条目不存在'); e.http = 404; throw e }
+    guardWrite(db, 'update', true)
+    db.prepare("UPDATE app_entry SET publish_status = 'published', updated_at = ? WHERE id = ?").run(new Date().toISOString().slice(0, 19).replace('T', ' '), e0.id)
+    publishLog(db, e0.id, 'update', ACTOR, { status: 'published' })
+    return entryOut(db, db.prepare('SELECT * FROM app_entry WHERE id = ?').get(e0.id))
+  }
+
+  function appDelete(args) {
+    const e0 = db.prepare('SELECT * FROM app_entry WHERE tenant_id = 1 AND id = ?').get(Number(args.entry_id))
+    if (!e0) { const e = new Error('发布条目不存在'); e.http = 404; throw e }
+    db.prepare('DELETE FROM app_entry WHERE id = ?').run(e0.id)
+    publishLog(db, e0.id, 'delete', ACTOR, { title: e0.display_name })
+    return { id: e0.id, deleted: true }
+  }
+
   function appUnpublish(args) {
     const e0 = db.prepare('SELECT * FROM app_entry WHERE tenant_id = 1 AND id = ?').get(Number(args.entry_id))
     if (!e0) { const e = new Error('发布条目不存在'); e.http = 404; throw e }
-    guardWrite(db, 'update', !!args.confirm)
+    guardWrite(db, 'update', args.confirm != null ? !!args.confirm : CONFIRM_DEFAULT)
     db.prepare("UPDATE app_entry SET publish_status = 'offline', updated_at = ? WHERE id = ?").run(new Date().toISOString().slice(0, 19).replace('T', ' '), e0.id)
-    publishLog(db, e0.id, 'unpublish', 'dsh', {})
+    publishLog(db, e0.id, 'unpublish', ACTOR, {})
     return { ok: true, id: e0.id, status: 'offline' }
   }
 
@@ -590,6 +609,8 @@ export function implement(db, fsMod, opts = {}) {
     app_publish: (a) => appPublish(a),
     app_update: (a) => appUpdate(a),
     app_unpublish: (a) => appUnpublish(a),
+    app_republish: (a) => appRepublish(a),
+    app_delete: (a) => appDelete(a),
     app_list: (a) => appList(a),
     kb_search: (a) => kbSearch(a),
     kb_ingest: (a) => kbIngest(a),
