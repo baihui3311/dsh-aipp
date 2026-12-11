@@ -534,6 +534,84 @@ export function deleteRefreshTask(db, id) {
   return ok({ id: Number(id), deleted: true })
 }
 
+// ---- 批量导入（xlsx multipart；表头/逐行语义对齐 category_admin_service/i18n_service）----
+async function xlsxRows(bytes) {
+  const XLSX = await import('xlsx')
+  const wb = XLSX.read(bytes, { type: 'buffer' })
+  const ws = wb.Sheets[wb.SheetNames[0]]
+  if (!ws) return []
+  return XLSX.utils.sheet_to_json(ws, { header: 1, blankrows: false, raw: false })
+}
+export async function importCategories(db, bytes) {
+  let rows
+  try { rows = await xlsxRows(bytes) } catch { return err(400, 40001, 'Excel 解析失败') }
+  if (!rows || !rows.length) return err(400, 40001, 'Excel 内容为空')
+  const header = (rows[0] || []).map((c) => String(c ?? '').trim())
+  if (!header.includes('分类名称')) return err(400, 40001, '表头须包含「分类名称」列（模板列：分组 / 分类名称 / 排序）')
+  const colGroup = header.indexOf('分组') >= 0 ? header.indexOf('分组') : null
+  const colName = header.indexOf('分类名称')
+  const colSort = header.indexOf('排序') >= 0 ? header.indexOf('排序') : null
+  let created = 0, updated = 0
+  const skipped = []
+  const normGroup = (v) => { const s = String(v ?? '').trim(); return s === 'ai-brain' ? s : null }
+  const nextSort = (g) => {
+    try {
+      const r = g ? db.prepare('SELECT COALESCE(MAX(sort),0) AS m FROM app_category WHERE tenant_id = 1 AND group_code = ?').get(g) : db.prepare('SELECT COALESCE(MAX(sort),0) AS m FROM app_category WHERE tenant_id = 1').get()
+      return Number(r.m || 0) + 1
+    } catch { return 0 }
+  }
+  for (let i = 1; i < rows.length; i++) {
+    const lineNo = i + 1
+    const row = rows[i] || []
+    const name = String(row[colName] ?? '').trim()
+    if (!name) { if (skipped.length < 20) skipped.push(`第${lineNo}行：名称为空`); continue }
+    const groupCode = colGroup != null ? normGroup(row[colGroup]) : null
+    let sortVal = null
+    if (colSort != null && row[colSort] != null && String(row[colSort]).trim() !== '') sortVal = Number(row[colSort]) || null
+    const existing = db.prepare('SELECT id FROM app_category WHERE tenant_id = 1 AND name = ?').get(name)
+    if (existing) {
+      db.prepare('UPDATE app_category SET group_code = ?, sort = COALESCE(?, sort), updated_at = ? WHERE id = ?').run(groupCode, sortVal, tsNowIso(), existing.id)
+      updated++
+    } else {
+      const code = 'cat_' + rand8()
+      const vals = { tenant_id: 1, code, name, icon_svg: DEFAULT_ICON, sort: sortVal != null ? sortVal : nextSort(groupCode), group_code: groupCode, enabled: 1, created_at: tsNowIso(), updated_at: tsNowIso() }
+      const insertable = Object.keys(vals).filter((c) => hasCol(db, 'app_category', c))
+      db.prepare(`INSERT INTO app_category (${insertable.map((n) => '"' + n + '"').join(', ')}) VALUES (${insertable.map(() => '?').join(', ')})`).run(...insertable.map((n) => vals[n]))
+      created++
+    }
+  }
+  if (created || updated) writeAudit(db, 'category.import', 'category:import', { created, updated })
+  return ok({ created, updated, skipped })
+}
+export async function importI18n(db, bytes) {
+  let rows
+  try { rows = await xlsxRows(bytes) } catch { return err(400, 40001, 'Excel 解析失败') }
+  if (!rows || !rows.length) return err(400, 40001, 'Excel 内容为空')
+  const header = (rows[0] || []).map((c) => String(c ?? '').trim().toLowerCase())
+  if (!header.includes('ns') || !header.includes('key') || !header.includes('locale') || !header.includes('text')) return err(400, 40001, '表头须包含 ns/key/locale/text 四列')
+  let imported = 0
+  const failed = []
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i] || []
+    const get = (k) => String(row[header.indexOf(k)] ?? '').trim()
+    const ns = get('ns'), key = get('key'), locale = get('locale'), text = get('text')
+    const lineNo = i + 1
+    try {
+      if (!ns || ns.length > 50) throw new Error('ns 1-50 字')
+      if (!key || key.length > 200) throw new Error('key 1-200 字')
+      if (locale !== 'zh-CN' && locale !== 'en-US') throw new Error('locale 仅支持 zh-CN/en-US')
+      if (!text || text.length > 500) throw new Error('text 1-500 字')
+      const exist = db.prepare('SELECT id FROM sys_i18n WHERE tenant_id = 1 AND ns = ? AND i18n_key = ? AND locale = ?').get(ns, key, locale)
+      if (exist) db.prepare("UPDATE sys_i18n SET text = ?, source = 'manual', updated_at = ? WHERE id = ?").run(text, tsNowIso(), exist.id)
+      else db.prepare("INSERT INTO sys_i18n (tenant_id, ns, i18n_key, locale, text, source, updated_at) VALUES (1, ?, ?, ?, ?, 'manual', ?)").run(ns, key, locale, text, tsNowIso())
+      imported++
+    } catch (e) {
+      if (failed.length < 50) failed.push({ row: lineNo, error: String(e && e.message || e).slice(0, 120) })
+    }
+  }
+  return ok({ imported, failed })
+}
+
 // ---- discovery/config（sys_config group=discovery）----
 function normUrl(u) {
   const s = String(u || '').trim()

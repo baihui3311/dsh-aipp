@@ -219,6 +219,12 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
 
     // ---- sys/categories 写 ----
     if (method === 'POST' && path === '/api/v1/sys/categories') return sa.createCategory(db, jbody())
+    if (method === 'POST' && path === '/api/v1/sys/categories/import') {
+      const mp = parseMultipart(req)
+      const bytes = mp && mp.files.length ? mp.files[0].bytes : (req.body ? Buffer.from(String(req.body), 'binary') : null)
+      if (!bytes || !bytes.length) return err(400, 40001, 'multipart file 字段缺失')
+      return wtryAsync(() => sa.importCategories(db, bytes))
+    }
     {
       const m = path.match(/^\/api\/v1\/sys\/categories\/(\d+)$/)
       if (m && method === 'PUT') return sa.updateCategory(db, Number(m[1]), jbody())
@@ -247,6 +253,12 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
     // ---- i18n 写 ----
     if (method === 'PUT' && path === '/api/v1/i18n/entry') return sa.upsertI18n(db, jbody())
     if (method === 'POST' && path === '/api/v1/i18n/seed') return sa.seedI18n()
+    if (method === 'POST' && path === '/api/v1/i18n/import') {
+      const mp = parseMultipart(req)
+      const bytes = mp && mp.files.length ? mp.files[0].bytes : (req.body ? Buffer.from(String(req.body), 'binary') : null)
+      if (!bytes || !bytes.length) return err(400, 40001, 'multipart file 字段缺失')
+      return wtryAsync(() => sa.importI18n(db, bytes))
+    }
 
     // ---- memory 自助 ----
     if (method === 'POST' && path === '/api/v1/memory/clear') return sa.clearMemory(db)
