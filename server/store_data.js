@@ -229,7 +229,8 @@ export function warehouseBrowse(home, table, page, size, keyword) {
     const cols = info.map((c) => c.name)
     const off = (Number(page) - 1) * Number(size)
     const stmt = `SELECT rowid AS _rowid, ${cols.map(q).join(', ')} FROM ${q(table)}${keyword ? ` WHERE ${cols.map((c) => `CAST(${q(c)} AS TEXT) LIKE '%${keyword}%'`).join(' OR ')}` : ''} ORDER BY rowid LIMIT ${Number(size)} OFFSET ${off}`
-    const rows = wh.prepare(stmt).all().map((r) => { const o = {}; for (const c of cols) o[c] = r[c]; return o })
+    // rows 对齐 Python 契约：二维数组（按列序），SPA 按 r[列索引] 解析
+    const rows = wh.prepare(stmt).all().map((r) => cols.map((c) => r[c]))
     return { total, page: Number(page), size: Number(size), columns: cols, rows, table }
   } finally { wh.close() }
 }
