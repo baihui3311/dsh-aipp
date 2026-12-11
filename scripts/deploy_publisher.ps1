@@ -11,7 +11,10 @@
 param(
   [string]$InstallDir = "D:\M10-Publisher",
   [int]$Port = 8010,
-  [switch]$Light   # pass through to install.ps1: requirements-ci.txt (~300MB, no torch/embedding)
+  [switch]$Full    # opt-in FULL requirements (torch/embedding ~2GB download). DEFAULT is
+                   # -Light (requirements-ci.txt ~300MB, kb vector search degrades to
+                   # keyword) - field report 2026-12-11: a default full install pulled 1GB+
+                   # of torch packages the machine never uses.
 )
 $ErrorActionPreference = "Stop"
 $RepoUrl = "https://github.com/baihui3311/dsh-aipp.git"
@@ -24,8 +27,8 @@ $ErrorActionPreference = "Continue"   # native stderr must not abort (PS 5.1 tra
 if (Test-Path (Join-Path $InstallDir ".git")) {
   Write-Host "[1/5] $InstallDir is already a repository - skip clone (git -C $InstallDir pull to update)"
 } else {
-  Write-Host "[1/5] clone $RepoUrl -> $InstallDir"
-  git clone $RepoUrl $InstallDir
+  Write-Host "[1/5] shallow clone $RepoUrl -> $InstallDir"
+  git clone --depth 1 $RepoUrl $InstallDir
 }
 if (-not (Test-Path (Join-Path $InstallDir "install.ps1"))) {
   Write-Host "      git clone unavailable - downloading codeload tarball instead"
@@ -63,7 +66,7 @@ if (-not (Test-Path (Join-Path $InstallDir "install.ps1"))) {
 
 # 2. prerequisite install (.venv + data\m10agent.db + .env)
 Write-Host "[2/5] prerequisite install (.venv + SQLite init + .env)"
-& powershell -ExecutionPolicy Bypass -File (Join-Path $InstallDir "install.ps1") $(if ($Light) { "-Light" })
+& powershell -ExecutionPolicy Bypass -File (Join-Path $InstallDir "install.ps1") $(if (-not $Full) { "-Light" })
 if ($LASTEXITCODE -ne 0) { throw "prerequisite install failed (see log above)." }
 
 # 3. detached backend start (skip if port already listening)

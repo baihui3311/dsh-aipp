@@ -1,5 +1,9 @@
 ﻿param(
-  [switch]$Light   # pass through: requirements-ci.txt (~300MB, no torch/embedding model)
+  [switch]$Light,  # kept for compatibility; Light is now the DEFAULT
+  [switch]$Full    # opt-in FULL requirements (torch/embedding ~2GB pip download).
+                   # DEFAULT is Light: requirements-ci.txt (~300MB), kb vector search
+                   # degrades to keyword search. Field report 2026-12-11: default full
+                   # installs pulled 1GB+ of torch packages most machines never use.
 )
 # dsh-aipp prerequisite installer - two modes, chosen by what shipped next to this file:
 #
@@ -44,7 +48,7 @@ function Register-DeployProtocol($deployScript) {
 if (Test-Path (Join-Path $Root "scripts\local_install.ps1")) {
   # ----- Mode A: repo checkout (original behavior) -----
   Write-Host "[dsh-aipp] repo checkout detected - installing M10 Publisher into: $Root"
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\local_install.ps1") $(if ($Light) { "-Light" })
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\local_install.ps1") $(if (-not $Full) { "-Light" })
   if ($LASTEXITCODE -ne 0) { throw "[dsh-aipp] M10 Publisher prerequisite install failed (see log above)." }
 
   Write-Host ""
@@ -105,7 +109,7 @@ if (-not (Test-Path $deploy)) { throw "deploy_publisher.ps1 not found in package
 Write-Host "[dsh-aipp] no backend install found - deploying M10 Publisher backend now"
 Write-Host "[dsh-aipp]   (default dir D:\M10-Publisher; clone with codeload tarball fallback;"
 Write-Host "[dsh-aipp]    then .venv + init_db + detached start + health check)"
-& powershell -ExecutionPolicy Bypass -File $deploy $(if ($Light) { "-Light" })
+& powershell -ExecutionPolicy Bypass -File $deploy $(if (-not $Full) { "-Light" })
 if ($LASTEXITCODE -ne 0) { throw "[dsh-aipp] backend deployment failed (see log above). Manual: download scripts\deploy_publisher.ps1 from github.com/baihui3311/dsh-aipp and run it." }
 Register-DeployProtocol (Join-Path $Root "scripts\deploy_publisher.ps1")
 Write-Host ""
