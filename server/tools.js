@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { unprotect } from './dpapi.js'
+import * as kbjs from './kb.js'
 
 const PENDING = (what) => { const e = new Error('capability pending (node rollout stage 4/5): ' + what); e.pending = true; throw e }
 
@@ -525,24 +526,11 @@ export function implement(db, fsMod, opts = {}) {
   }
 
   function kbSearch(args) {
-    const baseIds = args.base_ids && args.base_ids.length ? args.base_ids : db.prepare('SELECT id FROM kb_base WHERE tenant_id = 1').all().map((r) => Number(r.id))
-    const topK = Number(args.top_k || 6)
-    const hits = []
-    for (const bid of baseIds) {
-      let rows = []
-      try {
-        rows = db.prepare('SELECT id, doc_id, content FROM kb_chunk WHERE tenant_id = 1 AND doc_id IN (SELECT id FROM kb_doc WHERE base_id = ? AND is_active = 1) AND content LIKE ? LIMIT ?')
-          .all(bid, '%' + args.query + '%', topK * 4)
-      } catch { continue }
-      for (const r of rows) hits.push({ doc_id: Number(r.doc_id), chunk_id: Number(r.id), content: r.content, score: 0.35 })
-    }
-    hits.sort((a, b) => b.score - a.score)
-    const results = hits.slice(0, topK).map((h) => ({ ...h, snippet: h.content.slice(0, 400) }))
-    return { results, mode: 'keyword-fallback' }
+    return kbjs.kbSearch(db, { query: args.query, base_ids: args.base_ids, top_k: args.top_k })
   }
 
   function kbIngest(args) {
-    PENDING('kb_ingest chunk pipeline rollout (stage 4)')  // 阶段 4：doc+chunk 写入
+    return kbjs.kbIngest(db, home, args)
   }
 
   function memorySave(args) {

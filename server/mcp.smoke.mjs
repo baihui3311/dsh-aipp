@@ -37,6 +37,22 @@ for (const [col, ddl] of [
 ]) if (!cols.has(col)) db.exec(`ALTER TABLE app_entry ADD COLUMN ${col} ${ddl}`)
 const wfCols = new Set(db.prepare('PRAGMA table_info(webapp_file)').all().map((c) => c.name))
 if (!wfCols.has('provenance')) db.exec("ALTER TABLE webapp_file ADD COLUMN provenance NVARCHAR(10) NOT NULL DEFAULT 'sample'")
+const kbDocCols = new Set(db.prepare('PRAGMA table_info(kb_doc)').all().map((c) => c.name))
+if (!kbDocCols.has('is_active')) db.exec('ALTER TABLE kb_doc ADD COLUMN is_active BIT NOT NULL DEFAULT 1')
+// CK_kb_doc_ext 旧约束只放行 pdf/docx/xlsx——真实库已放宽（md 直灌是产品功能）；
+// SQLite 改 CHECK 需重建表：动态列清单 → 无 CHECK 新表 → 回填 → 换名
+{
+  const cols = db.prepare('PRAGMA table_info(kb_doc)').all()
+  // PRAGMA 的主键信息在 pk 字段（不在 type/notnull）——重建必须补 PRIMARY KEY，
+  // 否则 id 变普通列、INSERT 出 NULL 主键、chunk.doc_id 断链（第一版踩的坑）
+  const colDefs = cols.map((c) => `"${c.name}" ${c.type}${c.pk ? ' PRIMARY KEY' + (c.type.toUpperCase() === 'INTEGER' ? ' AUTOINCREMENT' : '') : ''}${c.notnull && !c.pk ? ' NOT NULL' : ''}${c.dflt_value ? ' DEFAULT ' + c.dflt_value : ''}`).join(', ')
+  const colNames = cols.map((c) => `"${c.name}"`).join(', ')
+  const createSql = `CREATE TABLE kb_doc_new (${colDefs})`
+  db.exec(createSql)
+  db.exec(`INSERT INTO kb_doc_new (${colNames}) SELECT ${colNames} FROM kb_doc`)
+  db.exec('DROP TABLE kb_doc')
+  db.exec('ALTER TABLE kb_doc_new RENAME TO kb_doc')
+}
 const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name))
 if (!tables.has('publish_log')) db.exec(`CREATE TABLE IF NOT EXISTS publish_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INT DEFAULT 1, entry_id BIGINT,
@@ -163,6 +179,17 @@ const whn = wh.prepare('SELECT COUNT(*) AS n FROM api_smoke_rows').get().n
 assert('warehouse rows=3', Number(whn) === 3, String(whn))
 wh.close()
 srcsrv.close()
+
+// kb_ingest → kb_search 链路（阶段 4）：直灌 md → 分块 → 关键词检索命中
+const kbBase = dbW.prepare("INSERT INTO kb_base (tenant_id, name, description, status) VALUES (1, '冒烟库', 'stage4', 'active')").run()
+const kbBaseId = Number(kbBase.lastInsertRowid)
+const ingest = await rpc(30, 'tools/call', { name: 'kb_ingest', arguments: { title: '冒烟文档', file_text: '采购流程规定：先提交申请单，再走供应商对账，最后付款。'.repeat(40), filename: 'proc.md' } })
+assert('kb_ingest 分块直灌', ingest.result && JSON.parse(ingest.result.content[0].text).chunk_count >= 2, ingest.error && ingest.error.message)
+const srch = await rpc(31, 'tools/call', { name: 'kb_search', arguments: { query: '供应商对账' } })
+assert('kb_search 关键词命中', srch.result && JSON.parse(srch.result.content[0].text).items.length >= 1, srch.error ? srch.error.message : JSON.stringify(srch.result).slice(0, 150))
+// 同名替换：chunk 重置（doc_id 不变、chunk_count 不翻倍）
+const ingest2 = await rpc(32, 'tools/call', { name: 'kb_ingest', arguments: { title: '冒烟文档', file_text: '采购流程规定：先提交申请单，再走供应商对账，最后付款。'.repeat(40), filename: 'proc.md' } })
+assert('kb_ingest 同名替换 chunk 重置', JSON.parse(ingest2.result.content[0].text).doc_id === JSON.parse(ingest.result.content[0].text).doc_id)
 
 // guard_check 预查
 const gc = await rpc(12, 'tools/call', { name: 'guard_check', arguments: { action: 'create', table_name: 'app_entry' } })
