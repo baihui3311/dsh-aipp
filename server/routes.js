@@ -1,0 +1,137 @@
+// 阶段 1 同源路由（发布域只读面 + 产物页 + SPA 兜底 + 结构化 501）。
+// createRoutes 独立导出（mold 同款）：冒烟探针可挂 node:http 全链路验证，零 Host 依赖。
+// 契约基线：server/compat/openapi-python.json —— 响应封装 {code,message,data} 同形；
+// 未实现端点一律 501 {code:50100,...}（双轨期切流按阶段补齐，写端点随阶段 2 MCP 一起切）。
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as store from './store.js'
+
+function ok(data) { return { status: 200, json: { code: 0, message: 'ok', data } } }
+function err(status, code, message) { return { status, json: { code, message, data: null } } }
+function notFound(message = '资源不存在') { return err(404, 40401, message) }
+function pending(path) {
+  return err(501, 50100, `endpoint pending (node stage rollout): ${path}`)
+}
+
+function webappPageHtml(db, id) {
+  const html = store.webappPage(db, id)
+  if (html == null) return notFound('webapp 不存在')
+  return { status: 200, raw: html, contentType: 'text/html; charset=utf-8', headers: { 'Cache-Control': 'no-cache' } }
+}
+
+function webappLatestJson(db, id) {
+  const latest = store.webappLatest(db, id)
+  if (!latest) return notFound('webapp 不存在')
+  return ok(latest)
+}
+
+function webappFileResp(db, id, name) {
+  const f = store.webappFile(db, id, name)
+  if (!f) return notFound('数据文件不存在')
+  return {
+    status: 200,
+    raw: f.content,
+    contentType: 'application/javascript; charset=utf-8',
+    headers: { 'Cache-Control': 'no-cache' },
+  }
+}
+
+function spaIndex(distDir) {
+  const f = join(distDir, 'index.html')
+  if (!existsSync(f)) return err(404, 40401, 'SPA dist not found')
+  return { status: 200, raw: readFileSync(f, 'utf8'), contentType: 'text/html; charset=utf-8', headers: { 'Cache-Control': 'no-cache' } }
+}
+
+// query: URLSearchParams 或普通对象；path: 去掉前缀后的路径（如 "/gallery"）
+export function createRoutes({ db, distDir, prefix = '/m10' }) {  return function handler(req) {
+    const path = (req.path || '').replace(new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '') || '/'
+    const method = (req.method || 'GET').toUpperCase()
+    const q = req.query || {}
+    const qp = (k) => (q.get ? q.get(k) : q[k])
+
+    // ---- 健康检查（无需鉴权，同 Python /health 语义） ----
+    if (path === '/api/v1/healthx' || path === '/healthz') return ok({ status: 'ok', db: 'up', version: '2.1.77-node-stage1' })
+
+    // ---- 发布域读面（阶段 1） ----
+    if (method === 'GET' && path === '/api/v1/gallery')
+      return ok(store.gallery(db, { category: qp('category'), kind: qp('kind'), q: qp('q') }))
+    if (method === 'GET' && path === '/api/v1/sys/categories') return ok(store.sysCategories(db))
+    if (method === 'GET' && path === '/api/v1/publish-entries')
+      return ok(store.listEntries(db, {
+        kind: qp('kind'), status: qp('status'), q: qp('q'), category: qp('category'),
+        page: qp('page') || 1, size: qp('size') || 50,
+      }))
+    {
+      const m = path.match(/^\/api\/v1\/publish-entries\/(\d+)$/)
+      if (m && method === 'GET') {
+        const e = store.entryDetail(db, m[1])
+        return e ? ok(e) : notFound('发布条目不存在')
+      }
+    }
+    if (method === 'GET' && path === '/api/v1/publish-logs')
+      return ok(store.publishLogs(db, { action: qp('action'), actor: qp('actor'), page: qp('page') || 1, size: qp('size') || 50 }))
+    if (method === 'GET' && path === '/api/v1/system-info') return ok(store.systemInfo(db))
+
+    // ---- 产物页（SPA 之外的同源产物面，与 main.py 三端点同形） ----
+    {
+      const m = path.match(/^\/webapp\/(\d+)$/)
+      if (m && method === 'GET') return webappPageHtml(db, m[1])
+    }
+    {
+      const m = path.match(/^\/webapp\/(\d+)\/latest$/)
+      if (m && method === 'GET') return webappLatestJson(db, m[1])
+    }
+    {
+      const m = path.match(/^\/webapp\/(\d+)\/files\/([^/]+)$/)
+      if (m && method === 'GET') return webappFileResp(db, m[1], decodeURIComponent(m[2]))
+    }
+
+    // ---- SPA 静态兜底（单文件 SPA；真实文件直发，其余回 index.html） ----
+    if (distDir && method === 'GET' && !path.startsWith('/api/')) {
+      const rel = path === '/' ? 'index.html' : decodeURIComponent(path).replace(/^\/+/, '')
+      const f = join(distDir, rel)
+      if (rel && !rel.includes('..') && existsSync(f)) {
+        const types = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' }
+        const type = types[rel.slice(rel.lastIndexOf('.'))] || 'application/octet-stream'
+        return { status: 200, raw: readFileSync(f), contentType: type }
+      }
+      return spaIndex(distDir)
+    }
+
+    // ---- 其余 /api/*：结构化 501（双轨期切流清单） ----
+    if (path.startsWith('/api/')) return pending(path)
+    return notFound('Not Found')
+  }
+}
+
+// 宿主回调适配（erp server 同款）：兼容 Node 风格 (req,res) 与契约风格 (request)。
+// 宿主传入 (req,res) 时读 body 并转契约请求；契约风格直接透传。
+export function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
+}
+
+export function wrapHandler(handler) {
+  return async (a, b) => {
+    if (b && typeof b.end === 'function') {
+      const req = a, res = b
+      const url = new URL(req.url, 'http://127.0.0.1')
+      const rawBody = ['POST', 'PUT', 'DELETE'].includes(req.method) ? await readBody(req) : null
+      void rawBody // 阶段 1 只读面：写端点统一 501，body 暂不消费
+      const r = await Promise.resolve(handler({
+        method: req.method,
+        path: url.pathname,
+        query: url.searchParams,
+        headers: req.headers,
+      }))
+      res.writeHead(r.status, Object.assign({ 'Content-Type': r.contentType || 'application/json; charset=utf-8' }, r.headers || {}))
+      res.end(r.raw != null ? r.raw : (r.json === undefined || r.json === null ? '' : JSON.stringify(r.json)))
+      return undefined
+    }
+    return handler(a)
+  }
+}

@@ -1,0 +1,209 @@
+// 发布域访问层（阶段 1）：与 Python publish_service / main.py 产物页端点逐字段同形。
+// 契约基线：server/compat/openapi-python.json（115 端点）+ 运行实例实抓响应。
+import { isoZ, fmtMD } from './sqlite.js'
+
+const UNCATEGORIZED = 'none'
+
+function categoryOf(db, categoryId) {
+  const c = db.prepare('SELECT id, name, code FROM app_category WHERE id = ?').get(categoryId)
+  return c || null
+}
+
+// 对齐 publish_service.files_brief：name/kind/provenance/updated_at（无 content）
+function filesBrief(db, webappId) {
+  let cols
+  try {
+    cols = db.prepare('PRAGMA table_info(webapp_file)').all()
+  } catch { return [] }
+  if (!cols.some((c) => c.name === 'provenance')) return []
+  const rows = db.prepare(
+    'SELECT name, kind, provenance, updated_at FROM webapp_file WHERE tenant_id = 1 AND webapp_id = ?'
+  ).all(webappId)
+  return rows.map((r) => ({
+    name: r.name,
+    kind: r.kind,
+    provenance: r.provenance || 'sample',
+    updated_at: isoZ(r.updated_at),
+  }))
+}
+
+// 对齐 publish_service._entry_out 字段全集
+function entryOut(db, e) {
+  const cat = categoryOf(db, e.category_id)
+  return {
+    id: Number(e.id),
+    kind: e.kind,
+    title: e.display_name || '',
+    description: e.description ?? null,
+    category_id: Number(e.category_id),
+    category: cat ? cat.name : '未分类',
+    category_code: cat ? cat.code : UNCATEGORIZED,
+    status: e.publish_status,
+    source: e.source,
+    webapp_id: e.webapp_id != null ? Number(e.webapp_id) : null,
+    agent_code: e.agent_code || null,
+    welcome_prompt: e.welcome_prompt ?? null,
+    preset_prompts: e.preset_prompts_json ? JSON.parse(e.preset_prompts_json) : [],
+    icon_svg: e.icon_svg ?? null,
+    sort: Number(e.sort ?? 0),
+    published_at: isoZ(e.published_at),
+    preview_url: e.webapp_id != null ? `/webapp/${e.webapp_id}` : null,
+    data_files: e.webapp_id != null ? filesBrief(db, e.webapp_id) : [],
+  }
+}
+
+function loadEntry(db, entryId) {
+  return db.prepare('SELECT * FROM app_entry WHERE tenant_id = 1 AND id = ?').get(entryId)
+}
+
+export function entryDetail(db, entryId) {
+  const e = loadEntry(db, entryId)
+  return e ? entryOut(db, e) : null
+}
+
+export function listEntries(db, { kind, category, status, q, page = 1, size = 50 } = {}) {
+  const conds = ['tenant_id = 1']
+  const params = []
+  if (kind) { conds.push('kind = ?'); params.push(kind) }
+  if (status) { conds.push('publish_status = ?'); params.push(status) }
+  if (q) { conds.push('display_name LIKE ?'); params.push('%' + q + '%') }
+  if (category) {
+    const cat = db.prepare('SELECT id FROM app_category WHERE tenant_id = 1 AND code = ?').get(category)
+    conds.push('category_id = ?'); params.push(cat ? cat.id : -1)
+  }
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM app_entry WHERE ${conds.join(' AND ')}`).get(...params).n
+  const rows = db.prepare(
+    `SELECT * FROM app_entry WHERE ${conds.join(' AND ')} ORDER BY sort, id DESC LIMIT ? OFFSET ?`
+  ).all(...params, Number(size), (Number(page) - 1) * Number(size))
+  return { total: Number(total), page: Number(page), size: Number(size), items: rows.map((r) => entryOut(db, r)) }
+}
+
+// 对齐 publish_service.gallery：published 条目 + 分类 chips 计数 + when
+export function gallery(db, { category, kind, q } = {}) {
+  const catRows = db.prepare('SELECT * FROM app_category WHERE tenant_id = 1 ORDER BY sort, id').all()
+  const catById = new Map(catRows.map((c) => [Number(c.id), c]))
+  const conds = ['tenant_id = 1', "publish_status = 'published'"]
+  const params = []
+  if (category && category !== 'all') {
+    const cat = /^\d+$/.test(String(category)) ? catById.get(Number(category)) : catRows.find((c) => c.code === category)
+    conds.push('category_id = ?'); params.push(cat ? cat.id : -1)
+  }
+  if (kind && kind !== 'all') { conds.push('kind = ?'); params.push(kind) }
+  if (q) { conds.push('display_name LIKE ?'); params.push('%' + q + '%') }
+  const rows = db.prepare(
+    `SELECT * FROM app_entry WHERE ${conds.join(' AND ')} ORDER BY sort, id DESC`
+  ).all(...params)
+  const counts = {}
+  for (const c of catRows) counts[c.code] = 0
+  counts[UNCATEGORIZED] = 0
+  for (const e of db.prepare('SELECT category_id FROM app_entry WHERE tenant_id = 1 AND publish_status = ?').all('published')) {
+    const c = catById.get(Number(e.category_id))
+    const key = c ? c.code : UNCATEGORIZED
+    counts[key] = (counts[key] || 0) + 1
+  }
+  const items = rows.map((r) => {
+    const out = entryOut(db, r)
+    out.when = r.published_at ? fmtMD(out.published_at) : ''
+    return out
+  })
+  return { items, total: items.length, category_counts: counts }
+}
+
+// 对齐 /publish-logs（时间倒序）
+export function publishLogs(db, { action, actor, page = 1, size = 50 } = {}) {
+  const conds = ['1=1']; const params = []
+  if (action) { conds.push('action = ?'); params.push(action) }
+  if (actor) { conds.push('actor = ?'); params.push(actor) }
+  const where = conds.join(' AND ')
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM publish_log WHERE ${where}`).get(...params).n
+  const rows = db.prepare(
+    `SELECT * FROM publish_log WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`
+  ).all(...params, Number(size), (Number(page) - 1) * Number(size))
+  return {
+    total: Number(total),
+    items: rows.map((r) => ({
+      id: Number(r.id),
+      entry_id: r.entry_id != null ? Number(r.entry_id) : null,
+      action: r.action,
+      actor: r.actor,
+      detail: r.detail_json,
+      created_at: isoZ(r.created_at),
+    })),
+  }
+}
+
+// 对齐 /sys/categories 读面（category_admin_service.list_categories）：app_category 全量
+// （含停用）+ app_entry 条目计数；AI大脑组在前、组内 sort,id。
+export function sysCategories(db) {
+  const cats = db.prepare('SELECT * FROM app_category WHERE tenant_id = 1 ORDER BY sort, id').all()
+  const counts = new Map(
+    db.prepare('SELECT category_id AS cid, COUNT(*) AS n FROM app_entry WHERE tenant_id = 1 GROUP BY category_id')
+      .all().map((r) => [Number(r.cid), Number(r.n)])
+  )
+  const items = cats.map((c) => ({
+    id: Number(c.id),
+    code: c.code,
+    name: c.name,
+    icon_svg: c.icon_svg ?? null,
+    sort: Number(c.sort ?? 0),
+    group_code: c.group_code ?? null,
+    group_id: c.group_id != null ? Number(c.group_id) : null,
+    company_id: c.company_id != null ? Number(c.company_id) : null,
+    enabled: !!c.enabled,
+    entry_count: counts.get(Number(c.id)) || 0,
+    group_name: null,
+    company_name: null,
+  }))
+  // AI大脑组在前（ai-brain group_code），其余按 sort,id（SQL 已排）
+  items.sort((a, b) => (a.group_code === 'ai-brain' ? 0 : 1) - (b.group_code === 'ai-brain' ? 0 : 1))
+  return { items }
+}
+
+// 对齐 main.py /webapp/{id}/latest
+export function webappLatest(db, webappId) {
+  const row = db.prepare('SELECT id, updated_at FROM webapp WHERE tenant_id = 1 AND id = ?').get(webappId)
+  if (!row) return null
+  const files = {}
+  for (const f of filesBrief(db, webappId)) files[f.name] = f.updated_at
+  return { id: Number(row.id), updated_at: isoZ(row.updated_at), files }
+}
+
+// 对齐 main.py /webapp/{id}：存储 HTML + 服务端合成动态层（data script + 30s 轮询）
+export function webappPage(db, webappId) {
+  const row = db.prepare('SELECT id, html, updated_at FROM webapp WHERE tenant_id = 1 AND id = ?').get(webappId)
+  if (!row) return null
+  const latest = webappLatest(db, webappId)
+  const ts = (latest && latest.files && latest.files.data) || 'none'
+  let inject = ''
+  if (ts !== 'none') inject += `<script src="/webapp/${webappId}/files/data"></script>\n`
+  inject += (
+    `<script>(function p(){fetch("/webapp/${webappId}/latest").then(function(r){return r.json()})` +
+    `.then(function(j){var t=((j.data||{}).files||{})["data"]||"none";` +
+    `if(t!==_M10_TS_)location.reload();else setTimeout(p,30000)})` +
+    `.catch(function(){setTimeout(p,30000)})})();</script>`
+  ).replace('_M10_TS_', JSON.stringify(ts))
+  let html = row.html || ''
+  if (html.includes('</head>')) html = html.replace('</head>', inject + '</head>')
+  else html = inject + html
+  return html
+}
+
+export function webappFile(db, webappId, name) {
+  const row = db.prepare(
+    'SELECT name, kind, content, updated_at FROM webapp_file WHERE tenant_id = 1 AND webapp_id = ? AND name = ?'
+  ).get(webappId, name)
+  if (!row) return null
+  return { name: row.name, kind: row.kind, content: row.content, updated_at: isoZ(row.updated_at) }
+}
+
+// 对齐 /system-info 最小读面（同形键值对；阶段 5 补全量诊断行）
+export function systemInfo(db) {
+  let tableCount = 0
+  try {
+    tableCount = db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table'").get().n
+  } catch { /* detached db */ }
+  return {
+    应用库: { value: 'SQLite · WAL', detail: `m10agent.db · ${tableCount} 表 · busy_timeout=5000` },
+    版本: { value: '发布台 2.1.77（publisher · node 同源面）', detail: 'stage-1 read model' },
+  }
+}

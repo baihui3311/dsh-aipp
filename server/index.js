@@ -2,8 +2,11 @@ import { spawn } from 'node:child_process'
 import { existsSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { openDb } from './sqlite.js'
+import { createRoutes, wrapHandler } from './routes.js'
 
 const pkgRoot = dirname(dirname(fileURLToPath(import.meta.url)))
+const ROUTE_PREFIX = '/m10'   // 宿主 webServer 同源路由前缀（阶段 1 同源面）
 
 export const name = 'dsh-plugin-aipp'
 export const version = '0.1.21'
@@ -14,7 +17,7 @@ export const kind = 'publisher-companion'
 // 0.1.12 起声明式行删除（package.json bundle.patch 与 presets/ 一并摘除），注册参数逐项不变：
 //   id: aipp-dsh-inventoryagent / order: 100 / plugins: []
 // 宿主过旧（无 agentPresets 服务）时本条目保持 pending，不拖垮宿主（与 m10-glue inject ['commands'] 同模式）。
-export const inject = ['agentPresets']
+export const inject = ['agentPresets', 'webServer']
 
 // 本条目存在的意义：让 loader 拥有 dsh-plugin-aipp 入口，从而——
 //   1. client 半区（client.js：DSH 左侧菜单「M10 工作发布台」）进入 boot graph；
@@ -62,6 +65,31 @@ export function apply(ctx) {
     }, 5000)
     return () => clearTimeout(t)
   }, 'dsh-plugin-aipp: backend autopilot')
+
+  // 同源路由（阶段 1 架构改造）：宿主 webServer 挂 /m10/* 发布域只读面 + 产物页 + SPA。
+  // webServer 可能晚于本插件就绪（erp 同款）：ctx.inject 在可用时回调；缺失时仅降级
+  // （无同源面，面板 8010 链路不受影响）。
+  ctx.inject(['webServer'], (scope) => {
+    try {
+      if (!scope || !scope.webServer || typeof scope.webServer.register !== 'function') return
+      const db = openDbIfExists()
+      const distDir = join(pkgRoot, 'web', 'dist')
+      const handler = wrapHandler(createRoutes({ db, distDir, prefix: ROUTE_PREFIX }))
+      scope.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler })
+      console.info('[dsh-plugin-aipp] webServer route registered: ' + ROUTE_PREFIX + '/* (db: ' + (db ? 'attached' : 'missing') + ')')
+    } catch (e) {
+      console.error('[dsh-plugin-aipp] webServer registration failed:', e && e.message)
+    }
+  })
+}
+
+let _db = null
+function openDbIfExists() {
+  // 探测链与 autopilot 一致；库缺失返回 null（路由降级 SPA+health，发布面 503 化）
+  const home = backendHomeCandidates().find((c) => existsSync(join(c, 'data', 'm10agent.db')))
+  if (!home) return null
+  if (!_db) _db = openDb(join(home, 'data', 'm10agent.db'))
+  return _db
 }
 
 const AUTOPILOT_PORT = 8010
