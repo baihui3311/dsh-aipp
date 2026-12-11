@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -35,6 +36,76 @@ TENANT = 1
 KINDS = ("agent", "webapp", "app", "board")
 UNCATEGORIZED_CODE = "none"
 DATA_MAX_BYTES = 1_000_000  # data 快照 JSON 序列化上限（≤1MB）
+HTML_MAX_BYTES = 2_000_000  # 单文件 HTML 上限（≤2MB）——P2-11：此前只是文档口径，服务端无校验
+
+
+def _resolve_html(html: Optional[str], html_path: Optional[str]) -> Optional[str]:
+    """html 内联与 html_path 文件二选一（P1-5：36KB 大页面塞工具参数会顶爆上下文并逼
+    agent 绕过 MCP 直连 HTTP——审计 actor 失真、绕过守闸）。统一 2MB 上限（P2-11）。
+    形状校验（DOCTYPE/<html 开头）只对 html_path 严格执行：落盘产物必然是完整文档；
+    内联通道保留片段兼容（界面粘贴场景）。"""
+    if html is not None and html_path:
+        raise BizError(BizCode.PARAM_INVALID, "html 与 html_path 二选一", 400)
+    if html_path:
+        from pathlib import Path
+
+        p = Path(html_path)
+        if not p.is_absolute():
+            raise BizError(BizCode.PARAM_INVALID, "html_path 须为绝对路径", 400)
+        if not p.is_file():
+            raise BizError(BizCode.PARAM_INVALID, f"html_path 文件不存在：{html_path}", 400)
+        raw = p.read_bytes()
+        if len(raw) > HTML_MAX_BYTES:
+            raise BizError(BizCode.PARAM_INVALID,
+                           f"HTML 超过 {HTML_MAX_BYTES // 1_000_000}MB 上限（{len(raw)} 字节）", 400)
+        html = raw.decode("utf-8", errors="replace")
+        head = html.lstrip("﻿ \t\r\n").lower()
+        if not (head.startswith("<!doctype") or head.startswith("<html")):
+            raise BizError(BizCode.PARAM_INVALID, "html_path 文件须是完整单文件 HTML（<!DOCTYPE 或 <html 开头）", 400)
+    elif html is not None:
+        if len(html.encode("utf-8")) > HTML_MAX_BYTES:
+            raise BizError(BizCode.PARAM_INVALID, f"HTML 超过 {HTML_MAX_BYTES // 1_000_000}MB 上限", 400)
+    return html
+
+
+def _resolve_data(data: Optional[Any], data_path: Optional[str]) -> Optional[Any]:
+    """data 内联与 data_path 文件二选一（P1-5，同 html_path 动机）；≤1MB 校验由
+    _write_data_snapshot 统一执行（路径来源先查文件大小，避免读入后再拒）。"""
+    if data is not None and data_path:
+        raise BizError(BizCode.PARAM_INVALID, "data 与 data_path 二选一", 400)
+    if data_path:
+        from pathlib import Path
+
+        p = Path(data_path)
+        if not p.is_absolute():
+            raise BizError(BizCode.PARAM_INVALID, "data_path 须为绝对路径", 400)
+        if not p.is_file():
+            raise BizError(BizCode.PARAM_INVALID, f"data_path 文件不存在：{data_path}", 400)
+        if p.stat().st_size > DATA_MAX_BYTES:
+            raise BizError(BizCode.PARAM_INVALID,
+                           f"data 文件超过 {DATA_MAX_BYTES // 1000}KB 上限", 400)
+        try:
+            data = json.loads(p.read_text("utf-8"))
+        except ValueError as exc:
+            raise BizError(BizCode.PARAM_INVALID, f"data_path 不是合法 JSON：{exc}", 400) from exc
+    return data
+
+
+def _guard_write(db: Session, action: str, confirm: bool) -> None:
+    """P1-6：写闸前移到 service 唯一入口（HTTP 与 MCP 都覆盖）——guard_check 此前只是
+    独立查询工具，prompt 档挡不住任何写操作（现场 6 次 prompt 后写入照做）。"""
+    from app.services import command_policy
+
+    decision = command_policy.decide(db, scene_code="chat",
+                                     preview={"action": action, "table": "app_entry"},
+                                     session_id=None)
+    if decision == "forbidden":
+        raise BizError(BizCode.PERMISSION_DENIED,
+                       f"该操作被守闸规则禁止（{action} app_entry）", 403)
+    if decision == "prompt" and not confirm:
+        raise BizError(BizCode.NEED_CONFIRM,
+                       "该操作需用户确认（守闸 prompt 档）：请带 confirm=true 重试，"
+                       "或在发布台界面人工执行", 409)
 
 
 def _write_data_snapshot(db: Session, webapp_id: int, data: Any) -> str:
@@ -123,10 +194,13 @@ def publish(
     description: Optional[str] = None,
     category_code: Optional[str] = None,
     html: Optional[str],
+    html_path: Optional[str] = None,
     prompt_preset: Optional[List[str]] = None,
     welcome_prompt: Optional[str] = None,
     icon_svg: Optional[str] = None,
     data: Optional[Any] = None,
+    data_path: Optional[str] = None,
+    confirm: bool = False,
     actor: str = "dsh",
 ) -> Dict[str, Any]:
     """发布主入口（三写事务）。返回条目出参。"""
@@ -136,13 +210,20 @@ def publish(
     title = (title or "").strip()
     if not title:
         raise BizError(BizCode.PARAM_INVALID, "title 必填", 400)
+    html = _resolve_html(html, html_path)
+    data = _resolve_data(data, data_path)
+    _guard_write(db, "create", confirm)
     category_id = _resolve_category(db, category_code)
     now = utcnow()
 
     webapp_id: Optional[int] = None
     agent_code: Optional[str] = None
     if kind == "agent":
-        code = "dsh-" + "".join(ch for ch in title if ch.isalnum())[:48] or f"dsh-{int(now.timestamp())}"
+        # P2-9（现场报告 2026-12-11）：原 slug 用 isalnum() 对中文恒 True，
+        # 生成了「dsh-采购价格对比智能体」这类中文 code（进 YAML id/文件名/路由）。
+        # 改为 title 的 SHA1 前 8 位——ASCII、稳定、同名仍复用（查询语义不变），
+        # 人类可读名继续放 name/display_name。存量中文 code 行不动，只影响新发布。
+        code = "dsh-" + hashlib.sha1(title.encode("utf-8")).hexdigest()[:8]
         row_agent = db.scalar(select(Agent).where(Agent.tenant_id == TENANT, Agent.code == code))
         if row_agent is None:
             persona = welcome_prompt or ("You are the [{}] agent.".format(title))
@@ -285,11 +366,17 @@ def update_entry(
     icon_svg: Optional[str] = None,
     sort: Optional[int] = None,
     html: Optional[str] = None,
+    html_path: Optional[str] = None,
     data: Optional[Any] = None,
+    data_path: Optional[str] = None,
     status: Optional[str] = None,
+    confirm: bool = False,
     actor: str = "ui",
 ) -> Dict[str, Any]:
     e = _load_entry(db, entry_id)
+    html = _resolve_html(html, html_path)
+    data = _resolve_data(data, data_path)
+    _guard_write(db, "update", confirm)
     changes: Dict[str, Any] = {}
     if title is not None:
         e.display_name = title.strip()[:100]
@@ -342,8 +429,9 @@ def update_entry(
     return _entry_out(db, e)
 
 
-def unpublish(db: Session, entry_id: int, actor: str = "ui") -> Dict[str, Any]:
+def unpublish(db: Session, entry_id: int, confirm: bool = False, actor: str = "ui") -> Dict[str, Any]:
     e = _load_entry(db, entry_id)
+    _guard_write(db, "update", confirm)
     e.publish_status = "offline"
     e.updated_at = utcnow()
     _log(db, entry_id, "unpublish", actor, {})

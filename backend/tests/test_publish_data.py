@@ -32,6 +32,7 @@ def _pub(db, **kw):
     kw.setdefault("kind", "webapp")
     kw.setdefault("title", "数据快照-" + str(abs(hash(kw.get("html", kw.get("title", "x")))) % 10000))
     kw.setdefault("html", "<h1>t</h1>")
+    kw.setdefault("confirm", True)  # 测试模拟已确认写（P1-6 守闸前移后 prompt 档默认拦截）
     return publish_service.publish(db, **kw)
 
 
@@ -53,7 +54,7 @@ def test_update_data_bumps_watermark_html_untouched(db):
     before = webapp_service.latest(db, wid)
     html_before = db.execute(text("SELECT html FROM webapp WHERE id=:i"), {"i": wid}).scalar()
     time.sleep(0.02)  # updated_at 为 DATETIME2(3)，确保水位可比较
-    publish_service.update_entry(db, out["id"], data={"v": 2, "extra": "新数据"}, actor="dsh")
+    publish_service.update_entry(db, out["id"], data={"v": 2, "extra": "新数据"}, actor="dsh", confirm=True)
     after = webapp_service.latest(db, wid)
     assert after["updated_at"] > before["updated_at"]
     assert after["files"].get("data") and after["files"]["data"] >= before["files"].get("data", "")
@@ -77,7 +78,7 @@ def test_data_on_agent_rejected(db):
     out = _pub(db, kind="agent", title="数据快照-智能体" + _UQ.replace("0", "1"),
                prompt_preset=["p"])
     with pytest.raises(BizError):
-        publish_service.update_entry(db, out["id"], data={"x": 1})
+        publish_service.update_entry(db, out["id"], data={"x": 1}, confirm=True)
 
 
 def test_data_oversize_rejected(db):

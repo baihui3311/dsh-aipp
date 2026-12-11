@@ -29,6 +29,7 @@ def _pub(db, **kw):
     kw.setdefault("kind", "webapp")
     kw.setdefault("title", "t-" + str(abs(hash(kw.get("html", kw.get("title", "x")))) % 10000))
     kw.setdefault("html", "<h1>t</h1>")
+    kw.setdefault("confirm", True)  # 测试模拟已确认写（P1-6 守闸前移后 prompt 档默认拦截）
     return publish_service.publish(db, **kw)
 
 
@@ -80,7 +81,7 @@ def test_gallery_filters(db):
 
 def test_update_and_unpublish_cycle(db):
     out = _pub(db, kind="webapp", title="闭环-启停"+_UQ, category_code="buy", html="<p>y</p>")
-    u = publish_service.update_entry(db, out["id"], title="闭环-启停2", status="disabled", actor="ui")
+    u = publish_service.update_entry(db, out["id"], title="闭环-启停2", status="disabled", actor="ui", confirm=True)
     assert u["status"] == "offline"
     r = publish_service.republish(db, out["id"], actor="ui")
     assert r["status"] == "published"
@@ -96,11 +97,11 @@ def test_update_and_unpublish_cycle(db):
 def test_update_status_accepts_offline_alias(db):
     """写侧必须认 'offline'：读侧返回库内值 'offline'，前端回填时曾被静默忽略（真实 UI 回归实测）。"""
     out = _pub(db, kind="webapp", title="状态别名"+_UQ, html="<p>s</p>")
-    u1 = publish_service.update_entry(db, out["id"], status="disabled", actor="ui")
+    u1 = publish_service.update_entry(db, out["id"], status="disabled", actor="ui", confirm=True)
     assert u1["status"] == "offline"
     r1 = publish_service.republish(db, out["id"], actor="ui")
     assert r1["status"] == "published"
-    u2 = publish_service.update_entry(db, out["id"], status="offline", actor="ui")
+    u2 = publish_service.update_entry(db, out["id"], status="offline", actor="ui", confirm=True)
     assert u2["status"] == "offline"
     publish_service.delete_entry(db, out["id"], actor="ui")
 

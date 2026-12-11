@@ -306,6 +306,10 @@ def _probe_api(ds: Datasource, timeout_seconds: float) -> tuple:
         return False, "auth_failed"
     if resp.status_code >= 500:
         return False, "db_denied"
+    if resp.status_code >= 400:
+        # P0-4（现场报告 2026-12-11）：4xx=主机可达但路径不对（Base URL 带了端点或
+        # 根路径 404），此前任何 <500 都亮绿灯，把「路径不对」误报成「连通」
+        return False, "path_wrong"
     return True, None
 
 

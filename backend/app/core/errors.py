@@ -33,6 +33,7 @@ class BizCode:
     UNIQUE_CONFLICT = 40901     # 唯一性冲突（用户名/code 重复）
     HAS_RELATIONS = 40902       # 存在关联数据（如角色下仍有用户）
     CHAT_IN_FLIGHT = 40903      # 同会话在飞流互斥（迭代 3 / D3-1 偏差：PRD 原文 40901 与 UNIQUE_CONFLICT 冲突，改用 40903）：上一条回复生成中，请稍候
+    NEED_CONFIRM = 40904        # 守闸 prompt 档待确认（2026-12-11 P1-6）：写操作需带 confirm=true 重试（或界面人工操作）
     RATE_LIMITED = 42901        # 触发限流
     INTERNAL_ERROR = 50000      # 服务器内部错误（堆栈不透出）
     LLM_UNAVAILABLE = 50301     # 模型服务暂不可用（迭代 2 / R2-05/D3）：智能体暂时开小差了，请稍后重试

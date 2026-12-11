@@ -29,6 +29,7 @@ def _pub(db, **kw):
     kw.setdefault("title", "采集任务-" + str(abs(hash(str(kw))) % 10000))
     kw.setdefault("html", "<h1>c</h1>")
     from app.services import publish_service
+    kw.setdefault("confirm", True)  # 测试模拟已确认写（P1-6 守闸前移后 prompt 档默认拦截）
     return publish_service.publish(db, **kw)
 
 

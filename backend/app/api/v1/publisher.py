@@ -68,6 +68,7 @@ def create_entry(
         category_code=payload.category_code, html=payload.html,
         prompt_preset=payload.prompt_preset, welcome_prompt=payload.welcome_prompt,
         icon_svg=payload.icon_svg, data=payload.data, actor="ui",
+        confirm=True,  # 界面人工点击即确认（守闸 prompt 档只拦无人确认的会话写）
     )
     return ok(out)
 
@@ -87,13 +88,14 @@ def update_entry(
         category_code=payload.category_code, icon_svg=payload.icon_svg,
         sort=payload.sort, html=payload.html, data=payload.data,
         status=payload.status, actor="ui",
+        confirm=True,  # 界面人工点击即确认
     ))
 
 
 @router.post("/publish-entries/{entry_id}/unpublish", summary="下架（可恢复）")
 def unpublish_entry(entry_id: int, db: Session = Depends(get_db),
                     user: CurrentUser = Depends(get_current_user)) -> dict:
-    return ok(publish_service.unpublish(db, entry_id, actor="ui"))
+    return ok(publish_service.unpublish(db, entry_id, actor="ui", confirm=True))
 
 
 @router.post("/publish-entries/{entry_id}/republish", summary="恢复发布")

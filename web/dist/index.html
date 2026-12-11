@@ -283,7 +283,7 @@ const stName = s => { const e = ST[s]||['st-off', s]; return [e[0], t(e[1], ST_E
 const AUTH_LBL_EN = {none:'No auth', bearer:'Bearer Token', basic:'Basic user/password'};
 const MODE_LBL_EN = {replace:'Full replace', append:'Append', upsert:'Upsert by PK', incremental:'Incremental watermark'};
 const PAGE_LBL_EN = {none:'No paging', offset:'Offset', page:'Page number', cursor:'Cursor'};
-const REASON_LBL_EN = {unreachable:'Unreachable', auth_failed:'Auth failed', db_denied:'Denied',
+const REASON_LBL_EN = {unreachable:'Unreachable', auth_failed:'Auth failed', db_denied:'Denied', path_wrong:'Path wrong (probe 4xx)',
                        bad_rows_path:'Rows path miss', bad_payload:'Not JSON'};
 const authLabel = k => (AUTH_LBL[k] ? t(AUTH_LBL[k], AUTH_LBL_EN[k]||k) : (k||''));
 const modeLabel = k => (MODE_LBL[k] ? t(MODE_LBL[k], MODE_LBL_EN[k]||k) : (k||'—'));
@@ -907,7 +907,7 @@ const METHOD_OPTS = ['GET','POST'];
 const AUTH_LBL = {none:'无认证', bearer:'Bearer Token', basic:'Basic 账号密码'};
 const MODE_LBL = {replace:'全量替换', append:'追加', upsert:'按主键更新', incremental:'增量水位'};
 const PAGE_LBL = {none:'不分页', offset:'offset 偏移', page:'page 页码', cursor:'cursor 游标'};
-const REASON_LBL = {unreachable:'网络不可达', auth_failed:'认证不通过', db_denied:'服务拒绝',
+const REASON_LBL = {unreachable:'网络不可达', auth_failed:'认证不通过', db_denied:'服务拒绝', path_wrong:'路径不对（探活返回 4xx）',
                     bad_rows_path:'行集路径未命中', bad_payload:'响应不是 JSON'};
 
 function connStatusPill(st, reason){
@@ -1071,8 +1071,16 @@ async function connSyncAll(id, btn){
   if(btn){ btn.disabled = true; btn.textContent = icon ? '…' : t('同步中…','Syncing…'); }
   try{
     const jobs = (await api('/api-connections/'+id)).jobs || [];
+    const runnable = jobs.filter(j=>j.enabled);
+    /* 2026-12-11 现场报告 P0-4：无启用作业时曾照常 toast「同步完成 · 0 行」，用户误以为同步成功 */
+    if(!runnable.length){
+      if(btn){ btn.disabled=false; btn.textContent=lbl; }
+      toast(t('该连接还没有启用中的同步作业，请先在连接详情里新建并启用作业','No enabled sync job — create one in the connection drawer first'));
+      if(route==='apiconn') vApiConn();
+      return;
+    }
     let rows = 0, errs = [];
-    for(const j of jobs){ if(!j.enabled) continue;
+    for(const j of runnable){
       const r = await api('/api-connections/jobs/'+j.id+'/run',{method:'POST'});
       if(r.ok) rows += (r.rows_written||0); else errs.push(j.name+'：'+(r.error||'')); }
     if(btn){ btn.disabled = false; btn.textContent = lbl; }

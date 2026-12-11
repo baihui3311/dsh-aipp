@@ -134,7 +134,8 @@ def http(monkeypatch):
 @pytest.fixture()
 def conn(db):
     return svc.create_connection(
-        db, name="MES 报工接口", code="mes_api", base_url="http://mes.local:8080/api",
+        # P0-4：Base URL 只收 origin，网关前缀挪进作业 path
+        db, name="MES 报工接口", code="mes_api", base_url="http://mes.local:8080",
         auth_type="bearer", password="SECRET-TOKEN-9527",
     )
 
@@ -142,7 +143,7 @@ def conn(db):
 @pytest.fixture()
 def conn2(db):
     return svc.create_connection(
-        db, name="星空 OpenAPI", code="k3c_api", base_url="https://k3.local/k3cloud",
+        db, name="星空 OpenAPI", code="k3c_api", base_url="https://k3.local",
         auth_type="basic", username="erpuser", password="erppwd",
     )
 
@@ -165,7 +166,7 @@ def test_01_create_connection_reuses_datasource_and_hides_secret(db, conn):
     assert ds.type == "api" and ds.code == "mes_api" and ds.port == 0
     assert ds.conn_json_encrypted and "SECRET-TOKEN-9527" not in ds.conn_json_encrypted
     assert "SECRET-TOKEN-9527" not in json.dumps(conn, ensure_ascii=False)
-    assert conn["base_url"] == "http://mes.local:8080/api" and conn["auth_type"] == "bearer"
+    assert conn["base_url"] == "http://mes.local:8080" and conn["auth_type"] == "bearer"
     assert conn["table_prefix"] == "api_mes_api_" and conn["empty_protect"] is True
 
 
@@ -194,7 +195,7 @@ def test_03_probe_classification(db, conn, http):
 def test_04_auth_header_from_dpapi_only_in_memory(db, conn, http):
     http.script = [(200, {"data": _rows(3)})]
     job = svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
-                         path="/report/daily", target_table="api_mes_api_daily")
+                         path="/api/report/daily", target_table="api_mes_api_daily")
     rows, meta = svc.fetch(db, db.get(Datasource, conn["id"]), svc._job_out(svc._load_job(db, job["id"])))
     assert len(rows) == 3
     assert http.requests[0]["headers"].get("Authorization") == "Bearer SECRET-TOKEN-9527"
@@ -210,7 +211,7 @@ def test_04_auth_header_from_dpapi_only_in_memory(db, conn, http):
 def test_05_dry_run_fetches_without_landing(db, conn, http):
     http.script = [(200, {"result": {"data": _rows(25)}})]
     job = svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
-                         path="/report/daily", rows_path="result.data",
+                         path="/api/report/daily", rows_path="result.data",
                          target_table="api_mes_api_daily")
     out = svc.dry_run(db, job["id"])
     assert out["rows_total"] == 25 and len(out["preview"]) == 20
@@ -251,7 +252,7 @@ def _table_snapshot(table):
 def test_07_first_run_creates_table_with_meta_columns(db, conn, http):
     http.script = [(200, {"data": _rows(12)})]
     job = svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
-                         path="/report/daily", target_table="api_mes_api_daily")
+                         path="/api/report/daily", target_table="api_mes_api_daily")
     res = svc.run_job(db, job["id"])
     assert res["ok"] and res["rows_written"] == 12
     cols, rows = _table_snapshot("api_mes_api_daily")
@@ -265,7 +266,7 @@ def test_07_first_run_creates_table_with_meta_columns(db, conn, http):
 def test_08_replace_then_second_run_replaces(db, conn, http):
     http.script = [(200, {"data": _rows(10)})]
     job = svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
-                         path="/report/daily", target_table="api_mes_api_daily")
+                         path="/api/report/daily", target_table="api_mes_api_daily")
     svc.run_job(db, job["id"])
     http.script = [(200, {"data": _rows(4)})]
     res = svc.run_job(db, job["id"])
@@ -322,7 +323,7 @@ def test_11_incremental_advances_watermark(db, conn, http):
 def test_12_failure_keeps_old_data(db, conn, http):
     http.script = [(200, {"data": _rows(7)})]
     job = svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
-                         path="/report/daily", target_table="api_mes_api_daily")
+                         path="/api/report/daily", target_table="api_mes_api_daily")
     svc.run_job(db, job["id"])
     import httpx
 
@@ -340,7 +341,7 @@ def test_12_failure_keeps_old_data(db, conn, http):
 def test_13_empty_protect_skips_write(db, conn, http):
     http.script = [(200, {"data": _rows(5)})]
     job = svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
-                         path="/report/daily", target_table="api_mes_api_daily")
+                         path="/api/report/daily", target_table="api_mes_api_daily")
     svc.run_job(db, job["id"])
     http.script = [(200, {"data": []})]
     res = svc.run_job(db, job["id"])
@@ -354,7 +355,7 @@ def test_13_empty_protect_skips_write(db, conn, http):
 def test_14_schema_drift_only_adds_columns(db, conn, http):
     http.script = [(200, {"data": _rows(3)})]
     job = svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
-                         path="/report/daily", target_table="api_mes_api_daily")
+                         path="/api/report/daily", target_table="api_mes_api_daily")
     svc.run_job(db, job["id"])
     grown = [{**r, "FLine": "装配一线"} for r in _rows(2)]
     http.script = [(200, {"data": grown})]
@@ -390,7 +391,7 @@ def test_15_multi_connection_same_db_and_name_clash(db, conn, conn2, http):
 def test_16_run_due_respects_interval(db, conn, http):
     http.script = [(200, {"data": _rows(2)})]
     job = svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
-                         path="/report/daily", target_table="api_mes_api_daily",
+                         path="/api/report/daily", target_table="api_mes_api_daily",
                          interval_minutes=30)
     out1 = svc.run_due(db, now=utcnow())
     assert len(out1) == 1 and out1[0]["ok"]
@@ -406,7 +407,7 @@ def test_16_run_due_respects_interval(db, conn, http):
 def test_17_warehouse_registered_as_sqlite_datasource(db, conn, http):
     http.script = [(200, {"data": _rows(6)})]
     svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
-                   path="/report/daily", target_table="api_mes_api_daily")
+                   path="/api/report/daily", target_table="api_mes_api_daily")
     svc.run_due(db)
     reg = svc.ensure_warehouse_datasource(db)
     assert reg["created"] is True
@@ -427,7 +428,7 @@ def test_18_snapshot_links_to_webapp_file(db, conn, http):
 
     http.script = [(200, {"data": _rows(4)})]
     job = svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
-                         path="/report/daily", target_table="api_mes_api_daily")
+                         path="/api/report/daily", target_table="api_mes_api_daily")
     svc.run_job(db, job["id"])
     w = WebApp(title="测试页", html="<html></html>", created_by=1)
     db.add(w)
@@ -447,7 +448,7 @@ def test_18_snapshot_links_to_webapp_file(db, conn, http):
 def test_19_endpoint_surface(client, db, http):
     r = client.get("/api/v1/api-connections")
     assert r.status_code == 200 and r.json()["code"] == 0
-    body = {"name": "接口冒烟", "code": "smoke_api", "base_url": "http://smoke.local/api",
+    body = {"name": "接口冒烟", "code": "smoke_api", "base_url": "http://smoke.local",  # P0-4 origin 化
             "auth_type": "none"}
     r2 = client.post("/api/v1/api-connections", json=body)
     assert r2.status_code == 200, r2.text
@@ -478,7 +479,7 @@ def test_21_upsert_refreshes_meta_columns(db, conn, http):
     """保留列必须随冲突更新刷新（否则表级「最近同步」停在首次写入）。"""
     http.script = [(200, {"data": _rows(5)})]
     job = svc.create_job(db, datasource_id=conn["id"], code="daily", name="日报工",
-                         path="/report/daily", target_table="api_mes_api_daily",
+                         path="/api/report/daily", target_table="api_mes_api_daily",
                          write_mode="upsert", pk_columns=["FInterID"])
     r1 = svc.run_job(db, job["id"])
     with land.warehouse().connect() as c:

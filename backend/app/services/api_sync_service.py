@@ -303,7 +303,14 @@ def _validate_url(base: str) -> str:
     url = (base or "").strip().rstrip("/")
     if not re.match(r"^https?://[^\s/]+", url):
         raise BizError(BizCode.PARAM_INVALID, "接口地址必须以 http:// 或 https:// 开头的 Base URL", 400)
-    host = urllib.parse.urlsplit(url).hostname or ""
+    # P0-4（现场报告 2026-12-11）：把接口端点当 Base URL 填入（…/api/sales-orders/progress）
+    # 会与作业 path 双拼成 404（当日 12:21 实测三连）。Base URL 只收 origin，路径必须放作业。
+    parts = urllib.parse.urlsplit(url)
+    if parts.path:
+        raise BizError(BizCode.PARAM_INVALID,
+                       f"Base URL 只能是协议+主机+端口，当前带了路径 {parts.path}；"
+                       "接口路径请填到同步作业的 path 字段", 400)
+    host = parts.hostname or ""
     allow = settings.api_allow_host_list
     if allow and host.lower() not in allow:
         raise BizError(BizCode.PARAM_INVALID, f"主机 {host} 不在 API 白名单内（可用主机：{', '.join(allow)}）", 400)
@@ -367,10 +374,24 @@ def update_connection(db: Session, ds_id: int, *, name: Optional[str] = None,
             land.check_table(table_prefix.rstrip("_"))
         except ValueError as exc:
             raise BizError(BizCode.PARAM_INVALID, str(exc), 400) from exc
-    payload = DatasourceUpdateIn(
-        name=name, host=url, port=0 if base_url is not None else None,
-        auth_type=auth_type, username=username, password=password or None, remark=remark,
-    )
+    # P0-3（现场报告 2026-12-11）：此前把未传字段显式赋 None——Pydantic v2 中显式 None
+    # 也算 set，exclude_unset 拦不住，下游 setattr(name=None) 炸 NOT NULL（500）、
+    # _validate_type_and_auth(type, None) 炸 400。改为只收集调用方真正传入的字段。
+    fields: Dict[str, Any] = {}
+    if name is not None:
+        fields["name"] = name
+    if url is not None:
+        fields["host"] = url
+        fields["port"] = 0
+    if auth_type is not None:
+        fields["auth_type"] = auth_type
+    if username is not None:
+        fields["username"] = username
+    if password:
+        fields["password"] = password  # 空串=保持原值（D5 语义）
+    if remark is not None:
+        fields["remark"] = remark
+    payload = DatasourceUpdateIn(**fields)
     datasource_service.update_datasource(db, ds_id, payload, operator_id, operator, ip)
     ds = _api_ds_or_404(db, ds_id)
     extras: Dict[str, Any] = {}

@@ -49,6 +49,13 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
         _wrs.ensure_ddl(_SL())
         _api.ensure_ddl(_SL())
+        # P0-1 兜底（现场报告 2026-12-11）：warehouse 数据源行此前只由手动
+        # POST /api-connections/warehouse 创建，缺失时 ds_views/视图消费入口会踩空。
+        # 幂等注册（已存在直接返回；失败仅告警不阻断启动）。
+        try:
+            _api.ensure_warehouse_datasource(_SL())
+        except Exception:
+            logger.exception("warehouse 数据源兜底注册失败（忽略）")
         logger.info("采集线程已启动（30s 扫描周期：产物页刷新 + API 同步）")
         while not stop.is_set():
             try:

@@ -22,13 +22,13 @@ SERVER_NAME = "m10-publisher"
 
 SERVER_INSTRUCTIONS = (
     "M10 发布台工具面（制造业 ERP 伴侣）。常用流："
-    "① 取数 ds_query(datasource_id 缺省=首个数据源，SELECT-only ≤200 行)；"
+    "① 取数 ds_query(datasource_id 缺省=首个可用（非 error）数据源；datasource='warehouse' 直接查 API 落库表，SELECT-only ≤200 行)；"
     "② 本地文档 doc_read(path 绝对路径，offset 续读)；"
     "③ 知识检索 kb_search(query, base_ids 缺省全部)；"
-    "④ 发布产物 app_publish(kind: agent=传 prompt_preset；webapp/app/board=传完整单文件 html ≤2MB，"
-    "category_code 用 list_categories 查询匹配，匹配不上自动落未分类；可选 data=JSON 快照 ≤1MB 落数据文件)；"
+    "④ 发布产物 app_publish(kind: agent=传 prompt_preset；webapp/app/board=传 html 或 html_path（单文件 ≤2MB，大页面推荐路径入参），"
+    "category_code 用 list_categories 查询匹配，匹配不上自动落未分类；可选 data/data_path=JSON 快照 ≤1MB 落数据文件)；"
     "⑤ 交付 report_export(列+行 → html/xlsx/docx/pptx 落盘返回绝对路径，配 present 交付)；"
-    "⑥ 写操作先 guard_check（forbidden 禁止/prompt 需确认）。"
+    "⑥ 写操作自动过守闸（forbidden 拒绝；prompt 需带 confirm=true 重试），守闸前可 guard_check 预查。"
     "维护用 app_list/app_update/app_unpublish。"
     "数据刷新约定：webapp/app/board 页面与数据解耦——发布台在打开 /webapp/{id} 时自动注入数据脚本与 30s 版本轮询"
     "（水位变化自动刷新），生成的 HTML 只需读 M10_DATA_FILES['data']（形状 {meta, data:<载荷>}）渲染，无需自建轮询；"
@@ -49,29 +49,36 @@ def _schema(props: dict, required: list) -> dict:
 TOOLS = [
     {"name": "list_categories", "description": "列出发布台全部分类（code/name/条目计数），供发布时匹配目标分类",
      "inputSchema": _schema({}, [])},
-    {"name": "app_publish", "description": "发布智能体/小程序/应用/数据大屏到发布台（三写事务：内容+上架+日志）。kind=agent 时传 prompt_preset；其余传 html，可选 data=数据快照（JSON ≤1MB，页面经 /latest+/files/data 动态消费）",
+    {"name": "app_publish", "description": "发布智能体/小程序/应用/数据大屏到发布台（三写事务：内容+上架+日志）。kind=agent 时传 prompt_preset；其余传 html 或 html_path（大页面推荐路径），可选 data/data_path=数据快照（JSON ≤1MB，页面经 /latest+/files/data 动态消费）。写操作过守闸：prompt 档需带 confirm=true 重试",
      "inputSchema": _schema({
          "kind": {"type": "string", "enum": ["agent", "webapp", "app", "board"]},
          "title": {"type": "string"},
          "description": {"type": "string"},
          "category_code": {"type": "string", "description": "目标分类 code；不匹配落未分类"},
-         "html": {"type": "string", "description": "kind≠agent 时必填；单文件 HTML ≤2MB"},
+         "html": {"type": "string", "description": "kind≠agent 时与 html_path 二选一；单文件 HTML ≤2MB"},
+         "html_path": {"type": "string", "description": "单文件 HTML 的绝对路径（≤2MB；大页面推荐，避免整页塞进工具参数）"},
          "prompt_preset": {"type": "array", "items": {"type": "string"}, "description": "kind=agent 时的启动提示词列表"},
          "welcome_prompt": {"type": "string"},
          "icon_svg": {"type": "string"},
          "data": {"type": "object", "description": "数据快照（JSON 对象/数组，≤1MB）：存为 webapp_file[data]，页面 fetch /webapp/{id}/files/data 注入 M10_DATA_FILES['data'] 渲染，数据与 HTML 解耦"},
+         "data_path": {"type": "string", "description": "数据快照 JSON 文件的绝对路径（≤1MB；与 data 二选一）"},
+         "confirm": {"type": "boolean", "description": "守闸 prompt 档的确认标记；缺省 false，需确认时工具会报 409 提示重试"},
      }, ["kind", "title"])},
-    {"name": "app_update", "description": "更新发布条目（元数据；html=重发快照；data=只刷数据快照不动 HTML——DSH 会话定时提数更新的推荐方式）",
+    {"name": "app_update", "description": "更新发布条目（元数据；html/html_path=重发快照；data/data_path=只刷数据快照不动 HTML——DSH 会话定时提数更新的推荐方式）",
      "inputSchema": _schema({
          "entry_id": {"type": "integer"},
          "title": {"type": "string"}, "description": {"type": "string"},
          "category_code": {"type": "string"}, "icon_svg": {"type": "string"},
          "sort": {"type": "integer"}, "html": {"type": "string"},
+         "html_path": {"type": "string", "description": "单文件 HTML 绝对路径（≤2MB；与 html 二选一）"},
          "data": {"type": "object", "description": "数据快照（JSON ≤1MB）：仅 webapp/app/board 有效；HTML 不变，/latest 版本水位前跳，在线页面自动感知"},
+         "data_path": {"type": "string", "description": "数据快照 JSON 文件绝对路径（≤1MB；与 data 二选一）"},
          "status": {"type": "string", "enum": ["published", "disabled"]},
+         "confirm": {"type": "boolean", "description": "守闸 prompt 档的确认标记"},
      }, ["entry_id"])},
     {"name": "app_unpublish", "description": "下架发布条目（可恢复）",
-     "inputSchema": _schema({"entry_id": {"type": "integer"}}, ["entry_id"])},
+     "inputSchema": _schema({"entry_id": {"type": "integer"},
+                             "confirm": {"type": "boolean", "description": "守闸 prompt 档的确认标记"}}, ["entry_id"])},
     {"name": "app_list", "description": "列出发布条目（kind/category/status/q 过滤）",
      "inputSchema": _schema({
          "kind": {"type": "string"}, "category": {"type": "string"},
@@ -196,9 +203,11 @@ def h_app_publish(args):
         out = publish_service.publish(
             db, kind=args.get("kind"), title=args.get("title"),
             description=args.get("description"), category_code=args.get("category_code"),
-            html=args.get("html"), prompt_preset=args.get("prompt_preset"),
+            html=args.get("html"), html_path=args.get("html_path"),
+            prompt_preset=args.get("prompt_preset"),
             welcome_prompt=args.get("welcome_prompt"), icon_svg=args.get("icon_svg"),
-            data=args.get("data"), actor="dsh",
+            data=args.get("data"), data_path=args.get("data_path"),
+            confirm=bool(args.get("confirm")), actor="dsh",
         )
         return {"published": True, "entry": out,
                 "gallery_url": "http://127.0.0.1:8010/",
@@ -216,8 +225,9 @@ def h_app_update(args):
             db, int(args["entry_id"]), title=args.get("title"),
             description=args.get("description"), category_code=args.get("category_code"),
             icon_svg=args.get("icon_svg"), sort=args.get("sort"),
-            html=args.get("html"), data=args.get("data"),
-            status=args.get("status"), actor="dsh")
+            html=args.get("html"), html_path=args.get("html_path"),
+            data=args.get("data"), data_path=args.get("data_path"),
+            status=args.get("status"), confirm=bool(args.get("confirm")), actor="dsh")
     finally:
         db.close()
 
@@ -227,7 +237,8 @@ def h_app_unpublish(args):
     from app.services import publish_service
     db = SessionLocal()
     try:
-        return publish_service.unpublish(db, int(args["entry_id"]), actor="dsh")
+        return publish_service.unpublish(db, int(args["entry_id"]),
+                                         confirm=bool(args.get("confirm")), actor="dsh")
     finally:
         db.close()
 
@@ -325,8 +336,22 @@ def h_ds_query(args):
     from sqlalchemy import select
     db = SessionLocal()
     try:
-        ds = None
+        sql = (args.get("sql") or "").strip()
+        low = sql.lower().lstrip()
+        if not low.startswith("select"):
+            raise RuntimeError("ds_query 仅允许 SELECT（写操作走应用发布/guard 流程）")
+        max_rows = int(args.get("max_rows") or 200)
         ref = str(args.get("datasource") or "").strip()
+        # P0-1（现场报告 2026-12-11）：warehouse 的 datasource 行此前只由
+        # POST /api-connections/warehouse 手动注册创建，工具说明却宣称
+        # ds_query(datasource='warehouse') 同效——当日 8 次 MCP 失败全集中于此。
+        # 改为直接路由到落库查询（与 api_query 同源，零依赖 datasource 行）。
+        if ref.lower() == "warehouse":
+            from app.services import api_sync_service as _api
+            out = _api.query_warehouse(sql, max_rows)
+            return {"columns": out["columns"], "rows": out["rows"], "row_count": out["row_count"],
+                    "datasource": "本地数据仓库（API 落库）", "datasource_code": "warehouse"}
+        ds = None
         if ref:
             if ref.isdigit():
                 ds = db.get(Datasource, int(ref))
@@ -337,22 +362,34 @@ def h_ds_query(args):
                 raise RuntimeError(f"数据源 {ref} 不存在：可用 api_tables 看 API 落库表，或在发布台『数据源』页确认 code")
         else:
             ds_id = args.get("datasource_id")
+            # P0-2（现场报告 2026-12-11）：缺省曾直接取 id 最小行（现场恒为不可达的
+            # erp-main），每次取数都先撞一次 IM002。跳过 status='error' 的源。
             ds = db.get(Datasource, int(ds_id)) if ds_id else db.scalar(
-                select(Datasource).where(Datasource.tenant_id == 1).order_by(Datasource.id))
+                select(Datasource).where(Datasource.tenant_id == 1,
+                                         Datasource.status != "error").order_by(Datasource.id))
         if ds is None:
-            raise RuntimeError("无可用数据源：请先在发布台『数据源』页配置")
+            raise RuntimeError(
+                "没有可用数据源（其余数据源均不可达：本机可能未安装 SQL Server ODBC 驱动，"
+                "请安装 msodbcsql17/18 后到发布台『数据源』页重新测试）；"
+                "API 落库数据请用 api_tables / api_query 查询")
         if ds.type == "api":
             raise RuntimeError(f"数据源 {ds.code} 是 API 连接（无 SQL 面）：查落库数据请用 api_query 或 warehouse 数据源")
-        sql = (args.get("sql") or "").strip()
-        low = sql.lower().lstrip()
-        if not low.startswith("select"):
-            raise RuntimeError("ds_query 仅允许 SELECT（写操作走应用发布/guard 流程）")
         eng = engine_registry.get_engine(ds)
-        with eng.connect() as conn:
-            result = conn.execute(sa_text(sql))
-            cols = list(result.keys())
-            rows = [[None if v is None else (str(v) if not isinstance(v, (int, float, str, bool)) else v)
-                     for v in r] for r in result.fetchmany(int(args.get("max_rows") or 200))]
+        try:
+            with eng.connect() as conn:
+                result = conn.execute(sa_text(sql))
+                cols = list(result.keys())
+                rows = [[None if v is None else (str(v) if not isinstance(v, (int, float, str, bool)) else v)
+                         for v in r] for r in result.fetchmany(max_rows)]
+        except Exception as exc:
+            # P0-2：驱动级 IM002 原样透传过 5 次，模型与用户都看不懂——翻译成人话并给
+            # 替代路径；其它驱动错误保持原样抛出。
+            if "IM002" in str(exc):
+                raise RuntimeError(
+                    "本机未安装 Microsoft ODBC Driver for SQL Server（IM002）。"
+                    "安装 msodbcsql17 或 18 后，到发布台『数据源』页重新测试该连接；"
+                    "本次查询未执行。API 落库数据可用 api_tables / api_query 查询。") from exc
+            raise
         return {"columns": cols, "rows": rows, "row_count": len(rows), "datasource": ds.name,
                 "datasource_code": ds.code}
     finally:
@@ -477,7 +514,9 @@ def h_guard_check(args):
         decision = command_policy.decide(
             db,
             scene_code=args.get("scene_code") or "chat",
-            preview={"action": args.get("action"), "table_name": args.get("table_name")},
+            # 注意键名：command_policy._preview_dims 读 "action"/"table"——此前传
+            # "table_name" 导致维度恒通配兜底，规则匹配失真（2026-12-11 发现）
+            preview={"action": args.get("action"), "table": args.get("table_name")},
             session_id=None,
         )
         return {"decision": decision,
