@@ -172,8 +172,12 @@ function writeAudit(db, action, target, detail, ip = null) {
 }
 
 function publishLog(db, entryId, action, actor, detail) {
-  db.prepare('INSERT INTO publish_log (tenant_id, entry_id, action, actor, detail_json) VALUES (1, ?, ?, ?, ?)')
-    .run(entryId, action, actor, JSON.stringify(detail))
+  // 真实库列集与模型不同步（075 建表无 tenant_id 等）——动态列探测写入
+  const cols = new Set(db.prepare('PRAGMA table_info(publish_log)').all().map((c) => c.name))
+  const names = ['entry_id', 'action', 'actor', 'detail_json'].filter((c) => cols.has(c))
+  const vals = { entry_id: entryId, action, actor, detail_json: JSON.stringify(detail) }
+  db.prepare(`INSERT INTO publish_log (${names.map((n) => '"' + n + '"').join(', ')}) VALUES (${names.map(() => '?').join(', ')})`)
+    .run(...names.map((n) => vals[n]))
 }
 
 function entryOut(db, e) {
@@ -370,8 +374,7 @@ export function implement(db, fsMod, opts = {}) {
     const fs = fsMod
     const items = []
     if (fs.existsSync(wh)) {
-      const { DatabaseSync } = globalThis.__node_sqlite__
-      const w = new DatabaseSync(wh, { readOnly: true })
+        const w = new DatabaseSync(wh, { readOnly: true })
       try {
         const tabs = w.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map((r) => r.name)
         for (const t of tabs) {
