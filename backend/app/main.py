@@ -50,9 +50,16 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         from app.core.database import SessionLocal as _SL
         from app.services import api_sync_service as _api
         from app.services import webapp_refresh_service as _wrs
+        from app.services import webapp_service as _ws
 
         _wrs.ensure_ddl(_SL())
         _api.ensure_ddl(_SL())
+        # P1-7 迁移（现场报告 2026-12-11）：webapp_file.provenance 数据血缘列，
+        # 必须在读路径（gallery/files_brief SELECT 全列）之前补齐存量库。
+        try:
+            _ws.ensure_provenance_column(_SL())
+        except Exception:
+            logger.exception("provenance 列迁移失败（忽略）")
         # P0-1 兜底（现场报告 2026-12-11）：warehouse 数据源行此前只由手动
         # POST /api-connections/warehouse 创建，缺失时 ds_views/视图消费入口会踩空。
         # 幂等注册（已存在直接返回；失败仅告警不阻断启动）。

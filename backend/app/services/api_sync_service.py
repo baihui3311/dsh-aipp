@@ -1381,8 +1381,9 @@ def make_snapshot(db: Session, job_id: int, *, webapp_id: int, row_limit: int = 
     payload = {"columns": [{"name": c} for c in cols], "rows": rows, "row_count": len(rows),
                "table": j.target_table, "job": j.code}
     content = webapp_service.render_adhoc_data_file(
-        payload, updated_at=iso_z(utcnow()), view_name=f"api:{j.target_table}"[:120])
-    webapp_service.upsert_webapp_file(db, int(webapp_id), "data", content)
+        payload, updated_at=iso_z(utcnow()), view_name=f"api:{j.target_table}"[:120],
+        provenance="api")  # P1-7：API 落库表 = 真实数据源
+    webapp_service.upsert_webapp_file(db, int(webapp_id), "data", content, provenance="api")
     _audit(db, "api_sync.snapshot", 1, f"api_job:{j.code}", {"webapp_id": int(webapp_id), "rows": len(rows)}, "")
     db.commit()
     return {"webapp_id": int(webapp_id), "rows": len(rows), "table": j.target_table}

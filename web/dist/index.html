@@ -289,6 +289,15 @@ const authLabel = k => (AUTH_LBL[k] ? t(AUTH_LBL[k], AUTH_LBL_EN[k]||k) : (k||''
 const modeLabel = k => (MODE_LBL[k] ? t(MODE_LBL[k], MODE_LBL_EN[k]||k) : (k||'—'));
 const pageLabel = k => (PAGE_LBL[k] ? t(PAGE_LBL[k], PAGE_LBL_EN[k]||k) : (k||''));
 const reasonLabel = k => (REASON_LBL[k] ? t(REASON_LBL[k], REASON_LBL_EN[k]||k) : '');
+/* P1-7 数据血缘徽标：api/erp=真实数据（绿），sample/缺省=示例快照（灰）——示例数不当经营数 */
+function provBadge(e){
+  const f = (e.data_files||[])[0]; if(!f) return '';
+  const real = f.provenance==='api' || f.provenance==='erp';
+  const label = real ? t('实时','Live')+' '+fmtDT(f.updated_at) : t('示例数据','Sample data');
+  return real
+    ? ` <span class="pill st-ok" title="${t('数据来源：','Data provenance: ')}${esc(f.provenance)}">${label}</span>`
+    : ` <span class="pill st-off" title="${t('数据来源：快照（多为示例数据，非实时经营数）','Data provenance: snapshot (likely sample, not live)')}">${label}</span>`;
+}
 const ICONS = {
   agent:'<rect x="4" y="7" width="16" height="12" rx="3"/><circle cx="9" cy="13" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="13" r="1.3" fill="currentColor" stroke="none"/><path d="M12 7V4M8 4h8"/>',
   webapp:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9h18"/>',
@@ -487,7 +496,7 @@ async function vGallery(){
     return `<div class="pcard" style="${i.status!=='published'?'opacity:.5':''}">
       <div class="top"><span class="tile ${KIND[i.kind]?i.kind:'other'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.7">${ic}</svg></span>
       <span><div class="tt">${esc(i.title)}</div><div class="ds">${esc(i.description||'')}</div></span></div>
-      <div class="body"><span class="pill st-off"><span class="dot" style="background:${color}"></span>${label}</span><span class="tag">${esc(catName(i.category))}</span><span class="tag">${esc(srcName(i.source))}</span></div>
+      <div class="body"><span class="pill st-off"><span class="dot" style="background:${color}"></span>${label}</span><span class="tag">${esc(catName(i.category))}</span><span class="tag">${esc(srcName(i.source))}</span>${provBadge(i)}</div>
       <div class="foot"><span class="when">${fmtMD(i.published_at)}</span>
       ${i.kind==='agent' ? `<button class="mbtn info" onclick="event.stopPropagation();openAgent('${esc(i.agent_code||'')}')">在 DSH 打开</button>` : `<button class="mbtn pri" onclick="event.stopPropagation();openEntryArt(${i.id})">打开</button>`}
       <button class="mbtn gh" onclick="event.stopPropagation();showDetail(${i.id})">详情</button>
@@ -551,7 +560,7 @@ async function showDetail(id){
     ${(e.preset_prompts||[]).length?`<div style="font-size:12px;font-weight:500;margin:14px 0 6px;">${t("启动提示词（点击复制）","Preset prompts (click to copy)")}</div>`+e.preset_prompts.map(p=>`<div style="background:var(--platform);border-radius:12px;padding:9px 12px;font-size:12px;margin-bottom:6px;cursor:pointer;" onclick="copyText(decodeURIComponent(${encodeURIComponent(JSON.stringify(p))}));toast(t('已复制','Copied'))">${esc(p)}</div>`).join(''):''}
     <div style="font-size:12px;font-weight:500;margin:14px 0 6px;">${t("元数据","Metadata")}</div>
     <div class="tblcard"><table class="tbl">
-      ${(e.data_files||[]).length?`<tr><td style="width:88px;color:var(--label-3)">${t("数据快照","Data snapshot")}</td><td>${e.data_files.map(f=>`${esc(f.name)} <span class="code" style="color:var(--caption)">${esc(fmtDT(f.updated_at))}</span>`).join('；')}<div style="font-size:11px;color:var(--caption);margin-top:3px;">页面注入 /webapp/${e.webapp_id}/files/${esc((e.data_files[0]||{}).name||'data')} 读 M10_DATA_FILES['data']；/latest ${t("轮询版本水位","polls the version watermark")}</div></td></tr>`:''}
+      ${(e.data_files||[]).length?`<tr><td style="width:88px;color:var(--label-3)">${t("数据快照","Data snapshot")}</td><td>${e.data_files.map((f,ix)=>`${esc(f.name)} <span class="code" style="color:var(--caption)">${esc(fmtDT(f.updated_at))}</span>${ix===0?provBadge(e):''}`).join('；')}<div style="font-size:11px;color:var(--caption);margin-top:3px;">页面注入 /webapp/${e.webapp_id}/files/${esc((e.data_files[0]||{}).name||'data')} 读 M10_DATA_FILES['data']；/latest ${t("轮询版本水位","polls the version watermark")}</div></td></tr>`:''}
       <tr><td style="width:88px;color:var(--label-3)">${t("分类","Category")}</td><td>${esc(catName(e.category))}${e.category_code && e.category_code !== e.category ? ' <span class="code" style="color:var(--caption)">'+esc(e.category_code)+'</span>' : ''}</td></tr>
       <tr><td style="color:var(--label-3)">${t("状态","Status")}</td><td><span class="pill ${stc}">${esc(stl)}</span></td></tr>
       <tr><td style="color:var(--label-3)">${t("来源","Source")}</td><td><span class="tag">${esc(srcName(e.source))}</span></td></tr>

@@ -31,7 +31,7 @@ import json
 import re
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.database import utcnow
@@ -89,7 +89,7 @@ def _out(row: WebApp, *, with_html: bool = False) -> Dict[str, Any]:
 
 
 def files_brief(db: Session, webapp_id: int) -> List[Dict[str, Any]]:
-    """数据文件摘要（name/kind/updated_at，不含 content）：详情与 /latest 共用。"""
+    """数据文件摘要（name/kind/provenance/updated_at，不含 content）：详情与 /latest 共用。"""
     rows = db.scalars(
         select(WebAppFile).where(
             WebAppFile.tenant_id == 1, WebAppFile.webapp_id == int(webapp_id)
@@ -99,6 +99,7 @@ def files_brief(db: Session, webapp_id: int) -> List[Dict[str, Any]]:
         {
             "name": r.name,
             "kind": r.kind,
+            "provenance": getattr(r, "provenance", None) or "sample",
             "updated_at": iso_z(r.updated_at),
         }
         for r in rows
@@ -146,15 +147,18 @@ def render_data_file(
     )
 
 
-def render_adhoc_data_file(data: Any, updated_at: str, view_name: str = "adhoc") -> str:
+def render_adhoc_data_file(data: Any, updated_at: str, view_name: str = "adhoc",
+                           provenance: str = "sample") -> str:
     """data 参数/定时采集 → JSONP 赋值形态 JS 文本（纯函数可单测）。
 
-    统一形状 M10_DATA_FILES["data"] = {meta:{updatedAt,view,truncated}, data:<payload>}；
+    统一形状 M10_DATA_FILES["data"] = {meta:{updatedAt,view,truncated,provenance}, data:<payload>}；
+    provenance=数据血缘（P1-7：sample/api/erp），产物页 JS 可直接读 meta 展示口径；
     转义规则与 render_data_file 一致（ensure_ascii + '</'→'<\\/'），
     杜绝内容破坏外层 <script> 注入。
     """
     payload = {
-        "meta": {"updatedAt": updated_at, "view": view_name, "truncated": False},
+        "meta": {"updatedAt": updated_at, "view": view_name, "truncated": False,
+                 "provenance": provenance},
         "data": data,
     }
     body = json.dumps(payload, ensure_ascii=True, allow_nan=False).replace("</", "<\\/")
@@ -165,13 +169,15 @@ def render_adhoc_data_file(data: Any, updated_at: str, view_name: str = "adhoc")
 
 
 def upsert_webapp_file(
-    db: Session, webapp_id: int, name: str, content: str
+    db: Session, webapp_id: int, name: str, content: str, provenance: str = "sample"
 ) -> WebAppFile:
     """采集结果落库（UQ 三元组 upsert）+ touch webapp.updated_at（版本水位）。
 
-    调用方（task_executor 采集管线）保证 webapp 存在、name 已过 COLLECT_FILE_PATTERN；
-    本函数不做审计（审计归 task_executor 的 task.run + webapp.data_refresh）。
+    provenance=数据血缘（P1-7）：sample=会话/界面手传、api=API 落库快照、
+    erp=采集任务 ERP SQL——画廊徽标依据。调用方（task_executor 采集管线）
+    保证 webapp 存在、name 已过 COLLECT_FILE_PATTERN；本函数不做审计。
     """
+    ensure_provenance_column(db)
     row = db.scalar(
         select(WebAppFile).where(
             WebAppFile.tenant_id == 1,
@@ -181,15 +187,37 @@ def upsert_webapp_file(
     )
     now = utcnow()
     if row is None:
-        row = WebAppFile(tenant_id=1, webapp_id=int(webapp_id), name=name, content=content)
+        row = WebAppFile(tenant_id=1, webapp_id=int(webapp_id), name=name, content=content,
+                         provenance=provenance)
         db.add(row)
     else:
         row.content = content
         row.updated_at = now
+        row.provenance = provenance
     webapp = _load(db, int(webapp_id))
     webapp.updated_at = now
     db.flush()
     return row
+
+
+_PROV_READY = False
+
+
+def ensure_provenance_column(db: Session) -> None:
+    """存量库补 provenance 列（P1-7 迁移）：幂等，PRAGMA 检查 + ALTER（进程内一次）。
+
+    必须在启动时机调用（main lifespan）——模型已声明该列，读路径（files_brief
+    的 SELECT 全列）在存量库上会 no such column，仅挂写路径覆盖不了。"""
+    global _PROV_READY
+    if _PROV_READY:
+        return
+    cols = {row[1] for row in db.execute(text("PRAGMA table_info(webapp_file)"))}
+    if "provenance" not in cols:
+        db.execute(text(
+            "ALTER TABLE webapp_file ADD COLUMN provenance NVARCHAR(10) "
+            "NOT NULL CONSTRAINT DF_webapp_file_prov DEFAULT ('sample')"))
+        db.commit()
+    _PROV_READY = True
 
 
 def touch_webapp(db: Session, webapp_id: int) -> None:

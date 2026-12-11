@@ -236,7 +236,7 @@ class Settings(BaseSettings):
 
     # ---- 应用 ----
     app_name: str = "M10 Agent API"
-    app_version: str = "2.1.76"
+    app_version: str = "2.1.77"
     # P0-1 截断续写（DSH agent-continuation 对照，2026-10-03）：finish_reason='length'
     # 时自动断点续写的最大轮数（0=禁用；缓冲轮/工具轮不续写）
     llm_continuation_max_rounds: int = 2

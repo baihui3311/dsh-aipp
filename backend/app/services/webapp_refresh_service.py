@@ -146,8 +146,10 @@ def run_task(db: Session, task: WebAppRefreshTask) -> Dict[str, Any]:
         content = webapp_service.render_adhoc_data_file(
             {"columns": cols, "rows": rows, "row_count": len(rows)},
             updated_at=iso_z(now), view_name=(task.sql or "")[:120],
+            provenance="erp",  # P1-7：采集任务 = ERP 数据源真实拉取
         )
-        webapp_service.upsert_webapp_file(db, int(task.webapp_id), "data", content)
+        webapp_service.upsert_webapp_file(db, int(task.webapp_id), "data", content,
+                                          provenance="erp")
         task.last_run_at = now
         task.last_status = "ok"
         task.last_error = None

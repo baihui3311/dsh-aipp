@@ -117,13 +117,15 @@ def _write_data_snapshot(db: Session, webapp_id: int, data: Any) -> str:
     from app.services import webapp_service
 
     now = utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    # provenance="sample"（P1-7）：会话/界面手传的 data 快照默认按示例数据标记，
+    # 真实来源（API 落库快照 / ERP 采集）走各自 writer 的专属 provenance。
     try:
-        content = webapp_service.render_adhoc_data_file(data, updated_at=now)
+        content = webapp_service.render_adhoc_data_file(data, updated_at=now, provenance="sample")
     except (TypeError, ValueError) as exc:
         raise BizError(BizCode.PARAM_INVALID, f"data 不可 JSON 序列化：{exc}", 400)
     if len(content.encode("utf-8")) > DATA_MAX_BYTES:
         raise BizError(BizCode.PARAM_INVALID, f"data 序列化后超 {DATA_MAX_BYTES // 1000}KB 上限", 400)
-    webapp_service.upsert_webapp_file(db, int(webapp_id), "data", content)
+    webapp_service.upsert_webapp_file(db, int(webapp_id), "data", content, provenance="sample")
     return now
 
 

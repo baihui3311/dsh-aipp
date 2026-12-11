@@ -60,6 +60,9 @@ class WebAppFile(Base):
     """网页小程序数据文件（018 DDL，迭代 12）：采集任务定时 upsert 的 JSONP 快照。
 
     updated_at=最近采集时间（轻量版本端点 /latest 的判定依据，touch 语义）；
+    provenance=数据血缘（2026-12-11 P1-7）：sample=会话/界面手传快照（多为示例）、
+    api=API 落库表快照（真实）、erp=采集任务 ERP SQL 拉取（真实）——画廊徽标
+    「示例 / 实时」的数据依据，杜绝拿示例数当经营数；
     webapp_id 不建 FK（webapp 硬删时服务层同事务清理，同 agent_webapp_binding 先例）。
     """
 
@@ -72,6 +75,7 @@ class WebAppFile(Base):
     kind: Mapped[str] = mapped_column(NVARCHAR(10), default="data")
     content: Mapped[str] = mapped_column(NVARCHAR(None))  # NVARCHAR(MAX)，JS 文本
     updated_at: Mapped[datetime] = mapped_column(DATETIME2(3), default=utcnow)
+    provenance: Mapped[str] = mapped_column(NVARCHAR(10), default="sample")
 
 class WebAppRefreshTask(Base):
     """产物页定时采集任务（自动化任务）：datasource+SELECT → webapp_file[data]。

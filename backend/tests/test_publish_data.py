@@ -90,3 +90,34 @@ def test_data_oversize_rejected(db):
 def test_data_unserializable_rejected(db):
     with pytest.raises(BizError):
         _pub(db, title="数据快照-不可序列化" + _UQ, html="<h1>s</h1>", data={1, 2})
+
+
+def test_provenance_sample_by_default(db):
+    """P1-7：会话/界面手传 data 默认 sample 血缘（files_brief 出参 + 文件 meta 双面）。"""
+    out = _pub(db, title="血缘-默认" + _UQ, html="<h1>p</h1>", data={"v": 1})
+    f = out["data_files"][0]
+    assert f["provenance"] == "sample"
+    raw = webapp_service.get_webapp_file(db, out["webapp_id"], "data")["content"]
+    assert '"provenance": "sample"' in raw
+
+
+def test_provenance_api_snapshot(db):
+    """P1-7：API 落库快照 make_snapshot = api 血缘（真实数据源）。"""
+    from app.services import api_sync_service as svc
+    ds = svc.create_connection(db, name="血缘源", code="prov-" + _UQ,
+                               base_url="http://prov.local", auth_type="none")
+    job = svc.create_job(db, datasource_id=ds["id"], code="provjob" + _UQ, name="血缘作业",
+                         path="/r", target_table="api_prov_" + _UQ, interval_minutes=0)
+    # 落库表须已存在（make_snapshot 读 warehouse）：直接造两行真实形态数据
+    from app.services import landing_schema as land
+    tbl = "api_prov_" + _UQ
+    with land.warehouse().connect() as conn:
+        conn.exec_driver_sql(f"CREATE TABLE {land.q(tbl)} (FName NVARCHAR(50), FQty FLOAT)")
+        conn.exec_driver_sql(f"INSERT INTO {land.q(tbl)} VALUES ('物料A', 1.5), ('物料B', 2.0)")
+        conn.commit()
+    # make_snapshot 需要容器 webapp：先发布一个
+    entry = _pub(db, title="血缘-api容器" + _UQ, html="<h1>a</h1>")
+    snap = svc.make_snapshot(db, job["id"], webapp_id=entry["webapp_id"], row_limit=10)
+    assert snap["rows"] == 2
+    f = publish_service.get_entry(db, entry["id"])["data_files"][0]
+    assert f["provenance"] == "api"
