@@ -154,6 +154,7 @@ async function autopilot() {
     const out = openSync(join(backend, 'publisher.log'), 'a')
     const env = Object.assign({}, process.env, {
       APP_DB_KIND: 'sqlite',
+      APP_DB_PATH: join(home, 'data', 'm10agent.db'),
       M10_ALLOW_DEV_JWT_SECRET: '1',
       PYTHONIOENCODING: 'utf-8',
       NO_PROXY: 'localhost,.localhost,127.0.0.1,127.0.0.0/8,::1',

@@ -139,7 +139,7 @@ export async function ingestDoc(db, home, baseId, fileName, bytes) {
     const storage = join(dir, String(Date.now()) + '-' + String(fileName))
     writeFileSync(storage, bytes || Buffer.alloc(0))
     db.prepare(`INSERT INTO kb_doc (tenant_id, base_id, file_name, file_ext, file_size_bytes, storage_path, sha256, parse_status, uploaded_by, created_at, updated_at, is_active)
-      VALUES (1, ?, ?, ?, ?, ?, ?, 'parsed', 1, ?, ?, 1)`)
+      VALUES (1, ?, ?, ?, ?, ?, ?, 'done', 1, ?, ?, 1)`)
       .run(b.id, String(fileName), ext, bytes ? bytes.length : 0, storage, sha, tsNow(), tsNow())
     docId = Number(db.prepare('SELECT id FROM kb_doc ORDER BY id DESC LIMIT 1').get().id)
   }
@@ -157,7 +157,7 @@ export async function ingestDoc(db, home, baseId, fileName, bytes) {
     db.prepare('UPDATE kb_doc SET chunk_count = ? WHERE id = ?').run(chunks.length, docId)
   } catch { /* parse fail → keyword 空，不阻塞上传 */ }
   writeAudit(db, 'kb.doc_upload', `doc:${docId}`, { file_name: fileName, replaced: !!replaced })
-  return ok({ id: Number(docId), file_name: String(fileName), parse_status: 'parsed', replaced: !!replaced })
+  return ok({ id: Number(docId), file_name: String(fileName), parse_status: "done", replaced: !!replaced })
 }
 export function deleteDoc(db, docId) {
   const d = db.prepare('SELECT * FROM kb_doc WHERE tenant_id = 1 AND id = ?').get(Number(docId))
@@ -184,7 +184,7 @@ export async function reparseDoc(db, docId) {
       db.prepare('INSERT INTO kb_chunk (tenant_id, base_id, doc_id, seq, content, token_count, embedding) VALUES (1, ?, ?, ?, ?, ?, NULL)')
         .run(d.base_id, d.id, seq++, c, Math.ceil(c.length / 4))
     }
-    db.prepare("UPDATE kb_doc SET parse_status = 'parsed', chunk_count = ?, error_summary = NULL, updated_at = ? WHERE id = ?").run(chunks.length, tsNow(), d.id)
+    db.prepare("UPDATE kb_doc SET parse_status = 'done', chunk_count = ?, error_summary = NULL, updated_at = ? WHERE id = ?").run(chunks.length, tsNow(), d.id)
   } catch (e) {
     db.prepare("UPDATE kb_doc SET parse_status = 'failed', error_summary = ?, updated_at = ? WHERE id = ?").run(String(e && e.message || e).slice(0, 200), tsNow(), d.id)
   }

@@ -110,9 +110,14 @@ export async function queryDialect(ds, sql, maxRows) {
   const e = new Error(`不支持的数据源类型：${ds.type}`); e.http = 400; throw e
 }
 
-// DPAPI 桥（避免与 tools.js 循环依赖，动态 import）
+// DPAPI 桥（避免与 tools.js 循环依赖，动态 import）；解密失败回结构化错误（对齐
+// Python conn_extras 的容错口径——warehouse 兜底源等非 DPAPI 密文不崩进程）
 async function unprotectMaybe(ds) {
   if (!ds.conn_json_encrypted) { const e = new Error('数据源凭据缺失'); e.http = 400; throw e }
-  const { unprotect } = await import('./dpapi.js')
-  return JSON.parse(unprotect(Buffer.from(ds.conn_json_encrypted, 'base64')).toString('utf8'))
+  try {
+    const { unprotect } = await import('./dpapi.js')
+    return JSON.parse(unprotect(Buffer.from(String(ds.conn_json_encrypted), 'base64')).toString('utf8'))
+  } catch {
+    const x = new Error('凭据解密失败（DPAPI 上下文不一致或密文损坏）'); x.http = 400; throw x
+  }
 }

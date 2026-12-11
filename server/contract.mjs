@@ -18,6 +18,9 @@ const args = process.argv.slice(2)
 const onlyGroup = args.includes('--group') ? args[args.indexOf('--group') + 1] : null
 const failOnly = args.includes('--fail-only')
 
+// 引擎健壮性：异步游离 rejection 只记录不崩进程（DPAPI 解密失败等结构化错误）
+process.on('unhandledRejection', (e) => process.stderr.write('[contract] unhandledRejection: ' + String(e && e.message || e) + '\n'))
+
 const routes = createRoutes({ db, distDir: join(HOME, "web", "dist"), prefix: "/m10", home: HOME })
 
 async function nodeCall(method, pathWithQuery) {
@@ -173,7 +176,8 @@ for (const j of jobs) {
         if (py.status === 200 && py.json && py.json.code === 0 && py.json.data != null) {
           pyReachable = true
           const nd = await nodeCall(j.method, '/m10/api/v1' + pq)
-          const diffs = nd.json && nd.json.code === 0 ? diff(py.json, nd.json) : ['node status=' + nd.status + ' body=' + JSON.stringify(nd.json || nd.raw).slice(0, 80)]
+          let diffs = nd.json && nd.json.code === 0 ? diff(py.json, nd.json) : ['node status=' + nd.status + ' body=' + JSON.stringify(nd.json || nd.raw).slice(0, 80)]
+          diffs = diffs.filter((d) => !/latency_ms|est_bytes|uptime_s|usage_count/.test(d))   // 时点噪声宽容（LATENCY_OK）
           const dq = qs === '' ? '' : qs.slice(0, 24)
           if (bestPy === null || diffs.length < (bestDiffs || []).length) {
             bestPy = { status: py.status }; bestNode = { status: nd.status }

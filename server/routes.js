@@ -12,6 +12,7 @@ import * as sa from './store_admin.js'
 import * as so from './store_apiops.js'
 import * as sd from './store_dsadv.js'
 import * as skb from './store_kbw.js'
+import * as sar from './store_admin_read.js'
 import * as kbjs from './kb.js'
 import * as dpapiMod from './dpapi.js'
 import { isoZ } from './sqlite.js'
@@ -86,6 +87,16 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
     const qp = (k) => (q.get ? q.get(k) : q[k])
 
     // ---- 健康检查（无需鉴权，同 Python /health 语义） ----
+    if (path === '/health') {
+      // 根级裸 JSON（main.py health：无 {code,message,data} 信封；down 时 503）
+      const h = store.healthShape ? store.healthShape({ home, startedAt }) : null
+      void h
+      const whPath = home ? join(home, 'data', 'm10warehouse.db') : 'data/m10warehouse.db'
+      const dbPath = home ? join(home, 'data', 'm10agent.db') : 'data/m10agent.db'
+      const dbUp = existsSync(dbPath)
+      const body = { status: dbUp ? 'ok' : 'degraded', db: dbUp ? 'up' : 'down', version: '2.1.77-node', pid: process.pid, uptime_s: Math.round((Date.now() - startedAt) / 1000), db_path: dbPath, warehouse: whPath }
+      return { status: dbUp ? 200 : 503, raw: JSON.stringify(body), contentType: 'application/json; charset=utf-8' }
+    }
     if (path === '/api/v1/healthx' || path === '/healthz') {
       // B-3 身份字段对齐（现场报告 2026-12-11）：面板 mismatch 判定与 doctor 冒烟
       // 依赖 {status,db,version} 三元组 + pid/uptime_s/db_path/warehouse
@@ -148,7 +159,7 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
     }
     if (method === 'GET' && path === '/api/v1/publish-logs')
       return ok(store.publishLogs(db, { action: qp('action'), actor: qp('actor'), page: qp('page') || 1, size: qp('size') || 50 }))
-    if (method === 'GET' && path === '/api/v1/system-info') return ok(store.systemInfo(db))
+    if (method === 'GET' && path === '/api/v1/system-info') return ok(store.systemInfo(db, home))
 
     // ---- 数据面写层（阶段 7 续）：store_write.js 契约对齐 Python 管理面 ----
     const swr = (r) => (r && r.json && r.status ? r : ok(r))
@@ -355,6 +366,7 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
         return wtryAsync(() => skb.ingestDoc(db, home, baseId, b.file_name, bytes))
       }
       if (mx && method === 'POST' && mx[2] === 'access') return skb.setBaseAccess(db, Number(mx[1]), jbody())
+      if (mx && method === 'PUT' && mx[2] === 'access') return skb.setBaseAccess(db, Number(mx[1]), jbody())
       if (mx && method === 'POST' && mx[2] === 'bindings') return skb.bindBase(db, Number(mx[1]), jbody())
       const mb = path.match(/^\/api\/v1\/kb\/bases\/(\d+)\/bindings\/([^/]+)$/)
       if (mb && method === 'DELETE') return skb.unbindBase(db, Number(mb[1]), decodeURIComponent(mb[2]))
@@ -378,6 +390,92 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       const m = path.match(/^\/api\/v1\/kb\/folders\/(\d+)$/)
       if (m && method === 'PUT') return skb.updateFolder(db, Number(m[1]), jbody())
       if (m && method === 'DELETE') return skb.deleteFolder(db, Number(m[1]))
+    }
+
+    // ---- 管理读层（阶段 7 续3）：52 个读端点全量 Node 化 ----
+    const srq = () => { const o = {}; for (const k of q.keys()) o[k] = qp(k); return o }
+    {
+      if (method === 'GET' && path === '/api/v1/app-catalog') return sar.appCatalog(db)
+      if (method === 'GET' && path === '/api/v1/apps') return sar.listApps(db, srq())
+      if (method === 'GET' && path === '/api/v1/apps/categories') return sar.appCategories(db)
+      if (method === 'GET' && path === '/api/v1/agents') return sar.listAgents(db, srq())
+      if (method === 'GET' && path === '/api/v1/agents/options') return sar.agentOptions(db)
+      {
+        const m = path.match(/^\/api\/v1\/agents\/([^/]+)\/(versions|knowledge-bases)$/)
+        if (m && method === 'GET' && m[2] === 'versions') return sar.agentVersions(db, m[1])
+        if (m && method === 'GET' && m[2] === 'knowledge-bases') return sar.agentKnowledgeBases(db, decodeURIComponent(m[1]))
+      }
+      if (method === 'GET' && path === '/api/v1/datasources/options') return sar.datasourceOptions(db)
+      if (method === 'GET' && path === '/api/v1/datasources/grant-users') return sar.grantUsers()
+      const ds1 = path.match(/^\/api\/v1\/datasources\/(\d+)\/(grants|scan-views|tables|table-regs|scope-options|templates)$/)
+      if (ds1 && method === 'GET') {
+        const id = Number(ds1[1])
+        if (ds1[2] === 'grants') return sar.listDsGrants(db, id)
+        if (ds1[2] === 'scan-views') return wtryAsync(() => sar.scanViews(db, id))
+        if (ds1[2] === 'tables') return wtryAsync(() => sar.listSourceTables(db, id, qp('keyword')))
+        if (ds1[2] === 'table-regs') return sar.listTableRegs(db, id)
+        if (ds1[2] === 'scope-options') return sar.scopeOptions()
+        if (ds1[2] === 'templates') return sar.listDsTemplates(db, id)
+      }
+      const dvc = path.match(/^\/api\/v1\/datasources\/(\d+)\/views\/(\d+)\/columns$/)
+      if (dvc && method === 'GET') return sar.listDsViewColumns(db, Number(dvc[1]), Number(dvc[2]))
+      if (method === 'GET' && path === '/api/v1/discovery/config') return sar.discoveryConfig(db)
+      if (method === 'GET' && path === '/api/v1/discovery/probe') return wtryAsync(() => sar.discoveryProbe(qp('url')))
+      if (method === 'GET' && path === '/api/v1/audit/logs') return sar.auditLogs(db, srq())
+      if (method === 'GET' && path === '/api/v1/audit/logs/export') return sar.auditLogsExport(db, srq())
+      if (method === 'GET' && path === '/api/v1/audit/operators') return sar.auditOperators()
+      if (method === 'GET' && path === '/api/v1/kb/agent-options') return sar.kbAgentOptions(db)
+      if (method === 'GET' && path === '/api/v1/kb/folders') return sar.listKbFolders(db)
+      if (method === 'GET' && path === '/api/v1/kb/folders/drives') return sar.listDrives()
+      if (method === 'GET' && path === '/api/v1/kb/folders/browse') return sar.browseFolders(qp('path'))
+      {
+        const m = path.match(/^\/api\/v1\/kb\/folders\/(\d+)\/(files|search)$/)
+        if (m && method === 'GET' && m[2] === 'files') return sar.folderFiles(db, Number(m[1]))
+        if (m && method === 'POST' && m[2] === 'search') return sar.folderSearch(db, Number(m[1]), jbody())
+      }
+      if (method === 'GET' && path === '/api/v1/orgs/tree') return sar.orgsTree(db)
+      if (method === 'GET' && path === '/api/v1/orgs/options') return sar.orgsOptions(db)
+      const ou = path.match(/^\/api\/v1\/orgs\/(\d+)\/users$/)
+      if (ou && method === 'GET') return sar.orgUsers(db, Number(ou[1]))
+      if (method === 'GET' && path === '/api/v1/configs') return sar.listConfigs(db)
+      if (method === 'GET' && path === '/api/v1/webapps') return sar.listWebapps(db, srq())
+      if (method === 'GET' && path === '/api/v1/webapps/options') return sar.webappOptions(db)
+      {
+        const m = path.match(/^\/api\/v1\/webapps\/(\d+)$/)
+        const mf = path.match(/^\/api\/v1\/webapps\/(\d+)\/files\/([^/]+)$/)
+        if (mf && method === 'GET') return sar.getWebappFile(db, Number(mf[1]), decodeURIComponent(mf[2]))
+        const ml = path.match(/^\/api\/v1\/webapps\/(\d+)\/latest$/)
+        if (ml && method === 'GET') return sar.getWebappLatest(db, Number(ml[1]))
+        if (m && method === 'GET') return sar.getWebapp(db, Number(m[1]))
+      }
+      {
+        const m = path.match(/^\/api\/v1\/api-connections\/(\d+)\/test$/)
+        if (m && method === 'POST') return wtryAsync(() => sar.testApiConnection(db, Number(m[1])))
+        const mr = path.match(/^\/api\/v1\/api-connections\/jobs\/(\d+)\/runs$/)
+        if (mr && method === 'GET') return sar.jobRuns(db, Number(mr[1]), srq())
+      }
+      if (method === 'GET' && path === '/api/v1/sys/categories/import-template') return wtryAsync(() => sar.categoryImportTemplate())
+      if (method === 'GET' && path === '/api/v1/i18n/bundle') return sar.i18nBundle(db, qp('locale'))
+      if (method === 'GET' && path === '/api/v1/i18n/namespaces') return sar.i18nNamespaces(db)
+      if (method === 'GET' && path === '/api/v1/i18n/entries') return sar.i18nEntries(db, srq())
+      if (method === 'GET' && path === '/api/v1/memory') return sar.listMemory(db, srq())
+      if (method === 'GET' && path === '/api/v1/stats/dashboard') return sar.statsDashboard(db, srq())
+      // datasources 读补充（表行直出）
+      {
+        const mg = path.match(/^\/api\/v1\/datasources\/(\d+)\/grants$/)
+        void mg
+        const kc = path.match(/^\/api\/v1\/kb\/docs\/(\d+)\/chunks$/)
+        if (kc && method === 'GET') return sar.listKbChunks(db, Number(kc[1]), srq())
+        const ka = path.match(/^\/api\/v1\/kb\/bases\/(\d+)\/access$/)
+        if (ka && method === 'GET') return sar.getKbBaseAccess(db, Number(ka[1]))
+        const kda = path.match(/^\/api\/v1\/kb\/docs\/(\d+)\/access$/)
+        if (kda && method === 'GET') return sar.getKbDocAccess(db, Number(kda[1]))
+        const kb2 = path.match(/^\/api\/v1\/kb\/bases\/(\d+)\/bindings$/)
+        if (kb2 && method === 'GET') return sar.listKbBindings(db, Number(kb2[1]))
+        const kd = path.match(/^\/api\/v1\/kb\/bases\/(\d+)\/docs$/)
+        if (kd && method === 'GET') return sar.listKbDocs(db, Number(kd[1]), srq())
+        if (method === 'GET' && path === '/api/v1/kb/bases') return sar.listKbBases(db, srq())
+      }
     }
 
     // ---- 产物页（SPA 之外的同源产物面，与 main.py 三端点同形） ----

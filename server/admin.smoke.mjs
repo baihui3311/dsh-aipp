@@ -251,7 +251,7 @@ assert('kb base create', kb1.status === 200 && j(kb1).embedding_model === 'bge-m
 const kbId = j(kb1).id
 const md = '# 手册\n\nM10 发布台支持 api_sync 同步数据。'
 const up1 = await call('POST', '/api/v1/kb/bases/' + kbId + '/docs', { file_name: 'manual.md', content_text: md })
-assert('kb doc ingest (JSON 兜底)', up1.status === 200 && j(up1).parse_status === 'parsed', JSON.stringify(up1.json))
+assert('kb doc ingest (JSON 兜底)', up1.status === 200 && j(up1).parse_status === 'done', JSON.stringify(up1.json))
 const docId = j(up1).id
 // multipart 形态上传
 const boundary = '----b10'
@@ -265,7 +265,7 @@ assert('kb doc ingest (multipart)', up2.status === 200 && j(up2).file_name === '
 const ks1 = await call('POST', '/api/v1/kb/search', { query: 'api_sync 同步' })
 assert('kb search 命中', ks1.status === 200 && (j(ks1).results || j(ks1).items || []).length >= 1, JSON.stringify(ks1.json).slice(0, 200))
 const rp1 = await call('POST', '/api/v1/kb/docs/' + docId + '/reparse', {})
-assert('kb doc reparse', rp1.status === 200 && j(rp1).parse_status === 'parsed', JSON.stringify(rp1.json))
+assert('kb doc reparse', rp1.status === 200 && j(rp1).parse_status === 'done', JSON.stringify(rp1.json))
 const gr1 = await call('POST', '/api/v1/kb/grants', { base_id: kbId, subject_type: 'user', subject_id: 1, perm: 'read' })
 assert('kb grant add', j(gr1).added === true, JSON.stringify(gr1.json))
 const gr2 = await call('POST', '/api/v1/kb/grants', { base_id: kbId, subject_type: 'user', subject_id: 1, perm: 'read' })
