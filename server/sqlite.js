@@ -6,6 +6,9 @@ export function openDb(dbPath) {
   const db = new DatabaseSync(dbPath)
   db.exec('PRAGMA journal_mode=WAL')
   db.exec('PRAGMA busy_timeout=5000')
+  // 对齐 SQLAlchemy SQLite 口径：FK 约束默认关闭（node:sqlite 默认 ON，
+  // 会让 audit_log.user_id 等宽松写入撞 FK——Python 侧从不校验）。
+  db.exec('PRAGMA foreign_keys=OFF')
   return db
 }
 

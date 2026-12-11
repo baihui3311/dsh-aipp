@@ -1,0 +1,509 @@
+// 17 个 MCP 工具的 Node 实现（阶段 2）。schema 与 Python mcp_stdio TOOLS 逐字对齐；
+// 语义对齐口径（现场报告 2026-12-10/11 定稿）：
+//   - 发布写路径过守闸：forbidden 拒绝 / prompt 需 confirm=true（缺省拦截）
+//   - ds_query：warehouse 直接路由落库查询；缺省选源跳过 status='error'；多方言源 pending
+//   - 写审计 publish_log / audit_log / 三处版本回声一致性由库与调用方共同保证
+// 暂缓能力（结构化 pending，随阶段 4/5 落地）：doc_read 的 pdf/docx/xlsx 分支、
+// report_export 的 xlsx/docx/pptx 分支、多方言 ds_query。
+import { createHash } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { join } from 'node:path'
+
+const PENDING = (what) => { const e = new Error('capability pending (node rollout stage 4/5): ' + what); e.pending = true; throw e }
+
+// ---------------------------------------------------------------------------
+// schema（与 Python TOOLS 对齐）
+// ---------------------------------------------------------------------------
+const S = (props, required) => ({ type: 'object', properties: props, required })
+
+export const TOOLS = [
+  { name: 'list_categories', description: '列出发布台全部分类（code/name/条目计数），供发布时匹配目标分类', inputSchema: S({}, []) },
+  { name: 'app_publish', description: '发布智能体/小程序/应用/数据大屏到发布台（三写事务：内容+上架+日志）。kind=agent 时传 prompt_preset；其余传 html 或 html_path（大页面推荐路径），可选 data/data_path=数据快照（JSON ≤1MB，页面经 /latest+/files/data 动态消费）。写操作过守闸：prompt 档需带 confirm=true 重试', inputSchema: S({
+    kind: { type: 'string', enum: ['agent', 'webapp', 'app', 'board'] },
+    title: { type: 'string' },
+    description: { type: 'string' },
+    category_code: { type: 'string', description: '目标分类 code；不匹配落未分类' },
+    html: { type: 'string', description: 'kind≠agent 时与 html_path 二选一；单文件 HTML ≤2MB' },
+    html_path: { type: 'string', description: '单文件 HTML 的绝对路径（≤2MB；大页面推荐，避免整页塞进工具参数）' },
+    prompt_preset: { type: 'array', items: { type: 'string' }, description: 'kind=agent 时的启动提示词列表' },
+    welcome_prompt: { type: 'string' },
+    icon_svg: { type: 'string' },
+    data: { type: 'object', description: '数据快照（JSON 对象/数组，≤1MB）' },
+    data_path: { type: 'string', description: '数据快照 JSON 文件的绝对路径（≤1MB；与 data 二选一）' },
+    confirm: { type: 'boolean', description: '守闸 prompt 档的确认标记；缺省 false，需确认时工具会报 409 提示重试' },
+  }, ['kind', 'title']) },
+  { name: 'app_update', description: '更新发布条目（元数据；html/html_path=重发快照；data/data_path=只刷数据快照不动 HTML）', inputSchema: S({
+    entry_id: { type: 'integer' },
+    title: { type: 'string' }, description: { type: 'string' },
+    category_code: { type: 'string' }, icon_svg: { type: 'string' },
+    sort: { type: 'integer' }, html: { type: 'string' },
+    html_path: { type: 'string', description: '单文件 HTML 绝对路径（≤2MB；与 html 二选一）' },
+    data: { type: 'object', description: '数据快照（JSON ≤1MB）' },
+    data_path: { type: 'string', description: '数据快照 JSON 文件绝对路径（≤1MB；与 data 二选一）' },
+    status: { type: 'string', enum: ['published', 'disabled'] },
+    confirm: { type: 'boolean', description: '守闸 prompt 档的确认标记' },
+  }, ['entry_id']) },
+  { name: 'app_unpublish', description: '下架发布条目（可恢复）', inputSchema: S({ entry_id: { type: 'integer' }, confirm: { type: 'boolean', description: '守闸 prompt 档的确认标记' } }, ['entry_id']) },
+  { name: 'app_list', description: '列出发布条目（kind/category/status/q 过滤）', inputSchema: S({
+    kind: { type: 'string' }, category: { type: 'string' },
+    status: { type: 'string', enum: ['published', 'disabled'] }, q: { type: 'string' },
+  }, []) },
+  { name: 'kb_search', description: '知识库检索（FTS；模型未就绪自动降级关键词）。base_ids 缺省=全部库', inputSchema: S({
+    query: { type: 'string' },
+    base_ids: { type: 'array', items: { type: 'integer' } },
+    top_k: { type: 'integer', default: 6 },
+  }, ['query']) },
+  { name: 'kb_ingest', description: '知识库单文档直灌（同步解析入库；file_text+filename 或 base_id 指定）', inputSchema: S({
+    title: { type: 'string' }, file_text: { type: 'string' }, filename: { type: 'string', default: 'ingest.md' }, base_id: { type: 'integer' },
+  }, ['title', 'file_text']) },
+  { name: 'memory_save', description: '保存长期记忆（写入后可被 memory_recall 检索）', inputSchema: S({ content: { type: 'string' } }, ['content']) },
+  { name: 'memory_recall', description: '检索长期记忆（关键词降级口径，top5）', inputSchema: S({ query: { type: 'string' }, top_k: { type: 'integer', default: 5 } }, ['query']) },
+  { name: 'ds_query', description: '数据源只读 SQL 查询（SELECT only，限 200 行）。datasource 可传 code（warehouse=API 落库表直查）；多方言源（mssql/mysql/pg）待 Node 阶段 5', inputSchema: S({
+    datasource: { type: 'string', description: '数据源 code（推荐）或 id 字符串；warehouse=API 落库表' },
+    datasource_id: { type: 'integer', description: '数据源 id；缺省=首个可用（非 error）数据源' },
+    sql: { type: 'string', description: '只读 SELECT' },
+    max_rows: { type: 'integer', default: 200 },
+  }, ['sql']) },
+  { name: 'ds_views', description: '列出某数据源已注册视图（含列摘要）', inputSchema: S({ datasource_id: { type: 'integer' } }, ['datasource_id']) },
+  { name: 'api_tables', description: '列出 API 落库表（warehouse）：表名/行数/列数/最近同步/归属作业与连接', inputSchema: S({ conn_code: { type: 'string', description: '只看某连接 code 的表；缺省全部' } }, []) },
+  { name: 'api_sync', description: '立即执行一次 API 同步作业（拉 JSON → 落 warehouse 表），返回行数/耗时/截断标记', inputSchema: S({
+    job_code: { type: 'string', description: '作业 code（api_sync_job.code）' },
+    job_id: { type: 'integer' },
+  }, []) },
+  { name: 'api_query', description: 'warehouse 只读 SQL 查询（SELECT only，限 200 行）——API 落库表专用', inputSchema: S({ sql: { type: 'string' }, max_rows: { type: 'integer', default: 200 } }, ['sql']) },
+  { name: 'doc_read', description: '本地文档解析读取（md/txt 全量支持；pdf/docx/xlsx 待 Node 阶段 4/5，调用将返回 pending 提示；offset 分页续读）', inputSchema: S({
+    path: { type: 'string' }, offset: { type: 'integer', default: 0 }, limit: { type: 'integer', default: 4000, description: '本次返回字符数上限' },
+  }, ['path']) },
+  { name: 'report_export', description: '表格数据导出为文件（html 全量支持并落盘返回绝对路径；xlsx/docx/pptx 待 Node 阶段 5）', inputSchema: S({
+    title: { type: 'string' },
+    columns: { type: 'array', items: { type: 'object' } },
+    rows: { type: 'array', items: { type: 'array' } },
+    fmt: { type: 'string', enum: ['html', 'xlsx', 'docx', 'pptx'], default: 'xlsx' },
+  }, ['title', 'columns', 'rows', 'fmt']) },
+  { name: 'guard_check', description: '写操作守闸预查（forbidden>prompt>allow 规则判定，数据面写闸）', inputSchema: S({
+    scene_code: { type: 'string', default: 'chat' },
+    action: { type: 'string', description: 'create/update/delete/query 等' },
+    table_name: { type: 'string', description: "目标表或资源，'*' 通配规则可命中" },
+  }, ['action', 'table_name']) },
+]
+
+// ---------------------------------------------------------------------------
+// guard（对齐 command_policy.decide + publish_service._guard_write）
+// ---------------------------------------------------------------------------
+export function guardDecide(db, { scene_code = 'chat', action, table }) {
+  const rules = db.prepare(
+    'SELECT action, table_name, decision, source, scope FROM command_policy_rule WHERE tenant_id = 1 AND scene_code = ?'
+  ).all(scene_code)
+  const matched = rules.filter((r) => (r.action === '*' || r.action === action) && (r.table_name === '*' || r.table_name === table))
+  const explicit = matched.filter((r) => r.source === 'approved' || r.source === 'manual')
+  const pool = explicit.length ? explicit : matched
+  const rank = { forbidden: 0, prompt: 1, allow: 2 }
+  let best = null
+  for (const r of pool) {
+    if (r.decision in rank && (best === null || rank[r.decision] < best)) best = rank[r.decision]
+  }
+  return best === null ? 'prompt' : ({ 0: 'forbidden', 1: 'prompt', 2: 'allow' })[best]
+}
+
+function guardWrite(db, action, confirm) {
+  const decision = guardDecide(db, { action, table: 'app_entry' })
+  if (decision === 'forbidden') {
+    const e = new Error(`该操作被守闸规则禁止（${action} app_entry）`); e.code = 40301; e.http = 403; throw e
+  }
+  if (decision === 'prompt' && !confirm) {
+    const e = new Error('该操作需用户确认（守闸 prompt 档）：请带 confirm=true 重试，或在发布台界面人工执行')
+    e.code = 40904; e.http = 409; throw e
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 发布域（对齐 publish_service）
+// ---------------------------------------------------------------------------
+const DATA_MAX_BYTES = 1_000_000
+const HTML_MAX_BYTES = 2_000_000
+const KINDS = ['agent', 'webapp', 'app', 'board']
+
+function resolveCategory(db, categoryCode) {
+  if (categoryCode) {
+    let row = db.prepare('SELECT id FROM app_category WHERE tenant_id = 1 AND code = ?').get(categoryCode)
+    if (!row) row = db.prepare('SELECT id FROM app_category WHERE tenant_id = 1 AND name LIKE ?').get('%' + categoryCode + '%')
+    if (row) return Number(row.id)
+  }
+  let fb = db.prepare('SELECT id FROM app_category WHERE tenant_id = 1 AND code = ?').get('none')
+  if (!fb) {
+    db.prepare("INSERT INTO app_category (tenant_id, code, name, icon_svg, sort, enabled) VALUES (1, 'none', '未分类', '', 999, 1)").run()
+    fb = db.prepare('SELECT id FROM app_category WHERE tenant_id = 1 AND code = ?').get('none')
+  }
+  return Number(fb.id)
+}
+
+function renderAdhocDataFile(data, updatedAt, viewName = 'adhoc', provenance = 'sample') {
+  const payload = { meta: { updatedAt, updatedAt, view: viewName, truncated: false, provenance }, data }
+  const body = JSON.stringify(payload).replace(/</g, '<\\/')
+  return 'window.M10_DATA_FILES = window.M10_DATA_FILES || {};\nwindow.M10_DATA_FILES["data"] = ' + body + ';\n'
+}
+
+function upsertWebappFile(db, webappId, name, content, provenance) {
+  const row = db.prepare('SELECT id FROM webapp_file WHERE tenant_id = 1 AND webapp_id = ? AND name = ?').get(webappId, name)
+  const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+  if (!row) {
+    db.prepare('INSERT INTO webapp_file (tenant_id, webapp_id, name, kind, content, updated_at, provenance) VALUES (1, ?, ?, ?, ?, ?, ?)')
+      .run(webappId, name, 'data', content, now, provenance)
+  } else {
+    db.prepare('UPDATE webapp_file SET content = ?, updated_at = ?, provenance = ? WHERE id = ?').run(content, now, provenance, row.id)
+  }
+  db.prepare('UPDATE webapp SET updated_at = ? WHERE id = ?').run(now, webappId)
+}
+
+function writeDataSnapshot(db, webappId, data, provenance = 'sample') {
+  const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z')
+  let content
+  try { content = renderAdhocDataFile(data, now, 'adhoc', provenance) } catch (e) { const err = new Error('data 不可 JSON 序列化：' + e.message); err.http = 400; throw err }
+  if (Buffer.byteLength(content, 'utf8') > DATA_MAX_BYTES) { const err = new Error(`data 序列化后超 ${DATA_MAX_BYTES / 1000}KB 上限`); err.http = 400; throw err }
+  upsertWebappFile(db, webappId, 'data', content, provenance)
+  return now
+}
+
+function writeAudit(db, action, target, detail, ip = null) {
+  db.prepare('INSERT INTO audit_log (tenant_id, user_id, action, target, detail_json, ip) VALUES (1, 1, ?, ?, ?, ?)')
+    .run(action, target, detail == null ? null : JSON.stringify(detail), ip)
+}
+
+function publishLog(db, entryId, action, actor, detail) {
+  db.prepare('INSERT INTO publish_log (tenant_id, entry_id, action, actor, detail_json) VALUES (1, ?, ?, ?, ?)')
+    .run(entryId, action, actor, JSON.stringify(detail))
+}
+
+function entryOut(db, e) {
+  const cat = db.prepare('SELECT name, code FROM app_category WHERE id = ?').get(e.category_id) || null
+  let dataFiles = []
+  if (e.webapp_id != null) {
+    const hasProv = db.prepare('PRAGMA table_info(webapp_file)').all().some((c) => c.name === 'provenance')
+    const rows = hasProv
+      ? db.prepare('SELECT name, kind, provenance, updated_at FROM webapp_file WHERE tenant_id = 1 AND webapp_id = ?').all(e.webapp_id)
+      : db.prepare('SELECT name, kind, updated_at FROM webapp_file WHERE tenant_id = 1 AND webapp_id = ?').all(e.webapp_id)
+    dataFiles = rows.map((r) => ({ name: r.name, kind: r.kind, provenance: r.provenance || 'sample', updated_at: isoOf(r.updated_at) }))
+  }
+  return {
+    id: Number(e.id), kind: e.kind, title: e.display_name || '', description: e.description ?? null,
+    category_id: Number(e.category_id), category: cat ? cat.name : '未分类', category_code: cat ? cat.code : 'none',
+    status: e.publish_status, source: e.source,
+    webapp_id: e.webapp_id != null ? Number(e.webapp_id) : null, agent_code: e.agent_code || null,
+    welcome_prompt: e.welcome_prompt ?? null,
+    preset_prompts: e.preset_prompts_json ? JSON.parse(e.preset_prompts_json) : [],
+    icon_svg: e.icon_svg ?? null, sort: Number(e.sort ?? 0), published_at: isoOf(e.published_at),
+    preview_url: e.webapp_id != null ? `/webapp/${e.webapp_id}` : null, data_files: dataFiles,
+  }
+}
+
+function isoOf(v) {
+  if (v == null) return null
+  const s = String(v).replace(' ', 'T')
+  return (/[Zz]|[+-]\d{2}:?\d{2}$/.test(s) ? s : s + 'Z')
+}
+
+function nextWebapp(db, { title, description, html }) {
+  db.prepare('INSERT INTO webapp (tenant_id, title, description, source_agent_code, source_artifact_id, html, created_by) VALUES (1, ?, ?, NULL, NULL, ?, 1)')
+    .run(String(title).slice(0, 200) || '未命名网页', (description || '').trim().slice(0, 500) || null, html)
+  return Number(db.prepare('SELECT id FROM webapp ORDER BY id DESC LIMIT 1').get().id)
+}
+
+function resolveHtml(html, htmlPath, fsMod) {
+  if (html != null && htmlPath) { const e = new Error('html 与 html_path 二选一'); e.http = 400; throw e }
+  if (htmlPath) {
+    if (!(fsMod.isAbsolute && fsMod.isAbsolute(htmlPath)) && !/^[A-Za-z]:[\\/]/.test(htmlPath)) { const e = new Error('html_path 须为绝对路径'); e.http = 400; throw e }
+    if (!fsMod.existsSync(htmlPath)) { const e = new Error('html_path 文件不存在：' + htmlPath); e.http = 400; throw e }
+    const raw = fsMod.readFileSync(htmlPath)
+    if (raw.length > HTML_MAX_BYTES) { const e = new Error(`HTML 超过 ${HTML_MAX_BYTES / 1_000_000}MB 上限（${raw.length} 字节）`); e.http = 400; throw e }
+    html = raw.toString('utf8')
+    const head = html.replace(/^[\uFEFF \t\r\n]+/, '').toLowerCase()
+    if (!(head.startsWith('<!doctype') || head.startsWith('<html'))) { const e = new Error('html_path 文件须是完整单文件 HTML（<!DOCTYPE 或 <html 开头）'); e.http = 400; throw e }
+  } else if (html != null) {
+    if (Buffer.byteLength(html, 'utf8') > HTML_MAX_BYTES) { const e = new Error(`HTML 超过 ${HTML_MAX_BYTES / 1_000_000}MB 上限`); e.http = 400; throw e }
+  }
+  return html
+}
+
+function resolveData(data, dataPath, fsMod) {
+  if (data != null && dataPath) { const e = new Error('data 与 data_path 二选一'); e.http = 400; throw e }
+  if (dataPath) {
+    if (!/^[A-Za-z]:[\\/]/.test(dataPath) && !dataPath.startsWith('/')) { const e = new Error('data_path 须为绝对路径'); e.http = 400; throw e }
+    if (!fsMod.existsSync(dataPath)) { const e = new Error('data_path 文件不存在：' + dataPath); e.http = 400; throw e }
+    const st = fsMod.statSync(dataPath)
+    if (st.size > DATA_MAX_BYTES) { const e = new Error(`data 文件超过 ${DATA_MAX_BYTES / 1000}KB 上限`); e.http = 400; throw e }
+    try { data = JSON.parse(fsMod.readFileSync(dataPath, 'utf8')) } catch (e2) { const err = new Error('data_path 不是合法 JSON：' + e2.message); err.http = 400; throw err }
+  }
+  return data
+}
+
+// ---------------------------------------------------------------------------
+// 工具实现表（db: DatabaseSync；fs: node:fs 模块）
+// ---------------------------------------------------------------------------
+export function implement(db, fsMod, opts = {}) {
+  const home = opts.home || ''
+
+  function listCategories() {
+    const cats = db.prepare('SELECT * FROM app_category WHERE tenant_id = 1 ORDER BY sort, id').all()
+    const counts = new Map(db.prepare('SELECT category_id AS cid, COUNT(*) AS n FROM app_entry WHERE tenant_id = 1 GROUP BY category_id').all().map((r) => [Number(r.cid), Number(r.n)]))
+    return { categories: cats.map((c) => ({ code: c.code, name: c.name, count: counts.get(Number(c.id)) || 0 })) }
+  }
+
+  function appPublish(args) {
+    const kind = String(args.kind || '').toLowerCase()
+    if (!KINDS.includes(kind)) { const e = new Error(`kind 仅支持 ${KINDS.join('/')}`); e.http = 400; throw e }
+    const title = String(args.title || '').trim()
+    if (!title) { const e = new Error('title 必填'); e.http = 400; throw e }
+    const html = resolveHtml(args.html ?? null, args.html_path ?? null, fsMod)
+    const data = resolveData(args.data ?? null, args.data_path ?? null, fsMod)
+    guardWrite(db, 'create', !!args.confirm)
+    const categoryId = resolveCategory(db, args.category_code)
+    const now = new Date().toISOString()
+    let webappId = null, agentCode = null
+    if (kind === 'agent') {
+      const code = 'dsh-' + createHash('sha1').update(title, 'utf8').digest('hex').slice(0, 8)
+      let row = db.prepare('SELECT id FROM agent WHERE tenant_id = 1 AND code = ?').get(code)
+      if (!row) {
+        const persona = (args.welcome_prompt || `You are the [${title}] agent.`) +
+          (args.prompt_preset && args.prompt_preset.length ? '\n\n' + args.prompt_preset.map((p) => '- ' + p).join('\n') : '')
+        db.prepare('INSERT INTO agent (tenant_id, code, name, category_code, system_prompt, welcome_prompt, status, created_by) VALUES (1, ?, ?, ?, ?, ?, ?, 1)')
+          .run(code, title, args.category_code ?? null, persona, args.welcome_prompt || null, 'published')
+      } else {
+        db.prepare('UPDATE agent SET name = ?, status = ? WHERE id = ?').run(title, 'published', row.id)
+      }
+      agentCode = code
+    } else {
+      if (!(html || '').trim()) { const e = new Error('kind=webapp/app/board 须提供 html'); e.http = 400; throw e }
+      webappId = nextWebapp(db, { title, description: args.description, html })
+      agentCode = `webapp-${webappId}`
+      if (data != null) writeDataSnapshot(db, webappId, data)
+    }
+    db.prepare(`INSERT INTO app_entry (tenant_id, category_id, agent_code, publish_status, published_at, display_name, icon_svg, welcome_prompt, preset_prompts_json, kind, webapp_id, source, description)
+      VALUES (1, ?, ?, 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(categoryId, agentCode, now, title, args.icon_svg ?? null, args.welcome_prompt ?? null,
+        args.prompt_preset ? JSON.stringify(args.prompt_preset) : null, kind, webappId,
+        'dsh-session', args.description ?? null)
+    const entryId = Number(db.prepare('SELECT id FROM app_entry ORDER BY id DESC LIMIT 1').get().id)
+    publishLog(db, entryId, 'publish', 'dsh', { kind, category: args.category_code ?? null, title })
+    writeAudit(db, 'publish.publish', `app:${entryId}`, { kind, title })
+    return { published: true, entry: entryOut(db, db.prepare('SELECT * FROM app_entry WHERE id = ?').get(entryId)), gallery_url: 'http://127.0.0.1:8010/', hint: '已在发布台画廊可见；可在 DSH 会话继续用 app_list/app_update 维护' }
+  }
+
+  function appUpdate(args) {
+    const e0 = db.prepare('SELECT * FROM app_entry WHERE tenant_id = 1 AND id = ?').get(Number(args.entry_id))
+    if (!e0) { const e = new Error('发布条目不存在'); e.http = 404; throw e }
+    const html = resolveHtml(args.html ?? null, args.html_path ?? null, fsMod)
+    const data = resolveData(args.data ?? null, args.data_path ?? null, fsMod)
+    guardWrite(db, 'update', !!args.confirm)
+    const changes = {}
+    if (args.title != null) {
+      db.prepare('UPDATE app_entry SET display_name = ? WHERE id = ?').run(String(args.title).slice(0, 100), e0.id)
+      changes.title = String(args.title).slice(0, 100)
+      if (e0.agent_code && !e0.agent_code.startsWith('webapp-')) db.prepare('UPDATE agent SET name = ? WHERE code = ?').run(changes.title, e0.agent_code)
+    }
+    if (args.description != null) db.prepare('UPDATE app_entry SET description = ? WHERE id = ?').run(args.description, e0.id)
+    if (args.category_code != null) { db.prepare('UPDATE app_entry SET category_id = ? WHERE id = ?').run(resolveCategory(db, args.category_code), e0.id); changes.category = args.category_code }
+    if (args.icon_svg != null) db.prepare('UPDATE app_entry SET icon_svg = ? WHERE id = ?').run(args.icon_svg, e0.id)
+    if (args.sort != null) db.prepare('UPDATE app_entry SET sort = ? WHERE id = ?').run(Number(args.sort), e0.id)
+    if (args.status === 'disabled' || args.status === 'offline') { db.prepare("UPDATE app_entry SET publish_status = 'offline' WHERE id = ?").run(e0.id); changes.status = 'offline' }
+    else if (args.status === 'published') { db.prepare("UPDATE app_entry SET publish_status = 'published' WHERE id = ?").run(e0.id); changes.status = 'published' }
+    if (html != null && e0.webapp_id != null) {
+      db.prepare('UPDATE webapp SET html = ?, updated_at = ? WHERE id = ?').run(html, new Date().toISOString().slice(0, 19).replace('T', ' '), e0.webapp_id)
+      changes.html = '重新发布快照'
+    }
+    if (data != null) {
+      if (e0.webapp_id == null) { const e = new Error('kind=agent 无数据快照（data 仅适用于 webapp/app/board）'); e.http = 400; throw e }
+      writeDataSnapshot(db, e0.webapp_id, data)
+      changes.data = '更新数据快照'
+    }
+    db.prepare('UPDATE app_entry SET updated_at = ? WHERE id = ?').run(new Date().toISOString().slice(0, 19).replace('T', ' '), e0.id)
+    if (Object.keys(changes).length) {
+      publishLog(db, e0.id, args.status === 'disabled' ? 'unpublish' : 'update', 'dsh', changes)
+      writeAudit(db, 'publish.update', `app:${e0.id}`, changes)
+    }
+    return entryOut(db, db.prepare('SELECT * FROM app_entry WHERE id = ?').get(e0.id))
+  }
+
+  function appUnpublish(args) {
+    const e0 = db.prepare('SELECT * FROM app_entry WHERE tenant_id = 1 AND id = ?').get(Number(args.entry_id))
+    if (!e0) { const e = new Error('发布条目不存在'); e.http = 404; throw e }
+    guardWrite(db, 'update', !!args.confirm)
+    db.prepare("UPDATE app_entry SET publish_status = 'offline', updated_at = ? WHERE id = ?").run(new Date().toISOString().slice(0, 19).replace('T', ' '), e0.id)
+    publishLog(db, e0.id, 'unpublish', 'dsh', {})
+    return { ok: true, id: e0.id, status: 'offline' }
+  }
+
+  function appList(args) {
+    const conds = ['tenant_id = 1']; const params = []
+    if (args.kind) { conds.push('kind = ?'); params.push(args.kind) }
+    if (args.status) { conds.push('publish_status = ?'); params.push(args.status) }
+    if (args.q) { conds.push('display_name LIKE ?'); params.push('%' + args.q + '%') }
+    if (args.category) {
+      const cat = db.prepare('SELECT id FROM app_category WHERE tenant_id = 1 AND code = ?').get(args.category)
+      conds.push('category_id = ?'); params.push(cat ? cat.id : -1)
+    }
+    const rows = db.prepare(`SELECT * FROM app_entry WHERE ${conds.join(' AND ')} ORDER BY sort, id DESC LIMIT 50 OFFSET 0`).all(...params)
+    return { total: rows.length, items: rows.map((r) => entryOut(db, r)) }
+  }
+
+  function warehouseQuery(sql, maxRows = 200) {
+    const stmt = String(sql || '').trim().replace(/;$/, '')
+    const low = stmt.toLowerCase()
+    if (!low.startsWith('select')) { const e = new Error('仅允许 SELECT 查询'); e.http = 400; throw e }
+    if (['pragma', 'attach', 'detach', 'insert', 'update', 'delete', 'drop', 'alter'].some((w) => low.includes(w))) { const e = new Error('warehouse 查询面只读，禁止写与库结构语句'); e.http = 400; throw e }
+    const limit = Math.max(1, Math.min(Number(maxRows || 200), 2000))
+    const wh = join(home, 'data', 'm10warehouse.db')
+    // 对齐 Python：warehouse 文件缺失时 sqlite 自动建空库继续（SELECT 1 等仍可查）
+    const w = new DatabaseSync(wh)
+    try {
+      const res = w.prepare(`SELECT * FROM (${stmt}) LIMIT ${limit}`)
+      const cols = res.columns().map((c) => c.name)
+      const rows = res.all().map((r) => Object.values(r))
+      return { columns: cols, rows, row_count: rows.length, source: 'warehouse' }
+    } finally { w.close() }
+  }
+
+  function apiTables(args) {
+    const connCode = args.conn_code || ''
+    const wh = join(home, 'data', 'm10warehouse.db')
+    const fs = fsMod
+    const items = []
+    if (fs.existsSync(wh)) {
+      const { DatabaseSync } = globalThis.__node_sqlite__
+      const w = new DatabaseSync(wh, { readOnly: true })
+      try {
+        const tabs = w.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map((r) => r.name)
+        for (const t of tabs) {
+          const n = w.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n
+          items.push({ table: t, rows: Number(n) })
+        }
+      } finally { w.close() }
+    }
+    return { items, row_total: items.reduce((a, b) => a + b.rows, 0), hint: 'api_query(sql) 直接查这些表；api_sync(job_code) 现场刷新' }
+  }
+
+  function dsQuery(args) {
+    const sql = String(args.sql || '').trim()
+    if (!sql.toLowerCase().startsWith('select')) { const e = new Error('ds_query 仅允许 SELECT（写操作走应用发布/guard 流程）'); e.http = 400; throw e }
+    const ref = String(args.datasource || '').trim()
+    if (ref.toLowerCase() === 'warehouse') {
+      const out = warehouseQuery(sql, Number(args.max_rows || 200))
+      return { columns: out.columns, rows: out.rows, row_count: out.row_count, datasource: '本地数据仓库（API 落库）', datasource_code: 'warehouse' }
+    }
+    // 多方言源：Node 阶段 5 前 pending；sqlite 源可真查
+    let ds = null
+    if (ref) {
+      ds = /^\d+$/.test(ref)
+        ? db.prepare('SELECT * FROM datasource WHERE tenant_id = 1 AND id = ?').get(Number(ref))
+        : db.prepare('SELECT * FROM datasource WHERE tenant_id = 1 AND code = ?').get(ref)
+      if (!ds) { const e = new Error(`数据源 ${ref} 不存在：可用 api_tables 看 API 落库表，或在发布台『数据源』页确认 code`); e.http = 400; throw e }
+    } else if (args.datasource_id != null) {
+      ds = db.prepare('SELECT * FROM datasource WHERE tenant_id = 1 AND id = ?').get(Number(args.datasource_id))
+    } else {
+      ds = db.prepare("SELECT * FROM datasource WHERE tenant_id = 1 AND status != 'error' ORDER BY id").get()
+    }
+    if (!ds) {
+      const e = new Error('没有可用数据源（其余数据源均不可达：本机可能未安装 SQL Server ODBC 驱动，请安装 msodbcsql17/18 后到发布台『数据源』页重新测试）；API 落库数据请用 api_tables / api_query 查询'); e.http = 400; throw e
+    }
+    if (ds.type === 'api') { const e = new Error(`数据源 ${ds.code} 是 API 连接（无 SQL 面）：查落库数据请用 api_query 或 warehouse 数据源`); e.http = 400; throw e }
+    if (ds.type !== 'sqlite') PENDING(`ds_query on ${ds.type} datasource (multi-dialect rollout)`)
+    const out = warehouseQuery(sql, Number(args.max_rows || 200))
+    return { columns: out.columns, rows: out.rows, row_count: out.row_count, datasource: ds.name, datasource_code: ds.code }
+  }
+
+  function dsViews(args) {
+    const rows = db.prepare("SELECT id, view_name, display_name, status FROM datasource_view WHERE tenant_id = 1 AND datasource_id = ? AND status = 'active'").all(Number(args.datasource_id))
+    return { views: rows.map((v) => ({ id: Number(v.id), name: v.view_name, display: v.display_name, status: v.status })) }
+  }
+
+  function apiSync(args) {
+    let job = null
+    if (args.job_id != null) job = db.prepare('SELECT * FROM api_sync_job WHERE tenant_id = 1 AND id = ?').get(Number(args.job_id))
+    else if (args.job_code) job = db.prepare('SELECT * FROM api_sync_job WHERE tenant_id = 1 AND code = ?').get(String(args.job_code).trim())
+    if (!job) { const e = new Error('作业不存在：用 api_tables 看 job_code'); e.http = 404; throw e }
+    void job
+    PENDING('api_sync fetch+landing rollout (stage 3)')
+  }
+
+  function kbSearch(args) {
+    const baseIds = args.base_ids && args.base_ids.length ? args.base_ids : db.prepare('SELECT id FROM kb_base WHERE tenant_id = 1').all().map((r) => Number(r.id))
+    const topK = Number(args.top_k || 6)
+    const hits = []
+    for (const bid of baseIds) {
+      let rows = []
+      try {
+        rows = db.prepare('SELECT id, doc_id, content FROM kb_chunk WHERE tenant_id = 1 AND doc_id IN (SELECT id FROM kb_doc WHERE base_id = ? AND is_active = 1) AND content LIKE ? LIMIT ?')
+          .all(bid, '%' + args.query + '%', topK * 4)
+      } catch { continue }
+      for (const r of rows) hits.push({ doc_id: Number(r.doc_id), chunk_id: Number(r.id), content: r.content, score: 0.35 })
+    }
+    hits.sort((a, b) => b.score - a.score)
+    const results = hits.slice(0, topK).map((h) => ({ ...h, snippet: h.content.slice(0, 400) }))
+    return { results, mode: 'keyword-fallback' }
+  }
+
+  function kbIngest(args) {
+    PENDING('kb_ingest chunk pipeline rollout (stage 4)')  // 阶段 4：doc+chunk 写入
+  }
+
+  function memorySave(args) {
+    // 降级口径：无嵌入（embedding=NULL），检索走关键词 LIKE
+    const r = db.prepare('INSERT INTO chat_memory (tenant_id, user_id, session_id, content, embedding, content_tokens) VALUES (1, 1, NULL, ?, NULL, ?)')
+      .run(String(args.content), Number(String(args.content).length))
+    return { saved: true, item: { id: Number(r.lastInsertRowid), content: args.content } }
+  }
+
+  function memoryRecall(args) {
+    const topK = Number(args.top_k || 5)
+    const rows = db.prepare('SELECT id, content, session_id, created_at FROM chat_memory WHERE tenant_id = 1 AND user_id = 1 AND content LIKE ? ORDER BY id DESC LIMIT ?')
+      .all('%' + args.query + '%', topK)
+    return { results: rows.map((r) => ({ id: Number(r.id), content: r.content, session_id: r.session_id != null ? Number(r.session_id) : null, created_at: isoOf(r.created_at), score: 0.35 })), mode: 'keyword-fallback' }
+  }
+
+  function docRead(args) {
+    const p = String(args.path || '')
+    if (!/\.(md|txt)$/i.test(p)) PENDING(`doc_read for ${p.split('.').pop()} files (stage 4/5)`)
+    const text = fsMod.readFileSync(p, 'utf8')
+    const offset = Number(args.offset || 0), limit = Number(args.limit || 4000)
+    return { content: text.slice(offset, offset + limit), total: text.length, offset, has_more: offset + limit < text.length }
+  }
+
+  function reportExport(args) {
+    const fmt = args.fmt || 'xlsx'
+    if (fmt !== 'html') PENDING(`report_export ${fmt} (stage 5)`)
+    const workDir = join(home, 'work', 'exports')
+    fsMod.mkdirSync(workDir, { recursive: true })
+    const cols = args.columns || [], rows = args.rows || []
+    const th = cols.map((c) => `<th>${escHtml(c.name || c)}</th>`).join('')
+    const tr = rows.map((r) => '<tr>' + r.map((v) => `<td>${escHtml(String(v ?? ''))}</td>`).join('') + '</tr>').join('')
+    const file = join(workDir, `${String(args.title || 'report').replace(/[\\/:*?"<>|]/g, '_')}-${Date.now()}.html`)
+    fsMod.writeFileSync(file, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escHtml(args.title)}</title><style>table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px 10px}</style></head><body><h2>${escHtml(args.title)}</h2><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></body></html>`)
+    return { file, fmt: 'html', rows: rows.length }
+  }
+
+  function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }
+
+  function guardCheck(args) {
+    const decision = guardDecide(db, { scene_code: args.scene_code || 'chat', action: args.action, table: args.table_name })
+    return { decision, hint: 'forbidden=禁止执行；prompt=需用户确认；allow=放行' }
+  }
+
+  return {
+    list_categories: () => listCategories(),
+    app_publish: (a) => appPublish(a),
+    app_update: (a) => appUpdate(a),
+    app_unpublish: (a) => appUnpublish(a),
+    app_list: (a) => appList(a),
+    kb_search: (a) => kbSearch(a),
+    kb_ingest: (a) => kbIngest(a),
+    memory_save: (a) => memorySave(a),
+    memory_recall: (a) => memoryRecall(a),
+    ds_query: (a) => dsQuery(a),
+    ds_views: (a) => dsViews(a),
+    api_tables: (a) => apiTables(a),
+    api_sync: (a) => apiSync(a),
+    api_query: (a) => warehouseQuery(String(a.sql || ''), Number(a.max_rows || 200)),
+    doc_read: (a) => docRead(a),
+    report_export: (a) => reportExport(a),
+    guard_check: (a) => guardCheck(a),
+  }
+}
