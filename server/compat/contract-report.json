@@ -84,7 +84,7 @@
   {
     "key": "GET /datasources/{}/tables",
     "verdict": "PASS",
-    "variant": "/datasources/8/tables"
+    "variant": "/datasources/3/tables"
   },
   {
     "key": "POST /datasources/{}/tables/preview",
@@ -680,10 +680,8 @@
     "verdict": "DIFF",
     "variant": "/system-info",
     "diffs": [
-      ".data.DPAPI: missing in node",
-      ".data.DSH 挂载: missing in node",
-      ".data.嵌入模型: missing in node",
-      ".data.数据源: missing in node"
+      ".data.应用库.detail: py=\"data\\\\m10agent.db · 0 MB · 74 表 · busy_timeout=5000\" node=\"data\\\\m10agent.db · 0.8 MB · 0 表 · busy_timeout=5000\"",
+      ".data.数据源.value: py=\"4 个已配置\" node=\"0 个已配置\""
     ]
   },
   {
