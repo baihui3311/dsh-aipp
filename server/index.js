@@ -74,7 +74,7 @@ export function apply(ctx) {
       if (!scope || !scope.webServer || typeof scope.webServer.register !== 'function') return
       const db = openDbIfExists()
       const distDir = join(pkgRoot, 'web', 'dist')
-      const handler = wrapHandler(createRoutes({ db, distDir, prefix: ROUTE_PREFIX }))
+      const handler = wrapHandler(createRoutes({ db, distDir, prefix: ROUTE_PREFIX, home: backendHome() || '' }))
       scope.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler })
       console.info('[dsh-plugin-aipp] webServer route registered: ' + ROUTE_PREFIX + '/* (db: ' + (db ? 'attached' : 'missing') + ')')
     } catch (e) {

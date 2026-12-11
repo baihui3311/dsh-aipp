@@ -68,7 +68,7 @@ db.prepare(`INSERT INTO webapp_file (tenant_id, webapp_id, name, kind, content, 
   VALUES (1, ?, 'data', 'data', 'window.M10_DATA_FILES = {};', datetime('now'), 'api')`).run(wid)
 
 // -- 3. node:http 起 createRoutes（契约 handler 适配 (req,res)）--
-const routes = createRoutes({ db, distDir, prefix: '/m10' })
+const routes = createRoutes({ db, distDir, prefix: '/m10', home: tmp })
 const server = createServer((req, res) => {
   const u = new URL(req.url, 'http://127.0.0.1')
   const r = routes({ method: req.method, path: u.pathname, query: u.searchParams })
@@ -92,6 +92,9 @@ async function get(p) {
   return { status: r.status, text, json }
 }
 
+{ const r = await get('/api/v1/healthx')
+  assert('healthx 身份字段（B-3 对齐）', r.json.data.pid && typeof r.json.data.uptime_s === 'number' && r.json.data.db_path && r.json.data.warehouse, JSON.stringify(r.json.data))
+  void r }
 { const r = await get('/api/v1/gallery?category=all&kind=all')
   assert('gallery 200+封装', r.status === 200 && r.json.code === 0 && r.json.message === 'ok')
   assert('gallery items≥1', r.json.data.items.length >= 1)

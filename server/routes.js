@@ -3,6 +3,7 @@
 // 契约基线：server/compat/openapi-python.json —— 响应封装 {code,message,data} 同形；
 // 未实现端点一律 501 {code:50100,...}（双轨期切流按阶段补齐，写端点随阶段 2 MCP 一起切）。
 import { existsSync, readFileSync } from 'node:fs'
+import os from 'node:os'
 import { join } from 'node:path'
 import * as store from './store.js'
 
@@ -43,14 +44,26 @@ function spaIndex(distDir) {
 }
 
 // query: URLSearchParams 或普通对象；path: 去掉前缀后的路径（如 "/gallery"）
-export function createRoutes({ db, distDir, prefix = '/m10' }) {  return function handler(req) {
+const STARTED_AT = Date.now()
+
+export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedAt = STARTED_AT }) {  return function handler(req) {
     const path = (req.path || '').replace(new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '') || '/'
     const method = (req.method || 'GET').toUpperCase()
     const q = req.query || {}
     const qp = (k) => (q.get ? q.get(k) : q[k])
 
     // ---- 健康检查（无需鉴权，同 Python /health 语义） ----
-    if (path === '/api/v1/healthx' || path === '/healthz') return ok({ status: 'ok', db: 'up', version: '2.1.77-node-stage1' })
+    if (path === '/api/v1/healthx' || path === '/healthz') {
+      // B-3 身份字段对齐（现场报告 2026-12-11）：面板 mismatch 判定与 doctor 冒烟
+      // 依赖 {status,db,version} 三元组 + pid/uptime_s/db_path/warehouse
+      const whPath = home ? join(home, 'data', 'm10warehouse.db') : 'data/m10warehouse.db'
+      return ok({
+        status: 'ok', db: 'up', version: '2.1.77-node-stage1',
+        pid: process.pid, uptime_s: Math.round((Date.now() - startedAt) / 1000),
+        db_path: home ? join(home, 'data', 'm10agent.db') : 'data/m10agent.db',
+        warehouse: whPath,
+      })
+    }
 
     // ---- 发布域读面（阶段 1） ----
     if (method === 'GET' && path === '/api/v1/gallery')
