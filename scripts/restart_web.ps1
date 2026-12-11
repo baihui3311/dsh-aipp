@@ -13,6 +13,24 @@ $ErrorActionPreference = "Continue"
 $profileDir = Join-Path $env:USERPROFILE (".dsh\profiles\" + $Profile)
 $urlLog = Join-Path $HarnessDir ".dsh-web-url.log"
 
+Write-Host "[0/4] merging plugin patch layer into profile cordis.patch.yml"
+# Local tgz/pnpm installs do NOT auto-merge the plugin's cordis.patch.yml insert
+# section; an uninstall+reinstall wipes previously merged lines and the plugin
+# entry silently never boots (no apply, no route, no MCP). Idempotent merge:
+$pluginPatch = Join-Path $profileDir "node_modules\dsh-plugin-aipp\cordis.patch.yml"
+$profilePatch = Join-Path $profileDir "cordis.patch.yml"
+if ((Test-Path $pluginPatch) -and (Test-Path $profilePatch)) {
+  $profText = Get-Content $profilePatch -Raw
+  if ($profText -notmatch "name: 'dsh-plugin-aipp'") {
+    $insText = (Get-Content $pluginPatch -Raw)
+    $idx = $insText.IndexOf("- insert:")
+    if ($idx -ge 0) {
+      Add-Content -Path $profilePatch -Value ("`n" + $insText.Substring($idx))
+      Write-Host "      aipp insert section appended to profile patch (was missing)"
+    }
+  } else { Write-Host "      aipp already present in profile patch" }
+}
+
 Write-Host "[1/4] pnpm install (force host plugin re-discovery)"
 & pnpm --dir $profileDir install --silent
 if ($LASTEXITCODE -ne 0) { Write-Host "      pnpm install rc=$LASTEXITCODE (continuing)" }

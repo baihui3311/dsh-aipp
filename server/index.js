@@ -41,14 +41,35 @@ export function apply(ctx) {
   // 生命周期形态（0.1.14 修正）：effect 用回调函数、返回异步 disposer——cordis 4.1.0 的
   // 同步生成器 effect 只接受 yield 函数（m10-glue 的 commands.register 即同步返回），
   // yield Promise 会抛 TypeError: Invalid effect，导致条目激活失败被管理器撤销（0.1.13 事故）。
+  // 0.1.23 真机修复：apply 时刻 agentPresets 可能尚未就绪（异步服务组装晚于插件 apply），
+  // 裸调 ctx.agentPresets.register 抛 TypeError → 条目被撤销 → 后续 effect/inject 全部
+  // 失效且零日志（2026-12-11 真机三次重启复现）。改为防御式轮询注册，服务就绪即注册。
+  console.info('[dsh-plugin-aipp] apply entered (inject: agentPresets+webServer)')
   ctx.effect(() => {
     let unregister = null
-    const ready = ctx.agentPresets.register(PRESET).then((dispose) => {
-      unregister = dispose
-    })
+    const tryReg = () => {
+      if (unregister) return
+      try {
+        const svc = ctx.agentPresets
+        if (!svc || typeof svc.register !== 'function') {
+          console.info('[dsh-plugin-aipp] preset service not ready, retrying')
+          return
+        }
+        const r = svc.register(PRESET)
+        Promise.resolve(r).then((dispose) => {
+          unregister = dispose
+          console.info('[dsh-plugin-aipp] agent preset registered: ' + PRESET.id)
+        }).catch((e) => console.error('[dsh-plugin-aipp] preset register rejected:', e && e.message))
+      } catch (e) {
+        console.error('[dsh-plugin-aipp] preset register threw:', e && e.message)
+      }
+    }
+    tryReg()
+    const t = setInterval(tryReg, 3000)
+    setTimeout(() => clearInterval(t), 300000)
     return async () => {
-      await ready
-      if (unregister) await unregister()
+      clearInterval(t)
+      await Promise.resolve(unregister)
     }
   }, 'dsh-plugin-aipp: preset lifecycle')
 
@@ -75,11 +96,14 @@ export function apply(ctx) {
   const registerSameOrigin = (scope) => {
     if (sameOriginRegistered) return
     try {
-      if (!scope || !scope.webServer || typeof scope.webServer.register !== 'function') return
+      // 兼容两种传入形态：inject/ctx.get 的回调给的是 webServer 服务实例本身
+      // （有 register 方法），而非 { webServer } scope 包装——二者都接受
+      const svc = scope && scope.webServer ? scope.webServer : scope
+      if (!svc || typeof svc.register !== 'function') return
       const db = openDbIfExists()
       const distDir = join(pkgRoot, 'web', 'dist')
-      const handler = wrapHandler(createRoutes({ db, distDir, prefix: ROUTE_PREFIX, home: backendHome() || '' }))
-      scope.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler })
+      const handler = wrapHandler(createRoutes({ db, distDir, prefix: ROUTE_PREFIX, home: backendHomeCandidates().find((c) => existsSync(join(c, 'data', 'm10agent.db'))) || '' }))
+      svc.register({ kind: 'prefix', path: ROUTE_PREFIX, handler })
       sameOriginRegistered = true
       console.info('[dsh-plugin-aipp] webServer route registered: ' + ROUTE_PREFIX + '/* (db: ' + (db ? 'attached' : 'missing') + ')')
     } catch (e) {
@@ -89,13 +113,17 @@ export function apply(ctx) {
   ctx.inject(['webServer'], (scope) => registerSameOrigin(scope))
   ctx.effect(() => {
     // 轮询窗口 5 分钟：pnpm install 强制重发现（restart_web.ps1）后的 webServer
-    // 组装可达数分钟，60 秒窗口实测不够（2026-12-11 真机复发）；注册成功即清，幂等无害
+    // 组装可达数分钟，60 秒窗口实测不够（2026-12-11 真机复发）；注册成功即清，幂等无害。
+    // 每 tick 向 stderr 打一行诊断（url.log/err.log 可见）——竞态定位用。
+    const t0 = Date.now()
     const t = setInterval(() => {
       if (sameOriginRegistered) { clearInterval(t); return }
-      registerSameOrigin((ctx.get && ctx.get('webServer')) || null)
+      const ws = (ctx.get && ctx.get('webServer')) || null
+      console.error('[dsh-plugin-aipp] retry tick ' + Math.round((Date.now() - t0) / 1000) + 's: webServer=' + (ws ? 'available' : 'missing') + ', inject=' + (typeof ctx.inject))
+      registerSameOrigin(ws)
       if (sameOriginRegistered) clearInterval(t)
-    }, 2000)
-    setTimeout(() => clearInterval(t), 300000)
+    }, 3000)
+    setTimeout(() => { clearInterval(t); if (!sameOriginRegistered) console.error('[dsh-plugin-aipp] retry window (5min) expired without registration') }, 300000)
     return () => clearInterval(t)
   }, 'dsh-plugin-aipp: same-origin registration retry')
 }
