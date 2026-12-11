@@ -60,6 +60,7 @@ window.__ModuleLoader__.load({
 			const [attempt, setAttempt] = useState(0);
 			const [copied, setCopied] = useState(false);
 			const [probe, setProbe] = useState(null);
+			const [redeployAsked, setRedeployAsked] = useState(false);
 			useEffect(() => {
 				let alive = true;
 				const ctrl = new AbortController();
@@ -118,12 +119,18 @@ window.__ModuleLoader__.load({
 							"验证：curl 带 Origin 头检查响应是否回显 access-control-allow-origin（后端需为回环来源回显具体 Origin）。")));
 			}
 			if (state === "down") {
-				// 一键部署命令（自包含）：市场装到的只是挂载器，后端须另有来源——
-				// 这条命令拉取仓库自带的一键部署器（clone 失败自动降级 codeload tarball），
-				// 完成 .venv + init_db + 后台启动 + 健康检查（现场高频问题「右侧没有部署成功」）。
+				// 本地重新部署（m10deploy:// 自定义协议）：市场装到的只是挂载器，后端须另有
+				// 来源。渲染进程无法直接起进程，协议处理器由 install.ps1 注册（HKCU 免管理员，
+				// 命令固定指向包内 deploy_publisher.ps1，无参数拼接无注入面），按钮触发后系统
+				// 弹出部署窗口（幂等：已装跳过 clone/启动，健康检查后面板 10 秒内自动恢复）。
+				// 协议未注册（旧包/安装器未跑）时降级为复制命令按钮。
 				const deployCmd = 'powershell -NoProfile -ExecutionPolicy Bypass -Command "' +
 					'iwr https://raw.githubusercontent.com/baihui3311/dsh-aipp/main/scripts/deploy_publisher.ps1 -OutFile $env:TEMP\\deploy_publisher.ps1 -UseBasicParsing; ' +
 					'& powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\\deploy_publisher.ps1"';
+				const redeploy = () => {
+					try { window.location.href = "m10deploy://redeploy"; } catch (e) { console.error("[dsh-plugin-aipp] protocol launch failed:", e); }
+					setRedeployAsked(true);
+				};
 				const copyDeploy = () => {
 					try {
 						navigator.clipboard.writeText(deployCmd).then(
@@ -136,22 +143,30 @@ window.__ModuleLoader__.load({
 					react.createElement("div", { style: card },
 						react.createElement("div", { style: { fontSize: 30 } }, "🔌"),
 						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600, margin: "10px 0 4px" } },
-							"M10 发布台后端未启动或不可达"),
+							"M10 发布台后端未部署或不可达"),
 						react.createElement("div", { style: { fontSize: 12, color: "#61666B", textAlign: "left", marginTop: 4 } },
 							"最后一次探测：" + (probe ? (probe.state + " · " + probe.ms + "ms") : "-") +
 							" · 目标 " + PUBLISHER_URL + "health"),
 						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", textAlign: "left", lineHeight: 1.7, marginTop: 6 } },
 							"先确认安装目录还在（误删误装会连带数据库）：", react.createElement("code", null, "Test-Path <安装目录>\\data\\m10agent.db"), react.createElement("br"),
-							"· 后端没起：运行 ", react.createElement("code", null, "scripts\\keepalive.ps1"), "（脱离式拉起，勿在终端裸起）；", react.createElement("br"),
-							"· 本机没装过后端？点下方按钮复制一条命令，粘贴到 PowerShell 执行即可自动部署；", react.createElement("br"),
+							"· 后端只是没起：运行 ", react.createElement("code", null, "scripts\\keepalive.ps1"), "（脱离式拉起，勿在终端裸起）；", react.createElement("br"),
 							"· 指向其它实例：宿主页面注入 ", react.createElement("code", null, "window.__M10_PUBLISHER_URL__"), "。"),
 						react.createElement("div", { style: { fontSize: 12, color: "#DC2626", textAlign: "left", lineHeight: 1.7 } },
 							"· 后端已在运行仍不可达？完全重启 DSH 桌面应用——插件面板在宿主启动时组装，运行中安装不会热加载。"),
 						react.createElement("button", {
+							onClick: redeploy,
+							title: "就地执行本地部署（幂等：已部署则只做启动与健康检查）",
+							style: { marginTop: 12, padding: "10px 26px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#1F6FEB", color: "#fff", cursor: "pointer", fontWeight: 600 }
+						}, redeployAsked ? "已请求部署——请在弹出的部署窗口查看进度" : "本地重新部署"),
+						react.createElement("div", { style: { fontSize: 11.5, color: "#81858C", marginTop: 6 } },
+							redeployAsked
+								? "部署完成后面板自动恢复，无需重启 DSH；若没有弹出部署窗口（协议未注册），用下方复制按钮"
+								: "点击后系统会弹出部署窗口（clone/安装/后台启动/健康检查 一条龙）"),
+						react.createElement("button", {
 							onClick: copyDeploy,
 							title: "复制一键部署命令（下载 deploy_publisher.ps1 并执行）",
-							style: { marginTop: 10, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }
-						}, copied ? "✓ 已复制，粘贴到 PowerShell 执行" : "复制一键部署后端命令"),
+							style: { marginTop: 8, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }
+						}, copied ? "✓ 已复制，粘贴到 PowerShell 执行" : "复制部署命令（协议未注册时用）"),
 						react.createElement("div", { style: { fontSize: 12, color: "#81858C", margin: "12px 0 4px" } },
 							"每 10 秒自动重试，后端就绪后面板自动恢复"),
 						react.createElement("button", {

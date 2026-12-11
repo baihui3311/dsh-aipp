@@ -21,6 +21,26 @@
 $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
 
+# Register the m10deploy:// custom protocol (HKCU, no admin) so the DSH panel's
+# "local redeploy" button can launch the deployer directly from the browser side:
+# the renderer cannot start processes, but a protocol handler can. The command is
+# pinned to a fixed script path with no argument interpolation (no injection surface).
+# Idempotent: deploy_publisher.ps1 skips clone/start when already present/running.
+function Register-DeployProtocol($deployScript) {
+  try {
+    $proto = "HKCU:\Software\Classes\M10Deploy"
+    New-Item -Path $proto -Force | Out-Null
+    Set-ItemProperty -Path $proto -Name "(Default)" -Value "URL:M10 Publisher Local Deploy"
+    Set-ItemProperty -Path $proto -Name "URL Protocol" -Value ""
+    New-Item -Path (Join-Path $proto "shell\open\command") -Force | Out-Null
+    Set-ItemProperty -Path (Join-Path $proto "shell\open\command") -Name "(Default)" -Value `
+      ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $deployScript + '"')
+    Write-Host "[dsh-aipp] registered m10deploy:// protocol (panel 'local redeploy' button) -> $deployScript"
+  } catch {
+    Write-Host "[dsh-aipp] protocol registration failed (non-fatal; panel falls back to copy-command): $($_.Exception.Message)"
+  }
+}
+
 if (Test-Path (Join-Path $Root "scripts\local_install.ps1")) {
   # ----- Mode A: repo checkout (original behavior) -----
   Write-Host "[dsh-aipp] repo checkout detected - installing M10 Publisher into: $Root"
@@ -41,6 +61,7 @@ if (Test-Path (Join-Path $Root "scripts\local_install.ps1")) {
   Write-Host "[dsh-aipp] registering backend autostart (scheduled task; failure is non-fatal):"
   & powershell -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\local_service.ps1") -Action install
   if ($LASTEXITCODE -ne 0) { Write-Host "[dsh-aipp] autostart registration failed (manual: scripts\local_service.ps1 -Action install)" }
+  Register-DeployProtocol (Join-Path $Root "scripts\deploy_publisher.ps1")
   exit 0
 }
 
@@ -74,6 +95,7 @@ if ($backendHome) {
   Write-Host "[dsh-aipp] panel will mount it (17 MCP tools + publisher UI at http://127.0.0.1:8010/)."
   Write-Host "[dsh-aipp] backend not auto-starting? run:"
   Write-Host "[dsh-aipp]   powershell -ExecutionPolicy Bypass -File $backendHome\scripts\keepalive.ps1"
+  Register-DeployProtocol (Join-Path $Root "scripts\deploy_publisher.ps1")
   exit 0
 }
 
@@ -85,6 +107,7 @@ Write-Host "[dsh-aipp]   (default dir D:\M10-Publisher; clone with codeload tarb
 Write-Host "[dsh-aipp]    then .venv + init_db + detached start + health check)"
 & powershell -ExecutionPolicy Bypass -File $deploy $(if ($Light) { "-Light" })
 if ($LASTEXITCODE -ne 0) { throw "[dsh-aipp] backend deployment failed (see log above). Manual: download scripts\deploy_publisher.ps1 from github.com/baihui3311/dsh-aipp and run it." }
+Register-DeployProtocol (Join-Path $Root "scripts\deploy_publisher.ps1")
 Write-Host ""
 Write-Host "[dsh-aipp] backend deployed and running - fully restart the DSH desktop app."
 Write-Host "[dsh-aipp] verify: panel 'M10 Publisher' shows the UI; in a new session say 'list categories'."
