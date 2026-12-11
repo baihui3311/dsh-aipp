@@ -55,9 +55,8 @@
   },
   {
     "key": "GET /datasources/{}/views",
-    "verdict": "DIFF",
-    "variant": null,
-    "diffs": []
+    "verdict": "PASS",
+    "variant": "/datasources/1/views"
   },
   {
     "key": "POST /datasources/{}/views",
@@ -450,11 +449,8 @@
   },
   {
     "key": "GET /webapp-refresh-tasks",
-    "verdict": "DIFF",
-    "variant": "/webapp-refresh-tasks?webapp_id=1",
-    "diffs": [
-      ".data.total: extra in node"
-    ]
+    "verdict": "PASS",
+    "variant": "/webapp-refresh-tasks?webapp_id=1"
   },
   {
     "key": "POST /webapp-refresh-tasks",

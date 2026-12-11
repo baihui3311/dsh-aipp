@@ -52,7 +52,7 @@ export function getDatasource(db, id) {
 }
 
 export function datasourceViews(db, dsId) {
-  const rows = db.prepare('SELECT id, view_name, display_name, status, datasource_id, created_at FROM datasource_view WHERE tenant_id = 1 AND datasource_id = ? ORDER BY id').all(Number(dsId))
+  const rows = db.prepare('SELECT id, view_name, display_name, status, datasource_id, registered_at AS created_at FROM datasource_view WHERE tenant_id = 1 AND datasource_id = ? ORDER BY id').all(Number(dsId))
   return { items: rows.map((r) => ({ id: Number(r.id), view_name: r.view_name, display_name: r.display_name ?? null, status: r.status, datasource_id: Number(r.datasource_id), created_at: isoZ(r.created_at) })) }
 }
 

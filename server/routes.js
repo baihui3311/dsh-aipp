@@ -6,6 +6,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
 import * as store from './store.js'
+import * as storeData from './store_data.js'
+import { isoZ } from './sqlite.js'
 import { implement as implFn } from './tools.js'
 let implCache = null
 
@@ -131,6 +133,58 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       if (m && method === 'GET') return webappFileResp(db, m[1], decodeURIComponent(m[2]))
     }
 
+    // ---- 数据面读层（阶段 7 续）：datasources / api-connections / jobs / data ----
+    if (method === 'GET' && path === '/api/v1/datasources') return ok(storeData.listDatasources(db))
+    {
+      const m = path.match(/^\/api\/v1\/datasources\/(\d+)$/)
+      if (m && method === 'GET') {
+        const ds = storeData.getDatasource(db, m[1])
+        return ds ? ok(ds) : notFound('数据源不存在')
+      }
+      const mv = path.match(/^\/api\/v1\/datasources\/(\d+)\/views$/)
+      if (mv && method === 'GET') return ok(storeData.datasourceViews(db, mv[1]))
+      const mt = path.match(/^\/api\/v1\/datasources\/(\d+)\/test$/)
+      if (mt && method === 'POST') {
+        const ds = storeData.datasourceTest(db, mt[1])
+        return ds ? ok(ds) : notFound('数据源不存在')
+      }
+    }
+    if (method === 'GET' && path === '/api/v1/api-connections') return ok(storeData.listApiConnections(db, home))
+    {
+      const m = path.match(/^\/api\/v1\/api-connections\/(\d+)$/)
+      if (m && method === 'GET') {
+        const c = storeData.getApiConnection(db, m[1])
+        return c ? ok(c) : notFound('API 连接不存在')
+      }
+      const mj = path.match(/^\/api\/v1\/api-connections\/jobs$/)
+      if (mj && method === 'GET') return ok(storeData.listJobs(db, qp('datasource_id') ? Number(qp('datasource_id')) : null))
+    }
+    if (method === 'GET' && path === '/api/v1/api-connections/tables') return ok(storeData.warehouseTables(db, home))
+    if (method === 'GET' && path === '/api/v1/api-connections/data') {
+      const table = qp('table'), page = qp('page') || 1, size = qp('size') || 50, kw = qp('keyword') || ''
+      const r = storeData.warehouseBrowse(home, table, page, size, kw)
+      return r ? ok({ total: r.total, page: r.page, size: r.size, rows: r.rows, columns: r.columns, table }) : notFound(`表 ${table} 不存在`)
+    }
+    {
+      const m = path.match(/^\/api\/v1\/api-connections\/data\/detail$/)
+      if (m && method === 'GET') {
+        const table = qp('table')
+        const r = storeData.warehouseBrowse(home, table, 1, 3, '')
+        return r ? ok({ table, columns: (r.columns || []).map((c) => ({ name: c })), sample: r.rows }) : notFound(`表 ${table} 不存在`)
+      }
+    }
+    if (method === 'GET' && path === '/api/v1/webapp-refresh-tasks') {
+      const wid = qp('webapp_id')
+      if (!wid) { const e = new Error('webapp_id Field required'); e.http = 400; e.code = 40001; throw e }
+      const rows = db.prepare('SELECT * FROM webapp_refresh_task WHERE tenant_id = 1 AND webapp_id = ? ORDER BY id').all(Number(wid))
+      return ok({ items: rows.map((r) => ({
+        id: Number(r.id), webapp_id: Number(r.webapp_id), datasource_id: Number(r.datasource_id),
+        sql: r.sql, interval_minutes: Number(r.interval_minutes), enabled: !!r.enabled,
+        row_limit: Number(r.row_limit), last_run_at: isoZ(r.last_run_at),
+        last_status: r.last_status ?? null, last_error: r.last_error ?? null,
+      })) })
+    }
+    // ---- SPA 静态兜底（单文件 SPA；真实文件直发，其余回 index.html） ----
     // ---- SPA 静态兜底（单文件 SPA；真实文件直发，其余回 index.html） ----
     if (distDir && method === 'GET' && !path.startsWith('/api/')) {
       const rel = path === '/' ? 'index.html' : decodeURIComponent(path).replace(/^\/+/, '')
