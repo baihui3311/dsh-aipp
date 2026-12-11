@@ -69,18 +69,33 @@ export function apply(ctx) {
   // 同源路由（阶段 1 架构改造）：宿主 webServer 挂 /m10/* 发布域只读面 + 产物页 + SPA。
   // webServer 可能晚于本插件就绪（erp 同款）：ctx.inject 在可用时回调；缺失时仅降级
   // （无同源面，面板 8010 链路不受影响）。
-  ctx.inject(['webServer'], (scope) => {
+  // 同源注册（幂等）：inject 即时回调 + 启动轮询兜底（webServer 服务组装时序
+  // 存在间歇竞态——实测三次启动一次未触发 inject 回调，轮询直到注册成功）
+  let sameOriginRegistered = false
+  const registerSameOrigin = (scope) => {
+    if (sameOriginRegistered) return
     try {
       if (!scope || !scope.webServer || typeof scope.webServer.register !== 'function') return
       const db = openDbIfExists()
       const distDir = join(pkgRoot, 'web', 'dist')
       const handler = wrapHandler(createRoutes({ db, distDir, prefix: ROUTE_PREFIX, home: backendHome() || '' }))
       scope.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler })
+      sameOriginRegistered = true
       console.info('[dsh-plugin-aipp] webServer route registered: ' + ROUTE_PREFIX + '/* (db: ' + (db ? 'attached' : 'missing') + ')')
     } catch (e) {
       console.error('[dsh-plugin-aipp] webServer registration failed:', e && e.message)
     }
-  })
+  }
+  ctx.inject(['webServer'], (scope) => registerSameOrigin(scope))
+  ctx.effect(() => {
+    const t = setInterval(() => {
+      if (sameOriginRegistered) { clearInterval(t); return }
+      registerSameOrigin((ctx.get && ctx.get('webServer')) || null)
+      if (sameOriginRegistered) clearInterval(t)
+    }, 2000)
+    setTimeout(() => clearInterval(t), 60000)
+    return () => clearInterval(t)
+  }, 'dsh-plugin-aipp: same-origin registration retry')
 }
 
 let _db = null
