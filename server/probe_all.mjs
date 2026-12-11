@@ -29,7 +29,8 @@ for (const key of keys) {
   let raw = RAW(key)
   // {id}/{gid}/{tid}/{vid}/{agent_code} 等占位：全部填 1（或首段占位填 1）
   raw = raw.replace(/\{[^}]*\}/g, '1')
-  const p = '/api/v1' + raw
+  // openapi 双斜杠伪影：//health 实为根级裸路由
+  const p = raw === '//health' ? '/health' : '/api/v1' + raw
   try {
     const r = await handler({ method, path: '/m10' + p, query: new URLSearchParams(), body: ['POST', 'PUT'].includes(method) ? '{}' : undefined, headers: {} })
     if (r.status === 503) { missing.push(key); missingKeys.push(key) }
