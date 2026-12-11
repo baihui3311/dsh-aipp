@@ -55,8 +55,9 @@
   },
   {
     "key": "GET /datasources/{}/views",
-    "verdict": "PASS",
-    "variant": "/datasources/1/views"
+    "verdict": "DIFF",
+    "variant": null,
+    "diffs": []
   },
   {
     "key": "POST /datasources/{}/views",
@@ -452,7 +453,7 @@
     "verdict": "DIFF",
     "variant": "/webapp-refresh-tasks?webapp_id=1",
     "diffs": [
-      "node status=400 body={\"code\":40001,\"message\":\"参数校验失败：webapp_id Field required\",\"data\":null}"
+      ".data.total: extra in node"
     ]
   },
   {
@@ -562,9 +563,8 @@
   },
   {
     "key": "GET /sys/categories",
-    "verdict": "DIFF",
-    "variant": null,
-    "diffs": []
+    "verdict": "PASS",
+    "variant": "/sys/categories"
   },
   {
     "key": "POST /sys/categories",
@@ -634,15 +634,13 @@
   },
   {
     "key": "GET /gallery",
-    "verdict": "DIFF",
-    "variant": null,
-    "diffs": []
+    "verdict": "PASS",
+    "variant": "/gallery"
   },
   {
     "key": "GET /publish-entries/{}",
-    "verdict": "DIFF",
-    "variant": null,
-    "diffs": []
+    "verdict": "PASS",
+    "variant": "/publish-entries/1"
   },
   {
     "key": "PUT /publish-entries/{}",
@@ -654,9 +652,8 @@
   },
   {
     "key": "GET /publish-entries",
-    "verdict": "DIFF",
-    "variant": null,
-    "diffs": []
+    "verdict": "PASS",
+    "variant": "/publish-entries"
   },
   {
     "key": "POST /publish-entries",
@@ -680,15 +677,13 @@
     "verdict": "DIFF",
     "variant": "/system-info",
     "diffs": [
-      ".data.应用库.detail: py=\"data\\\\m10agent.db · 0 MB · 74 表 · busy_timeout=5000\" node=\"data\\\\m10agent.db · 0.8 MB · 0 表 · busy_timeout=5000\"",
-      ".data.数据源.value: py=\"4 个已配置\" node=\"0 个已配置\""
+      ".data.应用库.detail: py=\"data\\\\m10agent.db · 0 MB · 74 表 · busy_timeout=5000\" node=\"data\\\\m10agent.db · 0.9 MB · 74 表 · busy_timeout=5000\""
     ]
   },
   {
     "key": "GET /publish-logs",
-    "verdict": "DIFF",
-    "variant": null,
-    "diffs": []
+    "verdict": "PASS",
+    "variant": "/publish-logs"
   },
   {
     "key": "GET //health",

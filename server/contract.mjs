@@ -10,18 +10,15 @@ import { createRoutes } from './routes.js'
 
 const HOME = 'D:/M10-Publisher'
 const PY = 'http://127.0.0.1:8010/api/v1'
+const realDbPath = join(HOME, 'data', 'm10agent.db')
 const spec = JSON.parse(fsSync.readFileSync(join(HOME, 'server', 'compat', 'openapi-python.json'), 'utf8'))
+const db = openDb(realDbPath)
 
 const args = process.argv.slice(2)
 const onlyGroup = args.includes('--group') ? args[args.indexOf('--group') + 1] : null
 const failOnly = args.includes('--fail-only')
 
-const routes = createRoutes({ db: null, distDir: join(HOME, 'web', 'dist'), prefix: '/m10', home: HOME })
-const realDbPath = join(HOME, 'data', 'm10agent.db')
-
-// handler 内部 db 是惰性 openDbIfExists——直调时给真库：monkeypatch 不行（闭包），
-// 这里用第二实例对齐：直接走 openDb 同文件即可，routes 的 db 参数用同文件实例等价。
-const db = openDb(realDbPath)
+const routes = createRoutes({ db, distDir: join(HOME, "web", "dist"), prefix: "/m10", home: HOME })
 
 async function nodeCall(method, pathWithQuery) {
   const u = new URL(pathWithQuery, 'http://x')   // pathWithQuery 含 /m10 前缀
