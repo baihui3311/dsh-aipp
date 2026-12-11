@@ -96,3 +96,11 @@ skill_market/
 .workflow/
 dsh-plugin-aipp-*.tgz
 work/
+
+# 运行时产物（2026-12-12 清理：面板 preset patch / 部署备份 / 探测标记，本地留存不入库）
+bundle/
+data.bak-*/
+m10-publisher.home
+*.db
+*.db-wal
+*.db-shm
