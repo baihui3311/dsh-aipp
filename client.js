@@ -58,9 +58,7 @@ window.__ModuleLoader__.load({
 		function PublisherFrame() {
 			const [state, setState] = useState("probing");
 			const [attempt, setAttempt] = useState(0);
-			const [copied, setCopied] = useState(false);
 			const [probe, setProbe] = useState(null);
-			const [redeployAsked, setRedeployAsked] = useState(false);
 			useEffect(() => {
 				let alive = true;
 				const ctrl = new AbortController();
@@ -76,16 +74,52 @@ window.__ModuleLoader__.load({
 					.finally(() => clearTimeout(timer));
 				return () => { alive = false; ctrl.abort(); clearTimeout(timer); };
 			}, [attempt]);
-			// 非 ok 态自动重试（后端晚于 DSH 就绪时面板自愈；slow 档等冷启动完成）
+			// 自动重试仅覆盖 slow/mismatch/blocked（冷启动、端口占用、CORS 属瞬态/可自愈场景）；
+			// down（后端未部署/没起）按 2026-12-11 定稿不自动重试——动作交给「本地重新部署」按钮。
 			useEffect(() => {
-				if (state === "ok" || state === "probing") return;
+				if (state !== "slow" && state !== "mismatch" && state !== "blocked") return;
 				const t = setTimeout(() => setAttempt(a => a + 1), PROBE_RETRY_MS);
 				return () => clearTimeout(t);
 			}, [state, attempt]);
+			// deploying：用户点「本地重新部署」后进入——持续静默新连接（3 秒一轮），
+			// 部署窗口把后端拉起后 /health 出身份三元组即自动进入发布台。
+			useEffect(() => {
+				if (state !== "deploying") return;
+				let alive = true;
+				let timer;
+				const tick = () => {
+					const ctrl = new AbortController();
+					const t = setTimeout(() => ctrl.abort(), 3000);
+					fetch(PUBLISHER_URL + "health", { signal: ctrl.signal, cache: "no-store" })
+						.then(r => r.json().then(j => ({ j }), () => ({ j: null })))
+						.then(({ j }) => {
+							clearTimeout(t);
+							if (!alive) return;
+							if (j && j.status && j.db) setState("ok");
+							else timer = setTimeout(tick, 3000);
+						})
+						.catch(() => {
+							clearTimeout(t);
+							if (!alive) return;
+							timer = setTimeout(tick, 3000);
+						});
+				};
+				tick();
+				return () => { alive = false; if (timer) clearTimeout(timer); };
+			}, [state]);
 			if (state === "probing") {
 				return react.createElement("div", { style: pad },
 					react.createElement("div", { style: { fontSize: 13, color: "#61666B" } },
 						"正在连接 M10 发布台（127.0.0.1:8010）…"));
+			}
+			if (state === "deploying") {
+				return react.createElement("div", { style: pad },
+					react.createElement("div", { style: card },
+						react.createElement("div", { style: { fontSize: 14.5, fontWeight: 600 } }, "正在部署，请查看弹出的部署窗口…"),
+						react.createElement("div", { style: { fontSize: 12.5, color: "#61666B", marginTop: 8, lineHeight: 1.7 } },
+							"clone / 安装 / 后台启动 / 健康检查 一条龙，完成后自动进入发布台。"),
+						react.createElement("div", { style: { fontSize: 12, color: "#81858C", marginTop: 8 } },
+							"连接探测中 ···")));
 			}
 			if (state === "slow") {
 				return react.createElement("div", { style: pad },
@@ -121,23 +155,12 @@ window.__ModuleLoader__.load({
 			if (state === "down") {
 				// 本地重新部署（m10deploy:// 自定义协议）：市场装到的只是挂载器，后端须另有
 				// 来源。渲染进程无法直接起进程，协议处理器由 install.ps1 注册（HKCU 免管理员，
-				// 命令固定指向包内 deploy_publisher.ps1，无参数拼接无注入面），按钮触发后系统
-				// 弹出部署窗口（幂等：已装跳过 clone/启动，健康检查后面板 10 秒内自动恢复）。
-				// 协议未注册（旧包/安装器未跑）时降级为复制命令按钮。
-				const deployCmd = 'powershell -NoProfile -ExecutionPolicy Bypass -Command "' +
-					'iwr https://raw.githubusercontent.com/baihui3311/dsh-aipp/main/scripts/deploy_publisher.ps1 -OutFile $env:TEMP\\deploy_publisher.ps1 -UseBasicParsing; ' +
-					'& powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\\deploy_publisher.ps1"';
+				// 命令固定指向包内 deploy_publisher.ps1，无参数拼接无注入面）。点击后进入
+				// deploying 态持续新连接，部署窗口把后端拉起后自动进入发布台。
+				// 2026-12-11 定稿：无复制按钮、无自动重试、无立即重试。
 				const redeploy = () => {
 					try { window.location.href = "m10deploy://redeploy"; } catch (e) { console.error("[dsh-plugin-aipp] protocol launch failed:", e); }
-					setRedeployAsked(true);
-				};
-				const copyDeploy = () => {
-					try {
-						navigator.clipboard.writeText(deployCmd).then(
-							() => setCopied(true),
-							() => setCopied(false)
-						);
-					} catch (e) { console.error("[dsh-plugin-aipp] clipboard unavailable:", e); }
+					setState("deploying");
 				};
 				return react.createElement("div", { style: pad },
 					react.createElement("div", { style: card },
@@ -148,22 +171,9 @@ window.__ModuleLoader__.load({
 							onClick: redeploy,
 							title: "就地执行本地部署（幂等：已部署则只做启动与健康检查）",
 							style: { marginTop: 12, padding: "10px 30px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#1F6FEB", color: "#fff", cursor: "pointer", fontWeight: 600 }
-						}, redeployAsked ? "已请求部署——请在弹出的部署窗口查看进度" : "本地重新部署"),
-						react.createElement("div", { style: { fontSize: 11.5, color: "#81858C", marginTop: 8, lineHeight: 1.7 } },
-							redeployAsked
-								? "部署完成后面板自动恢复，无需重启 DSH；若没有弹出部署窗口，可用下方复制命令"
-								: "点击后系统会弹出部署窗口（clone/安装/后台启动/健康检查 一条龙）"),
-						react.createElement("button", {
-							onClick: copyDeploy,
-							title: "复制一键部署命令（下载 deploy_publisher.ps1 并执行）",
-							style: { marginTop: 8, padding: "6px 18px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", color: "#61666B", fontSize: 11.5, cursor: "pointer" }
-						}, copied ? "✓ 已复制部署命令" : "复制部署命令"),
-						react.createElement("div", { style: { fontSize: 12, color: "#81858C", margin: "12px 0 4px" } },
-							"每 10 秒自动重试，后端就绪后面板自动恢复"),
-						react.createElement("button", {
-							onClick: () => setAttempt(attempt + 1),
-							style: { marginTop: 4, padding: "8px 22px", borderRadius: 10, border: "1px solid rgba(0,0,0,.14)", background: "#fff", cursor: "pointer" }
-						}, "立即重试")));
+						}, "本地重新部署"),
+						react.createElement("div", { style: { fontSize: 11.5, color: "#81858C", marginTop: 8 } },
+							"点击后系统会弹出部署窗口，完成后自动进入发布台")));
 			}
 			return react.createElement("iframe", {
 				src: PUBLISHER_URL,
