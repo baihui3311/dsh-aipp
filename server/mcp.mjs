@@ -59,7 +59,7 @@ function main() {
       logLine('tool ' + tool + ' ok=' + ok + ' ms=' + ms)
     } catch { /* best effort：审计失败不破坏协议循环 */ }
   }
-  function handleLine(raw) {
+  async function handleLine(raw) {
     raw = String(raw).trim()
     if (!raw) return
     let msg
@@ -93,7 +93,7 @@ function main() {
           if (isReq) error(id, -32602, typeOf(e) + ': ' + e.message)
           return
         }
-        const data = implNow[name](args)
+        const data = await implNow[name](args)
         logCall(name, true, Date.now() - t0)
         if (isReq) result(id, data)
       } catch (e) {

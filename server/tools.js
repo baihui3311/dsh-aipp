@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
+import { unprotect } from './dpapi.js'
 
 const PENDING = (what) => { const e = new Error('capability pending (node rollout stage 4/5): ' + what); e.pending = true; throw e }
 
@@ -415,13 +416,112 @@ export function implement(db, fsMod, opts = {}) {
     return { views: rows.map((v) => ({ id: Number(v.id), name: v.view_name, display: v.display_name, status: v.status })) }
   }
 
-  function apiSync(args) {
+  async function apiSync(args) {
     let job = null
     if (args.job_id != null) job = db.prepare('SELECT * FROM api_sync_job WHERE tenant_id = 1 AND id = ?').get(Number(args.job_id))
     else if (args.job_code) job = db.prepare('SELECT * FROM api_sync_job WHERE tenant_id = 1 AND code = ?').get(String(args.job_code).trim())
     if (!job) { const e = new Error('作业不存在：用 api_tables 看 job_code'); e.http = 404; throw e }
-    void job
-    PENDING('api_sync fetch+landing rollout (stage 3)')
+    const ds = db.prepare('SELECT * FROM datasource WHERE tenant_id = 1 AND id = ?').get(Number(job.datasource_id))
+    if (!ds) { const e = new Error('所属连接不存在'); e.http = 404; throw e }
+
+    const started = Date.now()
+    const base = String(ds.host || '').replace(/\/$/, '')
+    const headers = {}
+    if (ds.auth_type === 'bearer' || ds.auth_type === 'basic') {
+      const plain = unprotect(Buffer.from(ds.conn_json_encrypted, 'base64')).toString('utf8')
+      const conn = JSON.parse(plain)
+      if (ds.auth_type === 'bearer') { const tk = String(conn.password || ''); if (tk) headers.Authorization = 'Bearer ' + tk }
+      else { const cred = Buffer.from((conn.username || '') + ':' + (conn.password || '')).toString('base64'); headers.Authorization = 'Basic ' + cred }
+    }
+
+    const capRows = Math.max(1, Math.min(Number(job.max_rows || 50000), 50000))
+    const pageParam = JSON.parse(job.page_param_json || '{}')
+    const query = JSON.parse(job.query_json || '{}')
+    const mode = job.page_mode || 'none'
+    const method = String(job.method || 'GET').toUpperCase()
+    let bodyTpl = null
+    if (job.body_json) { try { bodyTpl = typeof job.body_json === 'string' ? JSON.parse(job.body_json) : job.body_json } catch { bodyTpl = null } }
+    const rowsPath = job.rows_path || ''
+    const pageSize = Number(pageParam.size || 500)
+    const rows = []
+    let pages = 0, httpStatus = null, truncated = false
+    while (true) {
+      pages += 1
+      const page = pages
+      const params = new URLSearchParams()
+      for (const [k, v] of Object.entries(query)) params.set(k, String(v))
+      if (mode === 'page') { params.set(String(pageParam.page_param || 'pageIndex'), String(page)); params.set(String(pageParam.size_param || 'pageSize'), String(pageSize)) }
+      const path = String(job.path || '').replace(/^\/+/, '')
+      const url = base + '/' + path + (params.toString() ? '?' + params.toString() : '')
+      let resp, payload
+      try {
+        resp = await fetch(url, {
+          method,
+          headers,
+          body: method !== 'GET' && bodyTpl ? JSON.stringify(bodyTpl) : undefined,
+          signal: AbortSignal.timeout(15000),
+        })
+        httpStatus = resp.status
+        payload = await resp.json()
+      } catch (e) {
+        const err = new Error('网络不可达：' + (e && e.message || e)); err.http = 502; throw err
+      }
+      if (httpStatus === 401 || httpStatus === 403) { const e = new Error('认证不通过（HTTP ' + httpStatus + '）'); e.http = 502; throw e }
+      if (httpStatus >= 500) { const e = new Error('服务端拒绝（HTTP ' + httpStatus + '）'); e.http = 502; throw e }
+      if (httpStatus >= 400) { const e = new Error('请求失败（HTTP ' + httpStatus + '）：' + JSON.stringify(payload).slice(0, 150)); e.http = 502; throw e }
+      // rows_path 点路径定位；取不到必须报错——「接口换了信封」不能被误读成「源没数据」
+      let batch = payload
+      if (rowsPath) {
+        for (const part of rowsPath.split('.')) {
+          if (batch && typeof batch === 'object' && part in batch) batch = batch[part]
+          else { const e = new Error(`rows_path 未命中：${rowsPath} 缺 ${part}（响应信封键：${Object.keys(payload).join(',').slice(0, 80)}）`); e.http = 502; throw e }
+        }
+      }
+      if (!Array.isArray(batch)) { const e = new Error('rows_path 命中的不是数组'); e.http = 502; throw e }
+      rows.push(...batch)
+      if (rows.length >= capRows) { truncated = true; rows.length = capRows; break }
+      if (!batch.length || (mode !== 'none' && batch.length < pageSize)) break
+      if (mode === 'none') break
+    }
+
+    // 落库：warehouse REPLACE + 列推断 + _m10_ 三列（对齐 landing 语义）
+    const whPath = join(home, 'data', 'm10warehouse.db')
+    fsMod.mkdirSync(join(home, 'data'), { recursive: true })
+    const wh = new DatabaseSync(whPath)
+    try {
+      const t = String(job.target_table)
+      const keys = new Set()
+      for (const r of rows.slice(0, 50)) if (r && typeof r === 'object') Object.keys(r).forEach((k) => keys.add(k))
+      const colList = [...keys]
+      if (!colList.length && rows.length) { const e = new Error('行集不是对象数组，无法推断列'); e.http = 502; throw e }
+      const exists = wh.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name = ?").get(t)
+      const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+      const runId = String(Date.now())
+      if (!exists) {
+        const defs = colList.map((c) => '"' + c + '" TEXT').join(', ')
+        wh.exec(`CREATE TABLE IF NOT EXISTS "${t}" (${defs ? defs + ', ' : ''}"_m10_synced_at" TEXT, "_m10_run_id" TEXT, "_m10_hash" TEXT)`)
+      } else {
+        const have = new Set(wh.prepare(`PRAGMA table_info("${t}")`).all().map((c) => c.name))
+        for (const c of colList) if (!have.has(c)) wh.exec(`ALTER TABLE "${t}" ADD COLUMN "${c}" TEXT`)
+        for (const c of ['_m10_synced_at', '_m10_run_id', '_m10_hash']) if (!have.has(c)) wh.exec(`ALTER TABLE "${t}" ADD COLUMN "${c}" TEXT`)
+      }
+      wh.exec(`DELETE FROM "${t}"`)
+      const allCols = colList.concat(['_m10_synced_at', '_m10_run_id', '_m10_hash'])
+      const ins = wh.prepare(`INSERT INTO "${t}" (${allCols.map((c) => '"' + c + '"').join(', ')}) VALUES (${allCols.map(() => '?').join(', ')})`)
+      for (const r of rows) {
+        const vals = colList.map((c) => (r && typeof r === 'object' && r[c] != null ? String(r[c]) : null))
+        const hash = createHash('sha1').update(JSON.stringify(r)).digest('hex')
+        ins.run(...vals, now, runId, hash)
+      }
+      // 作业状态/运行历史在主库（m10agent.db），warehouse 只承载落库数据表
+      db.prepare('UPDATE api_sync_job SET last_run_at = ?, last_status = ?, last_error = ? WHERE id = ?').run(now, 'ok', null, job.id)
+      db.prepare(`INSERT INTO api_sync_run (tenant_id, job_id, job_code, conn_name, trigger, started_at, finished_at, duration_ms, http_status, pages_fetched, rows_fetched, rows_written, truncated, status, url_redacted, target_table)
+        VALUES (1, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?)`)
+        .run(job.id, job.code, ds.name, new Date(started).toISOString().slice(0, 19).replace('T', ' '), now, Date.now() - started, httpStatus, pages, rows.length, rows.length, truncated ? 1 : 0, method + ' ' + base + '/' + String(job.path || '').replace(/^\/+/, ''), t)
+    } finally { wh.close() }
+
+    return { ok: true, rows_written: rows.length, pages, http_status: httpStatus, truncated,
+             duration_ms: Date.now() - started, job_code: job.code, target_table: job.target_table }
   }
 
   function kbSearch(args) {

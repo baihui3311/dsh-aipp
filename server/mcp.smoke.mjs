@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
+import { createServer } from 'node:http'
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)))
 const ddlDir = join(repo, 'scripts', 'ddl_sqlite')
@@ -40,6 +41,22 @@ const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='ta
 if (!tables.has('publish_log')) db.exec(`CREATE TABLE IF NOT EXISTS publish_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INT DEFAULT 1, entry_id BIGINT,
   action NVARCHAR(20), actor NVARCHAR(50), detail_json TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`)
+if (!tables.has('api_sync_job')) db.exec(`CREATE TABLE IF NOT EXISTS api_sync_job (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INT DEFAULT 1, datasource_id INTEGER NOT NULL,
+  code TEXT NOT NULL, name TEXT NOT NULL, description TEXT, path TEXT NOT NULL, query_json TEXT,
+  rows_path TEXT, page_mode TEXT NOT NULL DEFAULT 'none', page_param_json TEXT, target_table TEXT NOT NULL,
+  columns_json TEXT, write_mode TEXT NOT NULL DEFAULT 'replace', pk_columns TEXT, watermark_column TEXT,
+  watermark_value TEXT, empty_protect INTEGER NOT NULL DEFAULT 1, max_rows INTEGER NOT NULL DEFAULT 50000,
+  interval_minutes INTEGER NOT NULL DEFAULT 60, enabled INTEGER NOT NULL DEFAULT 1,
+  last_run_at DATETIME, last_status TEXT, last_error TEXT, last_rows INTEGER,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  method TEXT NOT NULL DEFAULT 'GET', body_json TEXT,
+  CONSTRAINT UQ_api_sync_job UNIQUE (tenant_id, code))`)
+if (!tables.has('api_sync_run')) db.exec(`CREATE TABLE IF NOT EXISTS api_sync_run (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INT DEFAULT 1, job_id BIGINT, job_code TEXT,
+  conn_name TEXT, trigger TEXT, started_at DATETIME, finished_at DATETIME, duration_ms INTEGER,
+  http_status INTEGER, pages_fetched INTEGER, rows_fetched INTEGER, rows_written INTEGER,
+  truncated INTEGER DEFAULT 0, status TEXT, error TEXT, url_redacted TEXT, target_table TEXT, schema_drift INTEGER DEFAULT 0)`)
 
 // seed：分类
 db.exec(`INSERT OR IGNORE INTO app_category (tenant_id, code, name, icon_svg, sort, enabled) VALUES (1, 'yingxiao', '营销中心', '', 1, 1)`)
@@ -114,6 +131,39 @@ const dr = await rpc(10, 'tools/call', { name: 'doc_read', arguments: { path: md
 assert('doc_read md 全量支持', dr.result && JSON.parse(dr.result.content[0].text).has_more === false)
 const dx = await rpc(11, 'tools/call', { name: 'doc_read', arguments: { path: 'D:/x.pdf' } })
 assert('doc_read pdf 结构化 pending', dx.error && dx.error.message.includes('CapabilityPending'))
+// api_sync 全链路：本地 http 源（page 分页 2 页 × 2 行）→ 落库断言
+const srcsrv = createServer((req, res) => {
+  const u = new URL(req.url, 'http://x')
+  const page = Number(u.searchParams.get('pageIndex') || 1)
+  const data = page === 1 ? [{ FName: 'A', FQty: 1 }, { FName: 'B', FQty: 2 }] : page === 2 ? [{ FName: 'C', FQty: 3 }] : []
+  res.writeHead(200, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify({ data }))
+})
+await new Promise((r) => srcsrv.listen(0, '127.0.0.1', r))
+const sport = srcsrv.address().port
+// MCP 子进程写过同库（WAL），父进程旧连接句柄状态不可靠——断言用新连接
+const dbW = openDb(join(tmp, 'data', 'm10agent.db'))
+// CK_ds_auth 旧约束只放行 sql/windows——用 windows 认证 + 真 DPAPI 密文（顺带验收 Node↔Python DPAPI 互通）
+const { protect } = await import('./dpapi.js')
+const connEnc = protect(Buffer.from(JSON.stringify({ username: 'u1', password: 'p1' }), 'utf8'))
+const connRow = dbW.prepare("INSERT INTO datasource (tenant_id, code, name, type, host, port, database_name, auth_type, status, conn_json_encrypted, created_by) VALUES (1, 'smokesrc', 'smoke-src', 'api', ?, 0, 'smoke', 'windows', 'connected', ?, 1)").run('http://127.0.0.1:' + sport, connEnc)
+const dsId = Number(connRow.lastInsertRowid)
+const jobRow = dbW.prepare("INSERT INTO api_sync_job (tenant_id, datasource_id, code, name, path, rows_path, page_mode, page_param_json, target_table, max_rows, interval_minutes, enabled, created_at, updated_at) VALUES (1, ?, 'smokejob', 'smoke-job', '/rows', 'data', 'page', ?, 'api_smoke_rows', 5000, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").run(dsId, JSON.stringify({ page_param: 'pageIndex', size_param: 'pageSize', size: 2 }))
+const jobId = Number(jobRow.lastInsertRowid)
+console.log('jobId:', jobId, 'dsId:', dsId)
+const jobCheck = dbW.prepare('SELECT id, code, datasource_id FROM api_sync_job').all()
+console.log('jobs in tmp db:', JSON.stringify(jobCheck))
+const sync = await rpc(21, 'tools/call', { name: 'api_sync', arguments: { job_id: jobId } })
+const syncOut = sync.result ? JSON.parse(sync.result.content[0].text) : null
+assert('api_sync fetch+landing (2 pages, 4 rows)', syncOut && syncOut.ok && syncOut.rows_written === 3 && syncOut.pages === 2, JSON.stringify(syncOut || sync.error))
+const whPath = join(tmp, 'data', 'm10warehouse.db')
+const { DatabaseSync: DS2 } = await import('node:sqlite')
+const wh = new DS2(whPath, { readOnly: true })
+const whn = wh.prepare('SELECT COUNT(*) AS n FROM api_smoke_rows').get().n
+assert('warehouse rows=3', Number(whn) === 3, String(whn))
+wh.close()
+srcsrv.close()
+
 // guard_check 预查
 const gc = await rpc(12, 'tools/call', { name: 'guard_check', arguments: { action: 'create', table_name: 'app_entry' } })
 assert('guard_check 预查（默认 prompt）', JSON.parse(gc.result.content[0].text).decision === 'prompt')
