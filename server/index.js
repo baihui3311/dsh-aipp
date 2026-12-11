@@ -1,5 +1,4 @@
-import { spawn } from 'node:child_process'
-import { existsSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openDb } from './sqlite.js'
@@ -9,7 +8,7 @@ const pkgRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 const ROUTE_PREFIX = '/m10'   // 宿主 webServer 同源路由前缀（阶段 1 同源面）
 
 export const name = 'dsh-plugin-aipp'
-export const version = '0.1.22'
+export const version = '0.1.23'
 export const kind = 'publisher-companion'
 // 注入 agentPresets 服务：预设注册由声明式 bundle patch（presets/aipp-dsh-inventoryagent.patch.yml，
 // 0.1.11 及以前）迁移到这里的编程注册 —— 该声明式行的 name 字段是 @deepseek-ai/dsh-agent-preset，
@@ -75,17 +74,20 @@ export function apply(ctx) {
 
   // 后端自治守护（0.1.22，对齐 dsh-erp/dsh-mold 的「首次安装即用」）：
   // 它们的引擎随包分发、apply 即初始化；本插件的 Publisher 后端是 Python 独立进程，
-  // 市场安装只落挂载器 → 8010 无人听 → 每台新装机器面板必然「未部署或不可达」。
-  // 宿主主进程（本文件）是市场安装后唯一自动执行入口：延后启动高峰，探测后端，
-  // 缺失/未起即后台执行包内 deploy_publisher.ps1 -Light（有 Python 3.12 的机器即
-  // 全自动：clone/tarball → venv → init_db → 起进程 → 健康检查）。幂等：已健康跳过、
-  // 已装跳过 clone、端口在听跳过启动；30 分钟锁窗口防重复触发。
+  // Node bootstrap（0.1.23 摘除 Python）：引擎随宿主进程、apply 即初始化——
+  // 库缺失时执行包内 schema 建库（erp/mold 同款「首次安装即用」，零外部依赖）。
+  // 延后 5 秒避开宿主启动高峰；幂等：库已存在即跳过 DDL。
   ctx.effect(() => {
     const t = setTimeout(() => {
-      autopilot().catch((e) => console.error('[dsh-plugin-aipp] autopilot failed:', e && e.message))
+      try {
+        openDbIfExists()
+        console.info('[dsh-plugin-aipp] bootstrap done (home: ' + resolveHome() + ')')
+      } catch (e) {
+        console.error('[dsh-plugin-aipp] bootstrap failed:', e && e.message)
+      }
     }, 5000)
     return () => clearTimeout(t)
-  }, 'dsh-plugin-aipp: backend autopilot')
+  }, 'dsh-plugin-aipp: node bootstrap')
 
   // 同源路由（阶段 1 架构改造）：宿主 webServer 挂 /m10/* 发布域只读面 + 产物页 + SPA。
   // webServer 可能晚于本插件就绪（erp 同款）：ctx.inject 在可用时回调；缺失时仅降级
@@ -102,7 +104,7 @@ export function apply(ctx) {
       if (!svc || typeof svc.register !== 'function') return
       const db = openDbIfExists()
       const distDir = join(pkgRoot, 'web', 'dist')
-      const handler = wrapHandler(createRoutes({ db, distDir, prefix: ROUTE_PREFIX, home: backendHomeCandidates().find((c) => existsSync(join(c, 'data', 'm10agent.db'))) || '' }))
+      const handler = wrapHandler(createRoutes({ db, distDir, prefix: ROUTE_PREFIX, home: resolveHome() }))
       svc.register({ kind: 'prefix', path: ROUTE_PREFIX, handler })
       sameOriginRegistered = true
       console.info('[dsh-plugin-aipp] webServer route registered: ' + ROUTE_PREFIX + '/* (db: ' + (db ? 'attached' : 'missing') + ')')
@@ -129,17 +131,9 @@ export function apply(ctx) {
 }
 
 let _db = null
-function openDbIfExists() {
-  // 探测链与 autopilot 一致；库缺失返回 null（路由降级 SPA+health，发布面 503 化）
-  const home = backendHomeCandidates().find((c) => existsSync(join(c, 'data', 'm10agent.db')))
-  if (!home) return null
-  if (!_db) _db = openDb(join(home, 'data', 'm10agent.db'))
-  return _db
-}
-
-const AUTOPILOT_PORT = 8010
-const AUTOPILOT_LOCK_MS = 30 * 60 * 1000
-
+let _home = null
+// 同源引擎的库解析（0.1.23 摘除 Python 后的唯一定位链）：
+// 已有库的候选优先（env / marker / 历史部署目录），新库落包内 data/（随插件目录持久化）
 function backendHomeCandidates() {
   const list = []
   if (process.env.M10_PUBLISHER_HOME) list.push(process.env.M10_PUBLISHER_HOME)
@@ -149,69 +143,47 @@ function backendHomeCandidates() {
   }
   list.push(join(pkgRoot, 'M10-Publisher'), 'D:\\M10-Publisher',
     join(process.env.USERPROFILE || '', 'M10-Publisher'), 'C:\\M10-Publisher', 'E:\\M10-Publisher')
+  list.push(pkgRoot)
   return list.filter(Boolean)
 }
-
-async function backendHealthy() {
-  try {
-    const ctrl = new AbortController()
-    const t = setTimeout(() => ctrl.abort(), 2500)
-    const r = await fetch(`http://127.0.0.1:${AUTOPILOT_PORT}/health`, { signal: ctrl.signal, cache: 'no-store' })
-    clearTimeout(t)
-    const j = await r.json().catch(() => null)
-    return !!(j && j.status && j.db)
-  } catch { return false }
+function resolveHome() {
+  if (_home) return _home
+  const home = backendHomeCandidates().find((c) => existsSync(join(c, 'data', 'm10agent.db')))
+    || join(pkgRoot, 'data')
+  _home = home
+  return home
 }
-
-async function autopilot() {
-  if (await backendHealthy()) return
-  // 已有部署在跑（锁窗口内）→ 让它跑完，面板 deploying 轮询会收敛
-  const lock = join(pkgRoot, '.autopilot.lock')
-  try {
-    if (existsSync(lock) && Date.now() - Number(statSync(lock).mtimeMs) < AUTOPILOT_LOCK_MS) return
-  } catch { /* stat failed - proceed */ }
-  const home = backendHomeCandidates().find(
-    (c) => existsSync(join(c, 'backend', 'app', 'main.py')) && existsSync(join(c, '.venv', 'Scripts', 'python.exe')))
-  try { writeFileSync(lock, String(Date.now())) } catch { /* lock write failed */ }
-  let target
-  if (home) {
-    // 已装未起：Node 直接 spawn pythonw（stdio fd 提供有效 stdout/stderr——pythonw
-    // 无控制台时 sys.stderr=None，logging 首写即崩；detached+unref 脱离宿主生命周期）。
-    // 环境变量与 run_headless.cmd 逐项一致——缺 M10_ALLOW_DEV_JWT_SECRET 等会让
-    // config fail-fast 秒退（此前 pythonw「起不来」的真实根因）。
-    const pyw = join(home, '.venv', 'Scripts', 'pythonw.exe')
-    const backend = join(home, 'backend')
-    const out = openSync(join(backend, 'publisher.log'), 'a')
-    const env = Object.assign({}, process.env, {
-      APP_DB_KIND: 'sqlite',
-      APP_DB_PATH: join(home, 'data', 'm10agent.db'),
-      M10_ALLOW_DEV_JWT_SECRET: '1',
-      PYTHONIOENCODING: 'utf-8',
-      NO_PROXY: 'localhost,.localhost,127.0.0.1,127.0.0.0/8,::1',
-      M10_EXPORTS_DIR: join(home, 'work', 'exports'),
-    })
-    const child = spawn(pyw,
-      ['-X', 'utf8', '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(AUTOPILOT_PORT)],
-      { cwd: backend, detached: true, stdio: ['ignore', out, out], windowsHide: true, env })
-    child.unref()
-    console.info('[dsh-plugin-aipp] autopilot: pythonw launched (pid ' + child.pid + '), log: ' + join(backend, 'publisher.log'))
-    return
+// Node bootstrap（erp/mold 同款「引擎随包、apply 即初始化」）：库缺失时执行包内
+// schema/*.sql 建库（DDL 与 Python 迁移同源转换），warehouse 目录随之确保。
+function bootstrapDb() {
+  const home = resolveHome()
+  const dataDir = join(home, 'data')
+  mkdirSync(dataDir, { recursive: true })
+  const dbPath = join(dataDir, 'm10agent.db')
+  const schemaDir = join(pkgRoot, 'schema')
+  const db = openDb(dbPath)
+  if (existsSync(schemaDir)) {
+    const files = readdirSync(schemaDir).filter((f) => f.endsWith('.sql')).sort()
+    let applied = 0
+    for (const f of files) {
+      try { db.exec(readFileSync(join(schemaDir, f), 'utf8')); applied++ } catch { /* 方言/幂等跳过 */ }
+    }
+    console.info('[dsh-plugin-aipp] bootstrap: db ready at ' + dbPath + ' (schema applied: ' + applied + '/' + files.length + ')')
+  } else {
+    console.info('[dsh-plugin-aipp] bootstrap: db ready at ' + dbPath + ' (no schema dir; existing db assumed)')
   }
-  // 未安装：包内一键部署器（clone 90s 超时兜底 codeload → venv → init_db → 起进程）。
-  // 注：deploy_publisher.ps1 的 Write-Host 走信息流，不进 >> 重定向——部署进度看
-  // backend\publisher.log 与面板收敛，本日志只承担错误流。
-  const deploy = join(pkgRoot, 'scripts', 'deploy_publisher.ps1')
-  if (!existsSync(deploy)) { console.error('[dsh-plugin-aipp] autopilot: deploy_publisher.ps1 missing in package'); return }
-  console.info('[dsh-plugin-aipp] autopilot: backend not installed - deploying (light)')
-  const log = join(pkgRoot, '.autopilot.log')
-  const runner = join(pkgRoot, '.autopilot-run.ps1')
-  const q = (s) => s.replace(/'/g, "''")
-  writeFileSync(runner, `& '${q(deploy)}' >> '${q(log)}' 2>&1\n`)
-  const child = spawn('powershell.exe',
-    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', runner],
-    { detached: true, stdio: 'ignore', windowsHide: true })
-  child.unref()
-  console.info('[dsh-plugin-aipp] autopilot: worker launched (pid ' + child.pid + '), log: ' + log)
+  return db
+}
+function openDbIfExists() {
+  // 库缺失时 bootstrap 建库（零 Python 部署形态）；异常返回 null（路由降级 SPA+health）
+  if (_db) return _db
+  try {
+    _db = bootstrapDb()
+  } catch (e) {
+    console.error('[dsh-plugin-aipp] bootstrap failed:', e && e.message)
+    return null
+  }
+  return _db
 }
 
 export function describe() {

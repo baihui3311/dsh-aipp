@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.23 - 2026-12-11
+
+- feat(arch): **阶段 8 切流完成——零依赖独立部署包，Python 整体摘除**（对齐
+  dsh-erp/dsh-mold「装完即用」同级形态）：
+  1. **152 端点全量 Node 化**（管理写层九域 + kb 全生命周期 + dry-run/snapshot/
+     warehouse + 管理读层 52 端点）；契约收敛 **DIFF 0 / PASS 53**（超 52 基线）；
+     probe-all 152/152 零缺口；五套冒烟 119 断言全绿
+  2. **面板基址切流**：client.js PUBLISHER_URL 默认 `m10/`（宿主同源面，iframe/
+     探活/信标全落宿主 origin，零 CORS）；SPA api() 基址自适应（/m10 → /m10/api/v1，
+     8010 直开兼容保留）
+  3. **Python 摘除**：autopilot pythonw/deploy_publisher 链整体删除 → Node
+     bootstrap（apply 即初始化：包内 schema/ 73 个 DDL 建库，erp/mold 同款）；
+     cordis.patch 摘除 M10_MCP_ENTRY=python 回退与 Python env；launcher.mjs 退役
+  4. **零依赖包**：9 个运行时依赖 bundleDependencies 打进 tgz（node_modules
+     15548 文件随包，55MB）；pnpm --offline 离线安装实测 10.5s 零网络
+  5. **真机四层故障修复**（诊断日志逐层定位）：profile patch 的 aipp insert 行
+     被卸载重装清掉（本地 tgz 安装不自动合并 patch）→ 条目不进 boot graph；
+     preset 裸调未就绪服务；ctx.get('webServer') 形态错配；backendHome 笔误。
+     restart_web.ps1 新增幂等 patch 合并；插件关键路径全链日志
+- 真机验收（m10-web profile）：apply→preset→route 全链日志；宿主 3080 同源面
+  17 端点全 200；DSH 菜单/面板 iframe/画廊 7 发布物/数据源 3 卡片全渲染
+
 ## 0.1.22 - 2026-12-11
 
 - feat(arch): **架构改造**——对齐 dsh-erp/dsh-mold 的 node:sqlite 同源架构（六阶段，

@@ -12,7 +12,10 @@ window.__ModuleLoader__.load({
 		// 默认 8010：8000 是金蝶 K3Cloud ManageSite（创建/注册 管理中心）的默认端口，
 		// 装过金蝶的机器上会被 IIS 占用，面板里打开的就是金蝶安装向导而非发布台。
 		// 需要指向其它实例时，在宿主页面注入：window.__M10_PUBLISHER_URL__ = "http://127.0.0.1:8090/"
-		const PUBLISHER_URL = (window.__M10_PUBLISHER_URL__ || "http://127.0.0.1:8010/");
+		// 同源切流（0.1.23）：默认指向宿主 webServer 的同源面 /m10/*（Node 引擎随宿主
+		// 进程，零 Python）——PUBLISHER_URL 是相对路径，iframe/探活都落在宿主 origin 上；
+		// __M10_PUBLISHER_URL__ 仍可覆盖回独立 8010 形态（Python 共存部署）。
+		const PUBLISHER_URL = (window.__M10_PUBLISHER_URL__ || "m10/");
 		const inject = ["slots", "locale"];
 		function PanelIcon() {
 			return react.createElement("svg", { width: 18, height: 18, viewBox: "0 0 64 64", "aria-hidden": true },
