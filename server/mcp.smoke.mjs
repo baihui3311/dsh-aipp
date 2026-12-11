@@ -7,6 +7,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
+import * as fsMod2 from 'node:fs'
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)))
 const ddlDir = join(repo, 'scripts', 'ddl_sqlite')
@@ -145,8 +146,18 @@ const mdFile = join(tmp, 'note.md')
 writeFileSync(mdFile, '# 标题\n正文内容', 'utf8')
 const dr = await rpc(10, 'tools/call', { name: 'doc_read', arguments: { path: mdFile } })
 assert('doc_read md 全量支持', dr.result && JSON.parse(dr.result.content[0].text).has_more === false)
-const dx = await rpc(11, 'tools/call', { name: 'doc_read', arguments: { path: 'D:/x.pdf' } })
-assert('doc_read pdf 结构化 pending', dx.error && dx.error.message.includes('CapabilityPending'))
+// doc_read pdf 真实现（阶段 5）：手工最小 PDF → pdf-parse 提取文本
+const pdfFile = join(tmp, 'smoke.pdf')
+const pdfBytes = Buffer.from(
+  '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n' +
+  '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
+  '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n' +
+  '4 0 obj<</Length 46>>stream\nBT /F1 12 Tf 20 100 Td (SMOKE-TEXT-2026) Tj ET\nendstream\nendobj\n' +
+  '5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n' +
+  'trailer<</Root 1 0 R/Size 6>>\nstartxref\n0\n%%EOF', 'latin1')
+writeFileSync(pdfFile, pdfBytes)
+const dp = await rpc(11, 'tools/call', { name: 'doc_read', arguments: { path: pdfFile } })
+assert('doc_read pdf 真解析', dp.result && JSON.parse(dp.result.content[0].text).content.includes('SMOKE-TEXT'), dp.error ? dp.error.message : JSON.parse(dp.result.content[0].text).content.slice(0, 60))
 // api_sync 全链路：本地 http 源（page 分页 2 页 × 2 行）→ 落库断言
 const srcsrv = createServer((req, res) => {
   const u = new URL(req.url, 'http://x')
@@ -190,6 +201,15 @@ assert('kb_search 关键词命中', srch.result && JSON.parse(srch.result.conten
 // 同名替换：chunk 重置（doc_id 不变、chunk_count 不翻倍）
 const ingest2 = await rpc(32, 'tools/call', { name: 'kb_ingest', arguments: { title: '冒烟文档', file_text: '采购流程规定：先提交申请单，再走供应商对账，最后付款。'.repeat(40), filename: 'proc.md' } })
 assert('kb_ingest 同名替换 chunk 重置', JSON.parse(ingest2.result.content[0].text).doc_id === JSON.parse(ingest.result.content[0].text).doc_id)
+
+// report_export 四格式真实现（阶段 5）：html/xlsx/docx/pptx 落盘
+const xcols = [{ name: '物料' }, { name: '数量' }]
+const xrws = [['A', 1], ['B', 2]]
+for (const fmt of ['html', 'xlsx', 'docx', 'pptx']) {
+  const re = await rpc(40, 'tools/call', { name: 'report_export', arguments: { title: '冒烟报表', columns: xcols, rows: xrws, fmt } })
+  const out = re.result ? JSON.parse(re.result.content[0].text) : null
+  assert(`report_export ${fmt} 落盘`, out && out.file && fsMod2.existsSync(out.file), re.error ? re.error.message : 'no file')
+}
 
 // guard_check 预查
 const gc = await rpc(12, 'tools/call', { name: 'guard_check', arguments: { action: 'create', table_name: 'app_entry' } })

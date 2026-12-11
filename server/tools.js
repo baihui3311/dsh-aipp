@@ -383,7 +383,7 @@ export function implement(db, fsMod, opts = {}) {
     return { items, row_total: items.reduce((a, b) => a + b.rows, 0), hint: 'api_query(sql) 直接查这些表；api_sync(job_code) 现场刷新' }
   }
 
-  function dsQuery(args) {
+  async function dsQuery(args) {
     const sql = String(args.sql || '').trim()
     if (!sql.toLowerCase().startsWith('select')) { const e = new Error('ds_query 仅允许 SELECT（写操作走应用发布/guard 流程）'); e.http = 400; throw e }
     const ref = String(args.datasource || '').trim()
@@ -407,7 +407,11 @@ export function implement(db, fsMod, opts = {}) {
       const e = new Error('没有可用数据源（其余数据源均不可达：本机可能未安装 SQL Server ODBC 驱动，请安装 msodbcsql17/18 后到发布台『数据源』页重新测试）；API 落库数据请用 api_tables / api_query 查询'); e.http = 400; throw e
     }
     if (ds.type === 'api') { const e = new Error(`数据源 ${ds.code} 是 API 连接（无 SQL 面）：查落库数据请用 api_query 或 warehouse 数据源`); e.http = 400; throw e }
-    if (ds.type !== 'sqlite') PENDING(`ds_query on ${ds.type} datasource (multi-dialect rollout)`)
+    if (ds.type !== 'sqlite' && ds.type !== 'api') {
+      // 阶段 5：多方言取数（tedious/mysql2/postgres 纯 JS，随包分发）
+      const out = await (await import('./dialects.js')).queryDialect(ds, sql, Number(args.max_rows || 200))
+      return { columns: out.columns, rows: out.rows, row_count: out.rows.length, datasource: ds.name, datasource_code: ds.code }
+    }
     const out = warehouseQuery(sql, Number(args.max_rows || 200))
     return { columns: out.columns, rows: out.rows, row_count: out.row_count, datasource: ds.name, datasource_code: ds.code }
   }
@@ -547,25 +551,28 @@ export function implement(db, fsMod, opts = {}) {
     return { results: rows.map((r) => ({ id: Number(r.id), content: r.content, session_id: r.session_id != null ? Number(r.session_id) : null, created_at: isoOf(r.created_at), score: 0.35 })), mode: 'keyword-fallback' }
   }
 
-  function docRead(args) {
+  async function docRead(args) {
     const p = String(args.path || '')
-    if (!/\.(md|txt)$/i.test(p)) PENDING(`doc_read for ${p.split('.').pop()} files (stage 4/5)`)
-    const text = fsMod.readFileSync(p, 'utf8')
+    const ext = (p.split('.').pop() || '').toLowerCase()
+    let text
+    if (ext === 'md' || ext === 'txt') {
+      text = fsMod.readFileSync(p, 'utf8')
+    } else if (ext === 'pdf' || ext === 'docx' || ext === 'xlsx') {
+      text = await (await import('./parsers.js')).parseAny(ext, fsMod.readFileSync(p))
+    } else {
+      text = fsMod.readFileSync(p, 'utf8')   // 未知扩展按文本读（Python 版宽容口径）
+    }
     const offset = Number(args.offset || 0), limit = Number(args.limit || 4000)
     return { content: text.slice(offset, offset + limit), total: text.length, offset, has_more: offset + limit < text.length }
   }
 
-  function reportExport(args) {
+  async function reportExport(args) {
     const fmt = args.fmt || 'xlsx'
-    if (fmt !== 'html') PENDING(`report_export ${fmt} (stage 5)`)
     const workDir = join(home, 'work', 'exports')
-    fsMod.mkdirSync(workDir, { recursive: true })
     const cols = args.columns || [], rows = args.rows || []
-    const th = cols.map((c) => `<th>${escHtml(c.name || c)}</th>`).join('')
-    const tr = rows.map((r) => '<tr>' + r.map((v) => `<td>${escHtml(String(v ?? ''))}</td>`).join('') + '</tr>').join('')
-    const file = join(workDir, `${String(args.title || 'report').replace(/[\\/:*?"<>|]/g, '_')}-${Date.now()}.html`)
-    fsMod.writeFileSync(file, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escHtml(args.title)}</title><style>table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px 10px}</style></head><body><h2>${escHtml(args.title)}</h2><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></body></html>`)
-    return { file, fmt: 'html', rows: rows.length }
+    const exporters = (await import('./exporters.js'))
+    const out = await exporters.exportReport(fmt, String(args.title || 'report'), cols, rows, workDir)
+    return { file: out.file, fmt: out.fmt, rows: out.rows }
   }
 
   function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }

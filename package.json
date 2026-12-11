@@ -44,7 +44,17 @@
     "CHANGELOG.md",
     "README.md"
   ],
-  "dependencies": {},
+  "dependencies": {
+    "docx": "^9.16.2",
+    "exceljs": "^4.4.0",
+    "mammoth": "^1.13.1",
+    "mysql2": "^3.26.6",
+    "pdf-parse": "^2.4.5",
+    "postgres": "^4.3.0",
+    "pptxgenjs": "^4.0.1",
+    "tedious": "^20.4.4",
+    "xlsx": "^0.18.5"
+  },
   "dsh": {
     "bundle": {
       "patch": [
