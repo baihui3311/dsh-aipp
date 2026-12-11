@@ -65,8 +65,8 @@ export function createDatasource(db, body, dpapi) {
   if (!name) return err(400, 40001, 'name 不能为空')
   if (!code || !CODE_RE.test(code)) return err(400, 40001, '编码格式不合法（小写字母开头，小写字母/数字/_/-）')
   if (db.prepare('SELECT id FROM datasource WHERE tenant_id = 1 AND code = ?').get(code)) return err(400, 40001, '编码已存在')
-  const database = type === 'api' ? '' : (body.database == null ? '' : String(body.database))
-  if (type !== 'api' && !database) return err(400, 40001, 'SQL 类数据源 database 必填')
+  const database = type === 'api' || type === 'sqlite' ? '' : (body.database == null ? '' : String(body.database))
+  if (type !== 'api' && type !== 'sqlite' && !database) return err(400, 40001, 'SQL 类数据源 database 必填')
   const authType = body.auth_type || (type === 'api' ? 'none' : 'sql')
   const enc = dpapi.protect(Buffer.from(JSON.stringify({
     host: body.host, port: Number(body.port ?? (type === 'api' ? 0 : 1433)),

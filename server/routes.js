@@ -8,6 +8,11 @@ import { join } from 'node:path'
 import * as store from './store.js'
 import * as storeData from './store_data.js'
 import * as sw from './store_write.js'
+import * as sa from './store_admin.js'
+import * as so from './store_apiops.js'
+import * as sd from './store_dsadv.js'
+import * as skb from './store_kbw.js'
+import * as kbjs from './kb.js'
 import * as dpapiMod from './dpapi.js'
 import { isoZ } from './sqlite.js'
 import { implement as implFn } from './tools.js'
@@ -44,6 +49,30 @@ function spaIndex(distDir) {
   const f = join(distDir, 'index.html')
   if (!existsSync(f)) return err(404, 40401, 'SPA dist not found')
   return { status: 200, raw: readFileSync(f, 'utf8'), contentType: 'text/html; charset=utf-8', headers: { 'Cache-Control': 'no-cache' } }
+}
+
+// multipart/form-data 极简解包（kb 文档上传）：binary 往返保证字节安全
+function parseMultipart(req) {
+  const ct = (req.headers && req.headers['content-type']) || ''
+  const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(ct)
+  if (!m || req.body == null) return null
+  const boundary = '--' + (m[1] || m[2])
+  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.from(String(req.body), 'binary')
+  const parts = buf.toString('binary').split(boundary)
+  const out = { fields: {}, files: [] }
+  for (const part of parts) {
+    const headEnd = part.indexOf('\r\n\r\n')
+    if (headEnd < 0) continue
+    const head = part.slice(0, headEnd)
+    let body = part.slice(headEnd + 4)
+    if (body.endsWith('\r\n')) body = body.slice(0, -2)
+    const nameM = /name="([^"]+)"/i.exec(head)
+    const fileM = /filename="([^"]*)"/i.exec(head)
+    if (!nameM) continue
+    if (fileM) out.files.push({ name: nameM[1], filename: fileM[1], bytes: Buffer.from(body, 'binary') })
+    else out.fields[nameM[1]] = body
+  }
+  return out
 }
 
 // query: URLSearchParams 或普通对象；path: 去掉前缀后的路径（如 "/gallery"）
@@ -123,6 +152,7 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
 
     // ---- 数据面写层（阶段 7 续）：store_write.js 契约对齐 Python 管理面 ----
     const swr = (r) => (r && r.json && r.status ? r : ok(r))
+    const jbody = () => { try { return JSON.parse(req.body || '{}') } catch { return {} } }
     const wtry = (fn) => {
       try { return swr(fn()) }
       catch (e) { return err(e.http || 400, e.code || 40000, String((e && e.message) || e).slice(0, 200)) }
@@ -176,6 +206,166 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       if (m && method === 'POST' && m[3] === 'run') {
         return wtryAsync(() => writeImpl().api_sync({ job_id: Number(m[1]) }))
       }
+    }
+
+    // ---- api-connections 运维（warehouse/dry-run/snapshot）----
+    if (method === 'POST' && path === '/api/v1/api-connections/warehouse') return so.ensureWarehouse(db)
+    if (method === 'POST' && path === '/api/v1/api-connections/dry-run') return wtryAsync(() => so.dryRun(db, jbody()))
+    {
+      const m = path.match(/^\/api\/v1\/api-connections\/jobs\/(\d+)\/(dry-run|snapshot)$/)
+      if (m && method === 'POST' && m[2] === 'dry-run') return wtryAsync(() => so.dryRunJob(db, Number(m[1]), qp('max_preview')))
+      if (m && method === 'POST' && m[2] === 'snapshot') return wtry(() => so.makeSnapshot(db, home, Number(m[1]), jbody()))
+    }
+
+    // ---- sys/categories 写 ----
+    if (method === 'POST' && path === '/api/v1/sys/categories') return sa.createCategory(db, jbody())
+    {
+      const m = path.match(/^\/api\/v1\/sys\/categories\/(\d+)$/)
+      if (m && method === 'PUT') return sa.updateCategory(db, Number(m[1]), jbody())
+      if (m && method === 'DELETE') return sa.deleteCategory(db, Number(m[1]))
+    }
+
+    // ---- orgs 写 ----
+    if (method === 'POST' && path === '/api/v1/orgs') return sa.createOrg(db, jbody())
+    {
+      const m = path.match(/^\/api\/v1\/orgs\/(\d+)$/)
+      const mv = path.match(/^\/api\/v1\/orgs\/(\d+)\/(move|status)$/)
+      if (mv && method === 'PUT' && mv[2] === 'move') return sa.moveOrg(db, Number(mv[1]), jbody())
+      if (mv && method === 'PUT' && mv[2] === 'status') return sa.setOrgStatus(db, Number(mv[1]), jbody())
+      if (m && method === 'PUT') return sa.updateOrg(db, Number(m[1]), jbody())
+      if (m && method === 'DELETE') return sa.deleteOrg(db, Number(m[1]))
+    }
+
+    // ---- configs 写 ----
+    if (method === 'POST' && path === '/api/v1/configs') return sa.createConfig(db, jbody())
+    {
+      const m = path.match(/^\/api\/v1\/configs\/([^/]+)\/([^/]+)$/)
+      if (m && method === 'PUT') return sa.updateConfig(db, decodeURIComponent(m[1]), decodeURIComponent(m[2]), jbody())
+      if (m && method === 'DELETE') return sa.deleteConfig(db, decodeURIComponent(m[1]), decodeURIComponent(m[2]))
+    }
+
+    // ---- i18n 写 ----
+    if (method === 'PUT' && path === '/api/v1/i18n/entry') return sa.upsertI18n(db, jbody())
+    if (method === 'POST' && path === '/api/v1/i18n/seed') return sa.seedI18n()
+
+    // ---- memory 自助 ----
+    if (method === 'POST' && path === '/api/v1/memory/clear') return sa.clearMemory(db)
+    if (method === 'POST' && path === '/api/v1/memory/consolidate') return sa.consolidateMemory(db)
+    {
+      const m = path.match(/^\/api\/v1\/memory\/(\d+)$/)
+      if (m && method === 'DELETE') return sa.deleteMemory(db, Number(m[1]))
+    }
+
+    // ---- agents 写 ----
+    if (method === 'POST' && path === '/api/v1/agents') return sa.createAgent(db, jbody())
+    {
+      const m = path.match(/^\/api\/v1\/agents\/(\d+)$/)
+      const ma = path.match(/^\/api\/v1\/agents\/(\d+)\/(publish|offline)$/)
+      if (ma && method === 'POST' && ma[2] === 'publish') return sa.publishAgent(db, Number(ma[1]))
+      if (ma && method === 'POST' && ma[2] === 'offline') return sa.offlineAgent(db, Number(ma[1]))
+      if (m && method === 'PUT') return sa.updateAgent(db, Number(m[1]), jbody())
+    }
+
+    // ---- apps 写 ----
+    if (method === 'POST' && path === '/api/v1/apps') return sa.createApp(db, jbody())
+    {
+      const m = path.match(/^\/api\/v1\/apps\/(\d+)$/)
+      const ma = path.match(/^\/api\/v1\/apps\/(\d+)\/(publish|offline)$/)
+      if (ma && method === 'POST' && ma[2] === 'publish') return sa.publishApp(db, Number(ma[1]))
+      if (ma && method === 'POST' && ma[2] === 'offline') return sa.offlineApp(db, Number(ma[1]))
+      if (m && method === 'PUT') return sa.updateApp(db, Number(m[1]), jbody())
+    }
+
+    // ---- webapps 写 ----
+    if (method === 'POST' && path === '/api/v1/webapps') return sa.createWebapp(db, jbody())
+    {
+      const m = path.match(/^\/api\/v1\/webapps\/(\d+)$/)
+      if (m && method === 'PUT') return sa.updateWebapp(db, Number(m[1]), jbody())
+      if (m && method === 'DELETE') return sa.deleteWebapp(db, Number(m[1]))
+    }
+
+    // ---- webapp-refresh-tasks 写 ----
+    if (method === 'POST' && path === '/api/v1/webapp-refresh-tasks') return sa.createRefreshTask(db, jbody())
+    {
+      const m = path.match(/^\/api\/v1\/webapp-refresh-tasks\/(\d+)(\/run)?$/)
+      if (m && method === 'POST' && m[2] === '/run') return wtryAsync(() => sd.runRefreshTask(db, home, Number(m[1])))
+      if (m && method === 'PUT') return sa.updateRefreshTask(db, Number(m[1]), jbody())
+      if (m && method === 'DELETE') return sa.deleteRefreshTask(db, Number(m[1]))
+    }
+
+    // ---- discovery config ----
+    if (method === 'PUT' && path === '/api/v1/discovery/config') return sa.putDiscoveryConfig(db, jbody())
+
+    // ---- datasources 高级写（grants/views/templates/table-regs/preview）----
+    {
+      const dg = path.match(/^\/api\/v1\/datasources\/(\d+)\/grants(?:\/(\d+))?$/)
+      if (dg && method === 'POST') return sd.bindGrant(db, Number(dg[1]), jbody())
+      if (dg && method === 'DELETE') return sd.unbindGrant(db, Number(dg[1]), Number(dg[2]))
+      const dv = path.match(/^\/api\/v1\/datasources\/(\d+)\/views(?:\/(\d+)(\/preview)?)?$/)
+      if (dv && method === 'POST' && dv[3] === '/preview') return wtryAsync(() => sd.previewView(db, Number(dv[1]), Number(dv[2]), jbody()))
+      if (dv && method === 'POST') return sd.registerView(db, Number(dv[1]), jbody())
+      if (dv && method === 'DELETE') return sd.unregisterView(db, Number(dv[1]), Number(dv[2]))
+      if (method === 'POST' && /^\/api\/v1\/datasources\/\d+\/tables\/preview$/.test(path)) {
+        const dsId = Number(path.match(/^\/api\/v1\/datasources\/(\d+)\/tables\/preview$/)[1])
+        return wtryAsync(() => sd.previewTable(db, dsId, jbody()))
+      }
+      const tr = path.match(/^\/api\/v1\/datasources\/(\d+)\/table-regs$/)
+      if (tr && method === 'PUT') return sd.saveTableRegs(db, Number(tr[1]), jbody())
+      const tp = path.match(/^\/api\/v1\/datasources\/(\d+)\/templates(?:\/(\d+)(\/test)?)?$/)
+      if (tp && method === 'POST' && !tp[2]) return sd.createTemplate(db, Number(tp[1]), jbody())
+      if (tp && method === 'POST' && tp[3] === '/test') return wtryAsync(() => sd.testTemplate(db, Number(tp[1]), Number(tp[2]), jbody()))
+      if (tp && method === 'PUT') return sd.updateTemplate(db, Number(tp[1]), Number(tp[2]), jbody())
+      if (tp && method === 'DELETE') return sd.deleteTemplate(db, Number(tp[1]), Number(tp[2]))
+    }
+
+    // ---- kb 管理写 ----
+    if (method === 'POST' && path === '/api/v1/kb/search') {
+      const b = jbody()
+      return ok(kbjs.kbSearch(db, { query: b.query, base_ids: b.base_ids, top_k: b.top_k }))
+    }
+    if (method === 'POST' && path === '/api/v1/kb/bases') return skb.createBase(db, jbody())
+    {
+      const m = path.match(/^\/api\/v1\/kb\/bases\/(\d+)$/)
+      const mx = path.match(/^\/api\/v1\/kb\/bases\/(\d+)\/(restore|toggle|purge|docs|access|bindings)$/)
+      if (mx && method === 'POST' && mx[2] === 'restore') return skb.restoreBase(db, Number(mx[1]))
+      if (mx && method === 'POST' && mx[2] === 'toggle') return skb.toggleBase(db, Number(mx[1]), jbody())
+      if (mx && method === 'POST' && mx[2] === 'purge') return skb.purgeBase(db, home, Number(mx[1]))
+      if (mx && method === 'POST' && mx[2] === 'docs') {
+        const baseId = Number(mx[1])
+        const mp = parseMultipart(req)
+        if (mp && mp.files.length) {
+          const f = mp.files[0]
+          return wtryAsync(() => skb.ingestDoc(db, home, baseId, f.filename, f.bytes))
+        }
+        const b = jbody()
+        const bytes = b.content_base64 ? Buffer.from(String(b.content_base64), 'base64') : (b.content_text != null ? Buffer.from(String(b.content_text), 'utf8') : null)
+        if (!b.file_name || bytes == null) return err(400, 40001, 'multipart file 字段缺失（或 JSON 兜底 file_name + content_base64/content_text）')
+        return wtryAsync(() => skb.ingestDoc(db, home, baseId, b.file_name, bytes))
+      }
+      if (mx && method === 'POST' && mx[2] === 'access') return skb.setBaseAccess(db, Number(mx[1]), jbody())
+      if (mx && method === 'POST' && mx[2] === 'bindings') return skb.bindBase(db, Number(mx[1]), jbody())
+      const mb = path.match(/^\/api\/v1\/kb\/bases\/(\d+)\/bindings\/([^/]+)$/)
+      if (mb && method === 'DELETE') return skb.unbindBase(db, Number(mb[1]), decodeURIComponent(mb[2]))
+      if (m && method === 'PUT') return skb.updateBase(db, Number(m[1]), jbody())
+      if (m && method === 'DELETE') return skb.deleteBase(db, Number(m[1]))
+    }
+    {
+      const m = path.match(/^\/api\/v1\/kb\/docs\/(\d+)$/)
+      const mr = path.match(/^\/api\/v1\/kb\/docs\/(\d+)\/(reparse|access)$/)
+      if (mr && method === 'POST' && mr[2] === 'reparse') return wtryAsync(() => skb.reparseDoc(db, Number(mr[1])))
+      if (mr && method === 'PUT' && mr[2] === 'access') return skb.setDocAccess(db, Number(mr[1]), jbody())
+      if (m && method === 'DELETE') return skb.deleteDoc(db, Number(m[1]))
+    }
+    if (method === 'POST' && path === '/api/v1/kb/grants') return skb.addGrant(db, jbody())
+    {
+      const m = path.match(/^\/api\/v1\/kb\/grants\/(\d+)$/)
+      if (m && method === 'DELETE') return skb.revokeGrant(db, Number(m[1]))
+    }
+    if (method === 'POST' && path === '/api/v1/kb/folders') return skb.createFolder(db, jbody())
+    {
+      const m = path.match(/^\/api\/v1\/kb\/folders\/(\d+)$/)
+      if (m && method === 'PUT') return skb.updateFolder(db, Number(m[1]), jbody())
+      if (m && method === 'DELETE') return skb.deleteFolder(db, Number(m[1]))
     }
 
     // ---- 产物页（SPA 之外的同源产物面，与 main.py 三端点同形） ----
