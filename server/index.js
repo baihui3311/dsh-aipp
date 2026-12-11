@@ -88,12 +88,14 @@ export function apply(ctx) {
   }
   ctx.inject(['webServer'], (scope) => registerSameOrigin(scope))
   ctx.effect(() => {
+    // 轮询窗口 5 分钟：pnpm install 强制重发现（restart_web.ps1）后的 webServer
+    // 组装可达数分钟，60 秒窗口实测不够（2026-12-11 真机复发）；注册成功即清，幂等无害
     const t = setInterval(() => {
       if (sameOriginRegistered) { clearInterval(t); return }
       registerSameOrigin((ctx.get && ctx.get('webServer')) || null)
       if (sameOriginRegistered) clearInterval(t)
     }, 2000)
-    setTimeout(() => clearInterval(t), 60000)
+    setTimeout(() => clearInterval(t), 300000)
     return () => clearInterval(t)
   }, 'dsh-plugin-aipp: same-origin registration retry')
 }
