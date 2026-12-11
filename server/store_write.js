@@ -1,0 +1,190 @@
+// 数据面管理写层（阶段 7）：datasources / api-connections 的 CRUD 与作业管理。
+// 校验链对齐 Python datasource_service / api_sync_service；凭据 DPAPI 加密入库、
+// 永不回显；配置变更 → status 复位 untested；出参对齐 _conn_out / _job_out。
+import { join } from 'node:path'
+import { unprotect, protect } from './dpapi.js'
+import { DatabaseSync } from 'node:sqlite'
+
+const CODE_RE = /^[a-z][a-z0-9_-]{0,63}$/
+
+function ok(data) { return { status: 200, json: { code: 0, message: 'ok', data } } }
+function err(status, code, message) { return { status, json: { code, message, data: null } } }
+function writeAudit(db, action, target, detail) {
+  db.prepare('INSERT INTO audit_log (tenant_id, user_id, action, target, detail_json) VALUES (1, 1, ?, ?, ?)')
+    .run(action, target, JSON.stringify(detail))
+}
+function q(ident) { return '"' + String(ident).replace(/"/g, '""') + '"' }
+function tsNow() { return new Date().toISOString().slice(0, 19).replace('T', ' ') }
+
+function connExtras(ds) {
+  let extras = { headers: {}, insecure: false, table_prefix: '', write_mode: 'replace', empty_protect: true }
+  try {
+    const plain = JSON.parse(unprotect(Buffer.from(ds.conn_json_encrypted, 'base64')).toString('utf8'))
+    for (const k of Object.keys(extras)) if (k in plain) extras[k] = plain[k]
+  } catch { /* decrypt fail -> defaults（对齐 _conn_extras DpapiError 分支） */ }
+  return extras
+}
+
+function connOut(db, ds) {
+  const extras = connExtras(ds)
+  const jobs = db.prepare('SELECT * FROM api_sync_job WHERE tenant_id = 1 AND datasource_id = ? ORDER BY id').all(ds.id)
+  return {
+    id: Number(ds.id), name: ds.name, code: ds.code, base_url: ds.host,
+    auth_type: ds.auth_type, username: ds.username ?? null, status: ds.status,
+    last_test_at: ds.last_test_at ? String(ds.last_test_at).replace('T', ' ').slice(0, 19) : null,
+    last_test_reason: ds.last_test_reason ?? null, remark: ds.remark ?? null,
+    headers: extras.headers, insecure: !!extras.insecure,
+    table_prefix: extras.table_prefix || `api_${String(ds.code).replace(/[^A-Za-z0-9]/g, '_')}_`,
+    write_mode: extras.write_mode || 'replace', empty_protect: extras.empty_protect !== false,
+    created_at: ds.created_at ? String(ds.created_at).replace('T', ' ').slice(0, 19) : null,
+    updated_at: ds.updated_at ? String(ds.updated_at).replace('T', ' ').slice(0, 19) : null,
+    jobs: jobs.map((j) => ({
+      id: Number(j.id), code: j.code, name: j.name, path: j.path, method: j.method || 'GET',
+      target_table: j.target_table, enabled: !!j.enabled,
+      last_run_at: j.last_run_at ? String(j.last_run_at).replace('T', ' ').slice(0, 19) : null,
+      last_status: j.last_status ?? null, interval_minutes: Number(j.interval_minutes ?? 0),
+      rows: Number(j.last_rows || 0),
+    })),
+    job_count: jobs.length,
+    row_total: jobs.reduce((acc, j) => acc + Number(j.last_rows || 0), 0),
+  }
+}
+
+function openWh(home) { return new DatabaseSync(join(home, 'data', 'm10warehouse.db')) }
+
+// ---- datasources 写（对齐 create/update/delete_datasource）----
+export function createDatasource(db, body, dpapi) {
+  const code = String(body.code || '').trim()
+  const name = String(body.name || '').trim()
+  const type = body.type || 'mssql'
+  if (!name) return err(400, 40001, 'name 不能为空')
+  if (!code || !CODE_RE.test(code)) return err(400, 40001, '编码格式不合法（小写字母开头，小写字母/数字/_/-）')
+  if (db.prepare('SELECT id FROM datasource WHERE tenant_id = 1 AND code = ?').get(code)) return err(400, 40001, '编码已存在')
+  const database = type === 'api' ? null : (body.database == null ? null : String(body.database))
+  if (type !== 'api' && !database) return err(400, 40001, 'SQL 类数据源 database 必填')
+  const authType = body.auth_type || (type === 'api' ? 'none' : 'sql')
+  const enc = dpapi.protect(Buffer.from(JSON.stringify({
+    host: body.host, port: Number(body.port ?? (type === 'api' ? 0 : 1433)),
+    database, auth_type: authType, username: body.username ?? null, password: body.password ?? null,
+  }), 'utf8'))
+  // 动态列探测写入：ddl_sqlite 转换集与真实库（Python SQLAlchemy 建表）的
+  // 可空性/列集存在差异——按库实际列集生成 INSERT（缺失列走 DEFAULT）。
+  const cols = db.prepare('PRAGMA table_info(datasource)').all().map((c) => c.name)
+  const vals = {
+    code, name, type, host: String(body.host || ''),
+    port: Number(body.port ?? (type === 'api' ? 0 : 1433)), database_name: database,
+    auth_type: authType, username: body.username ?? null, conn_json_encrypted: enc,
+    readonly: type === 'api' ? 0 : 1, status: 'untested', remark: body.remark ?? null,
+    created_by: 1,
+  }
+  const names = cols.filter((c) => c in vals && vals[c] !== undefined)
+  db.prepare(`INSERT INTO datasource (${names.map((n) => '"' + n + '"').join(', ')}) VALUES (${names.map(() => '?').join(', ')})`)
+    .run(...names.map((n) => vals[n]))
+  const id = Number(db.prepare('SELECT id FROM datasource ORDER BY id DESC LIMIT 1').get().id)
+  writeAudit(db, 'datasource.create', `datasource:${code}`, { ds_id: id, code, name })
+  return { id }
+}
+
+export function updateDatasource(db, body, dpapi) {
+  const ds = db.prepare('SELECT * FROM datasource WHERE tenant_id = 1 AND id = ?').get(Number(body.id))
+  if (!ds) return err(404, 40401, '数据源不存在')
+  let conn = null
+  try { conn = JSON.parse(unprotect(Buffer.from(ds.conn_json_encrypted, 'base64')).toString('utf8')) } catch { conn = {} }
+  const sets = [], vals = [], changed = []
+  if (body.name != null) { sets.push('name = ?'); vals.push(String(body.name).slice(0, 64)); changed.push('name') }
+  if (body.host != null) { sets.push('host = ?'); vals.push(String(body.host)); changed.push('host'); conn.host = String(body.host) }
+  if (body.port != null) { sets.push('port = ?'); vals.push(Number(body.port)); changed.push('port'); conn.port = Number(body.port) }
+  if (body.database != null) { sets.push('database_name = ?'); vals.push(String(body.database)); changed.push('database'); conn.database = String(body.database) }
+  if (body.auth_type != null) { sets.push('auth_type = ?'); vals.push(String(body.auth_type)); changed.push('auth_type'); conn.auth_type = String(body.auth_type) }
+  if (body.username != null) { sets.push('username = ?'); vals.push(String(body.username)); changed.push('username'); conn.username = String(body.username) }
+  if (body.password) { conn.password = String(body.password); changed.push('password') }
+  if (body.remark != null) { sets.push('remark = ?'); vals.push(String(body.remark).slice(0, 200)); changed.push('remark') }
+  if (changed.length) {
+    sets.push('status = ?', 'last_test_at = NULL', 'last_test_reason = NULL',
+      'conn_json_encrypted = ?', 'updated_at = CURRENT_TIMESTAMP')
+    vals.push('untested', dpapi.protect(Buffer.from(JSON.stringify(conn), 'utf8')))
+    db.prepare(`UPDATE datasource SET ${sets.join(', ')} WHERE id = ?`).run(...vals, ds.id)
+    writeAudit(db, 'datasource.update', `datasource:${ds.code}`, { ds_id: ds.id, changed_fields: changed })
+  }
+  return { id: ds.id, changed_fields: changed }
+}
+
+export function deleteDatasource(db, id, force) {
+  const ds = db.prepare('SELECT * FROM datasource WHERE tenant_id = 1 AND id = ?').get(Number(id))
+  if (!ds) return err(404, 40401, '数据源不存在')
+  const views = Number(db.prepare('SELECT COUNT(*) AS n FROM datasource_view WHERE tenant_id = 1 AND datasource_id = ?').get(ds.id).n)
+  const jobs = Number(db.prepare('SELECT COUNT(*) AS n FROM api_sync_job WHERE tenant_id = 1 AND datasource_id = ?').get(ds.id).n)
+  if ((views || jobs) && !force) return err(400, 40902, `存在关联数据（视图 ${views} / 作业 ${jobs}），force=true 可强制删除`)
+  db.prepare('DELETE FROM datasource WHERE id = ?').run(ds.id)
+  writeAudit(db, 'datasource.delete', `datasource:${ds.code}`, { ds_id: ds.id, force: !!force })
+  return { id: Number(id), deleted: true }
+}
+
+export function datasourceTestWrite(db, dsId, dpapi) {
+  const ds = db.prepare('SELECT * FROM datasource WHERE tenant_id = 1 AND id = ?').get(Number(dsId))
+  if (!ds) return err(404, 40401, '数据源不存在')
+  if (ds.type === 'sqlite') {
+    const okFlag = existsSync0(ds.host || '')
+    db.prepare('UPDATE datasource SET status = ?, last_test_at = CURRENT_TIMESTAMP, last_test_reason = ? WHERE id = ?')
+      .run(okFlag ? 'connected' : 'error', okFlag ? 'ok' : 'db_denied', ds.id)
+    return { success: okFlag, latency_ms: 1, reason_code: okFlag ? null : 'db_denied' }
+  }
+  if (ds.type === 'api') {
+    const hasEnc = !!ds.conn_json_encrypted
+    return { success: hasEnc && ds.status === 'connected', latency_ms: 0, reason_code: ds.last_test_reason || (hasEnc ? null : 'not-configured') }
+  }
+  return { success: false, latency_ms: 0, reason_code: 'pending-node-dialect' }
+}
+
+// ---- api-connections 写 ----
+export function createApiConnection(db, body, dpapi) {
+  const code = String(body.code || '').trim()
+  const name = String(body.name || '').trim()
+  const baseUrl = String(body.base_url || '').trim().replace(/\/$/, '')
+  if (!name) return err(400, 40001, 'name 不能为空')
+  if (!code || !CODE_RE.test(code)) return err(400, 40001, '编码格式不合法（小写字母开头，小写字母/数字/_/-）')
+  if (db.prepare("SELECT id FROM datasource WHERE tenant_id = 1 AND type = 'api' AND code = ?").get(code)) return err(400, 40001, '编码已存在')
+  let pathname = ''
+  try { pathname = new URL(baseUrl).pathname } catch { return err(400, 40001, '接口地址不合法') }
+  if (pathname && pathname !== '/') return err(400, 40001, `Base URL 只能是协议+主机+端口，当前带了路径 ${pathname}；接口路径请填到同步作业的 path 字段`)
+  const authType = body.auth_type || 'none'
+  const tablePrefix = body.table_prefix || `api_${code}_`
+  const enc = dpapi.protect(Buffer.from(JSON.stringify({
+    host: baseUrl, port: 0, database: null, auth_type: authType,
+    username: body.username ?? null, password: body.password ?? null,
+    headers: body.headers || {}, insecure: !!body.insecure,
+    table_prefix: tablePrefix, write_mode: body.write_mode || 'replace', empty_protect: body.empty_protect !== false,
+  }), 'utf8'))
+  // 动态列探测写入（同 createDatasource）：ddl_sqlite 建表 database_name NOT NULL
+  // 与真实库（可空）存在差异，按库实际列集过滤出参列。
+  const cols = db.prepare('PRAGMA table_info(datasource)').all().map((c) => c.name)
+  const vals = { code, name, type: 'api', host: baseUrl.replace(/\/$/, ''), port: 0,
+    auth_type: authType, database_name: 'orders', username: body.username ?? null, conn_json_encrypted: enc,
+    readonly: 0, status: 'untested', remark: body.remark ?? null, created_by: 1 }
+  const names = cols.filter((c) => c in vals && vals[c] !== undefined)
+  db.prepare(`INSERT INTO datasource (${names.map((n) => '"' + n + '"').join(', ')}) VALUES (${names.map(() => '?').join(', ')})`)
+    .run(...names.map((n) => vals[n]))
+  const id = Number(db.prepare('SELECT id FROM datasource ORDER BY id DESC LIMIT 1').get().id)
+  writeAudit(db, 'api_conn.create', `datasource:${code}`, { id, code, name })
+  return { id }
+}
+
+export function updateApiConnection(db, dsId, body, dpapi) {
+  return updateDatasource(db, { id: dsId, ...body }, dpapi)
+}
+
+export function deleteApiConnection(db, home, dsId, force) {
+  const ds = db.prepare('SELECT * FROM datasource WHERE tenant_id = 1 AND id = ?').get(Number(dsId))
+  if (!ds) return err(404, 40401, 'API 连接不存在')
+  if (ds.type !== 'api') return err(400, 40001, '数据源不是 API 类型')
+  const jobs = db.prepare('SELECT id, target_table FROM api_sync_job WHERE tenant_id = 1 AND datasource_id = ?').all(ds.id)
+  if (jobs.length && !force) return err(400, 40902, `该连接下仍有 ${jobs.length} 个同步作业，force=true 可强制删除`)
+  const wh = new DatabaseSync(join(home, 'data', 'm10warehouse.db'))
+  try { for (const j of jobs) { try { wh.exec(`DROP TABLE IF EXISTS ${q0(j.target_table)}`) } catch { /* not created */ } } } finally { wh.close() }
+  db.prepare('DELETE FROM api_sync_job WHERE datasource_id = ?').run(ds.id)
+  db.prepare('DELETE FROM datasource WHERE id = ?').run(ds.id)
+  writeAudit(db, 'api_conn.delete', `datasource:${ds.code}`, { ds_id: ds.id, dropped: jobs.map((j) => j.target_table) })
+  return { id: Number(dsId), deleted: true, dropped_tables: jobs.map((j) => j.target_table) }
+}
+
+function q0(ident) { return '"' + String(ident).replace(/"/g, '""') + '"' }
