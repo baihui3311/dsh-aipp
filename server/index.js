@@ -9,7 +9,7 @@ const ROUTE_PREFIX = '/m10'   // 宿主 webServer 同源路由前缀（阶段 1 
 
 export const name = 'dsh-plugin-aipp'
 
-export const version = '0.1.29'
+export const version = '0.1.30'
 export const kind = 'publisher-companion'
 // 注入 agentPresets 服务：预设注册由声明式 bundle patch（presets/aipp-dsh-inventoryagent.patch.yml，
 // 0.1.11 及以前）迁移到这里的编程注册 —— 该声明式行的 name 字段是 @deepseek-ai/dsh-agent-preset，
