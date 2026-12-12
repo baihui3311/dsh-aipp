@@ -110,6 +110,15 @@
   .st-err{background:var(--err-bg);color:var(--err);} .st-warn{background:var(--warn-bg);color:var(--warn);}
   .dots{color:var(--label-3);letter-spacing:2px;font-weight:700;cursor:pointer;padding:0 4px;border:0;background:transparent;font-size:13px;}
   .tblcard{background:var(--bg);border-radius:16px;box-shadow:0 0 0 0.5px var(--line-2);overflow:hidden;}
+  /* 站内全屏预览层（P0-1 桌面端 Electron deny 弹窗的站内方案，2026-12-12） */
+  .m10-pv-mask{position:fixed;inset:0;background:rgba(10,12,16,.62);z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px;}
+  .m10-pv{background:var(--bg);border-radius:14px;width:min(1280px,96vw);height:min(920px,94vh);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 60px rgba(0,0,0,.35);}
+  .m10-pv-bar{flex:none;display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border-bottom:0.5px solid var(--line-2);background:var(--bg);}
+  .m10-pv-t{font-size:13.5px;font-weight:600;color:var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px;}
+  .m10-pv-u{flex:1;min-width:0;font-size:11.5px;color:var(--caption);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .m10-pv-b{flex:none;height:30px;min-width:30px;padding:0 10px;border-radius:9px;border:0.5px solid var(--line-2);background:transparent;color:var(--label);font-size:13px;cursor:pointer;}
+  .m10-pv-b:hover{background:var(--label);color:var(--platform);}
+  .m10-pv-f{flex:1;border:0;width:100%;background:#fff;}
   table.tbl{width:100%;border-collapse:collapse;font-size:12.5px;}
   table.tbl th{background:transparent;text-align:left;padding:9px 14px;font-weight:500;color:var(--caption);font-size:11.5px;border-bottom:0.5px solid var(--line-2);white-space:nowrap;}
   table.tbl td{padding:9px 14px;border-bottom:0.5px solid var(--line-1);color:var(--label-2);}
@@ -263,9 +272,56 @@ function goDashPublish(){ if(dshPost({type:'m10:new-session'})) toast(t('已切�
 // 前缀自适应（P0-1/P0-2 现场修复收进仓库）：同源挂载时产物页/兜底路由带 /m10 前缀
 function M10_BASE(){ return location.pathname.indexOf('/m10') === 0 ? '/m10' : ''; }
 function m10Url(p){ if(!p) return p; if(/^https?:/i.test(p) || p.indexOf('/m10/') === 0) return p; return M10_BASE() + p; }
+// 打开方式（P0-1 桌面端 Electron setWindowOpenHandler 对 window.open 一律 deny →
+// 静默无反应）：inner=站内全屏预览（默认，桌面端推荐）；external=系统浏览器新标签
+// （可能被拦）。用户可在「系统信息」页切换；localStorage 持久化。
+function M10_OPEN_MODE(){ try { return localStorage.getItem('m10pub.openMode') || 'inner'; } catch(e){ return 'inner'; } }
+function M10_SET_OPEN_MODE(m){
+  try { localStorage.setItem('m10pub.openMode', m); } catch(e){}
+  const el = document.getElementById('m10-openmode-flash');
+  if (el) el.textContent = t('已保存 · 刷新画廊后对新点击生效','Saved — applies to new clicks in the gallery');
+}
+function m10ExternalOpen(url){
+  const w = window.open(url, '_blank');
+  if(!w) toast(t('当前环境禁止弹出新窗口，已改用站内预览打开','Popup blocked — opened in-app preview instead'));
+  return !!w;
+}
+// 站内全屏预览层（2026-12-12 库存查询报告方案：不依赖任何弹窗能力）
+function m10PvEsc(e){ if(e.key === 'Escape') closeM10Preview(); }
+function closeM10Preview(){
+  const m = document.getElementById('m10-pv-mask'); if(m) m.remove();
+  document.removeEventListener('keydown', m10PvEsc);
+}
+function openEntryPreview(path, title){
+  const url = m10Url(path); if(!url) return;
+  closeM10Preview();
+  const mask = document.createElement('div');
+  mask.className = 'm10-pv-mask'; mask.id = 'm10-pv-mask';
+  mask.innerHTML = `
+    <div class="m10-pv" role="dialog" aria-label="${esc(title||'预览')}">
+      <div class="m10-pv-bar">
+        <span class="m10-pv-t">${esc(title||t('预览','Preview'))}</span>
+        <span class="m10-pv-u" title="${esc(url)}">${esc(url)}</span>
+        <button class="m10-pv-b" id="m10-pv-pop" title="${t('在新窗口打开','Open in new window')}">↗</button>
+        <button class="m10-pv-b" id="m10-pv-close" title="${t('关闭','Close')}">✕</button>
+      </div>
+      <iframe class="m10-pv-f" src="${esc(url)}" title="${esc(title||t('预览','Preview'))}"></iframe>
+    </div>`;
+  document.body.appendChild(mask);
+  mask.addEventListener('click', e => { if(e.target === mask) closeM10Preview(); });
+  mask.querySelector('#m10-pv-close').onclick = closeM10Preview;
+  mask.querySelector('#m10-pv-pop').onclick = () => m10ExternalOpen(url);
+  document.addEventListener('keydown', m10PvEsc);
+}
 function openEntryArt(id){
   const it = (G_ITEMS||[]).find(x=>x.id===id); if(!it) return;
-  window.open(m10Url(it.preview_url || ('/entry/'+it.id)), '_blank');
+  const target = m10Url(it.preview_url || ('/entry/'+it.id));
+  if(!it.preview_url){ toast(t('请在 DSH 会话中打开','Open it in a DSH session')); return; }
+  if(M10_OPEN_MODE() === 'external'){
+    if(!m10ExternalOpen(target)) openEntryPreview(it.preview_url, it.title || '');
+    return;
+  }
+  openEntryPreview(it.preview_url, it.title || '');
 }
 async function api(path, opt){
   // 基址自适应：/m10 同源挂载（DSH 面板 iframe）走 /m10/api/v1；8010 独立部署走 /api/v1
@@ -585,7 +641,7 @@ async function showDetail(id){
   </div>
   <div class="df">${e.kind==='agent'
     ? `<button class="btn info" style="flex:1" onclick="toast('${t("以 preset m10-* 直通打开 DSH 会话","Opens a DSH session via preset m10-*")}')">${t("在 DSH 中打开（预设直通）","Open in DSH (preset direct)")}</button>`
-    : `<button class="btn info" style="flex:1" onclick="window.open(m10Url('${e.preview_url}'), '_blank')">打开网页</button>`}
+    : `<button class="btn info" style="flex:1" onclick="openEntryPreview('${e.preview_url}', '${(e.display_name||'').replace(/'/g,'')}')">打开网页</button>`}
   <button class="btn outl" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove();editEntry(${e.id})">${t("编辑","Edit")}</button></div>`;
   document.body.appendChild(mask); document.body.appendChild(d);
   if (e.kind!=='agent'&&e.webapp_id) loadRefreshTasks(e.webapp_id);
@@ -1746,6 +1802,20 @@ async function vSystem(){
     </div>`;
   };
   document.getElementById('view').innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-content:start;">
+    <div class="kpi" style="padding:13px 15px;grid-column:1 / -1;">
+      <div class="k" style="display:flex;align-items:center;gap:7px;"><b style="color:var(--label);">${t('发布画廊 · 打开方式','Gallery · Open mode')}</b><span class="code" style="color:var(--caption);font-size:11px;">${t('作用于小程序 / 应用 / 数据大屏的「打开」按钮','Applies to the Open button of webapp / app / board cards')}</span></div>
+      <div style="display:flex;gap:10px;margin-top:9px;flex-wrap:wrap;">
+        <label style="display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:11px;border:0.5px solid var(--line-2);cursor:pointer;" onclick="M10_SET_OPEN_MODE('inner')">
+          <input type="radio" name="m10-openmode" ${M10_OPEN_MODE()==='inner'?'checked':''} onchange="M10_SET_OPEN_MODE('inner')">
+          <span style="font-size:13px;color:var(--label);"><b>${t('内部窗口（推荐）','In-app window (recommended)')}</b> — ${t('站内全屏预览层打开，不依赖弹窗能力；DSH 桌面端弹窗被宿主拦截，此模式必定可用','full-screen in-app preview; no popup capability needed — always works inside the DSH desktop shell')}</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:11px;border:0.5px solid var(--line-2);cursor:pointer;" onclick="M10_SET_OPEN_MODE('external')">
+          <input type="radio" name="m10-openmode" ${M10_OPEN_MODE()==='external'?'checked':''} onchange="M10_SET_OPEN_MODE('external')">
+          <span style="font-size:13px;color:var(--label);"><b>${t('外部窗口','External window')}</b> — ${t('系统默认浏览器新标签打开；DSH 桌面端可能拦截弹窗（被拦时自动回落内部窗口）','system browser new tab; the DSH desktop shell may block popups (auto-falls back to in-app preview)')}</span>
+        </label>
+      </div>
+      <div class="small" id="m10-openmode-flash" style="margin-top:8px;font-size:12px;color:var(--ds);"></div>
+    </div>
     ${entries.map(([k,v])=>`<div class="kpi"><div class="k">${esc(SYS_LBL()[k]||k)}</div><div class="v" style="font-size:14.5px;margin-top:6px;">${esc(v.value)}</div><div class="small code" style="margin-top:4px;color:var(--caption);font-size:11px;">${esc(v.detail||'')}</div></div>`).join('') ||
     '<div class="empty">' + t("system-info 接口未就绪","system-info API not ready") + '</div>'}
   </div>

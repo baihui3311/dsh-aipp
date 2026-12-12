@@ -190,6 +190,65 @@ export function webappPage(db, webappId) {
   const latest = webappLatest(db, webappId)
   const ts = (latest && latest.files && latest.files.data) || 'none'
   let inject = ''
+  // 平台工具条（2026-12-12：产物页 HTML 另存 + EXCEL 数据导出）——注入在 head 最前，
+  // 类名 m10-pub-* 与产物页面隔离；数据来自 M10_DATA_FILES（data 注入脚本之后可用）
+  inject += `<style id="m10-pub-tb-style">
+#m10-pub-tb{position:fixed;top:10px;right:10px;z-index:2147482000;display:flex;gap:6px;opacity:.45;transition:opacity .2s;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;}
+#m10-pub-tb:hover{opacity:1;}
+#m10-pub-tb button{height:26px;padding:0 10px;border-radius:8px;border:0.5px solid rgba(0,0,0,.18);background:rgba(255,255,255,.92);color:#1F2329;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;}
+#m10-pub-tb button:hover{background:#1F6FEB;color:#fff;border-color:#1F6FEB;}
+</style>`
+  inject += `<div id="m10-pub-tb" title="${'M10 发布台 · 产物工具'}">
+  <button onclick="m10PubSaveHtml()" title="把当前页面（含已渲染内容）另存为 HTML 文件">💾 ${'另存 HTML'}</button>
+  <button onclick="m10PubExportXls()" title="把数据快照导出为 Excel 文件（.xls）">📊 ${'导出 Excel'}</button>
+</div>
+<script>
+function m10PubSaveHtml(){
+  var html = '<!DOCTYPE html>\\n' + document.documentElement.outerHTML;
+  var name = (document.title || 'm10-webapp').replace(/[\\\\/:*?"<>|]/g, '_') + '.html';
+  var b = new Blob([html], { type: 'text/html;charset=utf-8' });
+  var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function m10PubExportXls(){
+  var D = (window.M10_DATA_FILES || {})['data'];
+  var raw = D && D.data;
+  var rows = null, cols = null;
+  if (raw && Array.isArray(raw.rows) && raw.rows.length && Array.isArray(raw.rows[0])) {   // {rows:[[...]]} 二维数组
+    rows = raw.rows;
+    var tbl = document.querySelector('table');
+    var th = tbl ? tbl.querySelectorAll('tr:first-child th, thead th') : [];
+    cols = th.length === (rows[0] || []).length ? [].map.call(th, function(x) { return x.textContent; }) : (raw.columns || rows[0].map(function(_, i) { return '列' + (i + 1); }));
+  } else if (raw && Array.isArray(raw.rows) && raw.rows.length && (raw.rows[0] instanceof Object)) {   // {rows:[{col:v}]} 对象数组
+    rows = raw.rows;
+    cols = Object.keys(rows[0]);
+  } else if (raw && Array.isArray(raw) && raw.length && (raw[0] instanceof Object) && !(raw[0] instanceof Array)) {
+    rows = raw; cols = Object.keys(raw[0]);                    // [{col:v},...] 对象数组
+  } else if (raw && !Array.isArray(raw) && (raw instanceof Object)) {
+    cols = Object.keys(raw); rows = [cols.map(function(k) { return raw[k]; })];   // 单对象
+  } else if (Array.isArray(raw)) { rows = raw.map(function(v) { return [v]; }); cols = ['值']; }
+  if (!rows || !rows.length) { alert('没有可导出的数据行（数据快照缺失或为空）'); return; }
+  var escX = function(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+  var xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
+    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+    '<Styles><Style ss:ID="h"><Font ss:Bold="1"/></Style></Styles>' +
+    '<Worksheet ss:Name="data"><Table>' +
+    '<Row>' + cols.map(function(c) { return '<Cell ss:StyleID="h"><Data ss:Type="String">' + escX(c) + '</Data></Cell>'; }).join('') + '</Row>' +
+    rows.map(function(r) {
+      var cells = (Array.isArray(r)) ? r : cols.map(function(c) { return r[c]; });
+      return '<Row>' + cells.map(function(v) {
+        var s = (v == null ? '' : String(v));
+        var isNum = /^-?\\d+(\\.\\d+)?$/.test(s);
+        return '<Cell><Data ss:Type="' + (isNum ? 'Number' : 'String') + '">' + escX(s) + '</Data></Cell>';
+      }).join('') + '</Row>';
+    }).join('') +
+    '</Table></Worksheet></Workbook>';
+  var b = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  var name = (document.title || 'm10-data').replace(/[\\\\/:*?"<>|]/g, '_') + '.xls';
+  var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+</script>`
   if (ts !== 'none') inject += `<script src="${m10Url(`/webapp/${webappId}/files/data`)}"></script>\n`
   inject += (
     `<script>(function p(){fetch('${m10Url("/webapp/" + webappId)}/latest').then(function(r){return r.json()})` +
