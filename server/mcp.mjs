@@ -21,8 +21,9 @@ const SERVER_INSTRUCTIONS = (
   '① 取数 ds_query(datasource_id 缺省=首个可用（非 error）数据源；datasource=\u0027warehouse\u0027 直接查 API 落库表，SELECT-only ≤200 行)；' +
   '② 本地文档 doc_read(path 绝对路径，md/txt 全量支持，offset 续读)；' +
   '③ 知识检索 kb_search(query, base_ids 缺省全部，关键词降级口径)；' +
-  '④ 发布产物 app_publish(kind: agent=传 prompt_preset；webapp/app/board=传 html 或 html_path（单文件 ≤2MB，大页面推荐路径入参），' +
-  'category_code 用 list_categories 查询匹配，匹配不上自动落未分类；可选 data/data_path=JSON 快照 ≤1MB 落数据文件)；' +
+  '④ 发布产物 app_publish(kind: agent=只传 prompt_preset（不支持 html/data）；webapp/app/board=传 html 或 html_path（单文件 ≤2MB，大页面推荐路径入参），' +
+  'category_code 用 list_categories 查询匹配（拼错会 400 并给候选；不传落未分类）；可选 data/data_path=JSON 快照 ≤1MB——落库形状：页面读 window.M10_DATA_FILES["data"] = {meta:{updatedAt,view,truncated,provenance}, data:<原快照>}，取行写 D.data.rows（二维数组按列序）)；' +
+  '刷新落库数据：先 api_tables() 看 job_code（支持 conn_code 过滤），再 api_sync(job_code)；' +
   '⑤ 交付 report_export(列+行 → html 落盘返回绝对路径，配 present 交付)；' +
   '⑥ 写操作自动过守闸（forbidden 拒绝；prompt 需带 confirm=true 重试），守闸前可 guard_check 预查。' +
   '维护用 app_list/app_update/app_unpublish。'

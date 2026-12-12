@@ -24,7 +24,7 @@ const S = (props, required) => ({ type: 'object', properties: props, required })
 
 export const TOOLS = [
   { name: 'list_categories', description: '列出发布台全部分类（code/name/条目计数），供发布时匹配目标分类', inputSchema: S({}, []) },
-  { name: 'app_publish', description: '发布智能体/小程序/应用/数据大屏到发布台（三写事务：内容+上架+日志）。kind=agent 时传 prompt_preset；其余传 html 或 html_path（大页面推荐路径），可选 data/data_path=数据快照（JSON ≤1MB，页面经 /latest+/files/data 动态消费）。写操作过守闸：prompt 档需带 confirm=true 重试', inputSchema: S({
+  { name: 'app_publish', description: '发布智能体/小程序/应用/数据大屏到发布台（三写事务：内容+上架+日志）。kind=agent 时传 prompt_preset；其余传 html 或 html_path（大页面推荐路径），可选 data/data_path=数据快照（JSON ≤1MB；页面读 M10_DATA_FILES["data"]={meta:{updatedAt,view,truncated,provenance}, data:<原快照>}，取行用 D.data.rows 二维数组）。写操作过守闸：prompt 档需带 confirm=true 重试', inputSchema: S({
     kind: { type: 'string', enum: ['agent', 'webapp', 'app', 'board'] },
     title: { type: 'string' },
     description: { type: 'string' },
@@ -117,8 +117,9 @@ function guardWrite(db, action, confirm) {
     const e = new Error(`该操作被守闸规则禁止（${action} app_entry）`); e.code = 40301; e.http = 403; throw e
   }
   if (decision === 'prompt' && !confirm) {
-    const e = new Error('该操作需用户确认（守闸 prompt 档）：请带 confirm=true 重试，或在发布台界面人工执行')
-    e.code = 40904; e.http = 409; throw e
+    // P3-1：文案明确「用户已明确要求发布时可直接 confirm=true」；结构化 retry_with 供调用方自动重试
+    const e = new Error('该操作需用户确认（守闸 prompt 档）：用户已明确要求发布时，带 confirm=true 重试；否则请到发布台界面人工执行')
+    e.code = 40904; e.http = 409; e.detail = { retry_with: { confirm: true } }; throw e
   }
 }
 
@@ -134,6 +135,11 @@ function resolveCategory(db, categoryCode) {
     let row = db.prepare('SELECT id FROM app_category WHERE tenant_id = 1 AND code = ?').get(categoryCode)
     if (!row) row = db.prepare('SELECT id FROM app_category WHERE tenant_id = 1 AND name LIKE ?').get('%' + categoryCode + '%')
     if (row) return Number(row.id)
+    // P3-2：传入的 code 匹配不到 → 明确 400（拼错静默落「未分类」难以发现）。
+    // 未传 category_code（undefined/null）仍走未分类回退。
+    const cands = db.prepare('SELECT code, name FROM app_category WHERE tenant_id = 1 AND enabled = 1 ORDER BY sort, id LIMIT 8').all()
+    const e = new Error(`分类 ${categoryCode} 不存在（传 code 或完整名称；未传此参数才是落「未分类」）。近似候选：${cands.map((c) => c.code).join(', ')}`)
+    e.http = 400; throw e
   }
   let fb = db.prepare('SELECT id FROM app_category WHERE tenant_id = 1 AND code = ?').get('none')
   if (!fb) {
@@ -186,6 +192,12 @@ function publishLog(db, entryId, action, actor, detail) {
 
 function entryOut(db, e) {
   const cat = db.prepare('SELECT name, code FROM app_category WHERE id = ?').get(e.category_id) || null
+  // P2-5：kind 缺省（种子行）与 agent 都回退 agent 表名——与 store.js 同口径
+  let agentName = null
+  if ((e.kind == null || e.kind === 'agent') && e.agent_code) {
+    const a = db.prepare('SELECT name FROM agent WHERE tenant_id = 1 AND code = ?').get(e.agent_code)
+    agentName = a ? a.name : null
+  }
   let dataFiles = []
   if (e.webapp_id != null) {
     const hasProv = db.prepare('PRAGMA table_info(webapp_file)').all().some((c) => c.name === 'provenance')
@@ -195,7 +207,7 @@ function entryOut(db, e) {
     dataFiles = rows.map((r) => ({ name: r.name, kind: r.kind, provenance: r.provenance || 'sample', updated_at: isoOf(r.updated_at) }))
   }
   return {
-    id: Number(e.id), kind: e.kind, title: e.display_name || '', description: e.description ?? null,
+    id: Number(e.id), kind: e.kind, title: e.display_name || agentName || '', description: e.description ?? null,
     category_id: Number(e.category_id), category: cat ? cat.name : '未分类', category_code: cat ? cat.code : 'none',
     status: e.publish_status, source: e.source,
     webapp_id: e.webapp_id != null ? Number(e.webapp_id) : null, agent_code: e.agent_code || null,
@@ -241,7 +253,8 @@ function resolveData(data, dataPath, fsMod) {
     if (!fsMod.existsSync(dataPath)) { const e = new Error('data_path 文件不存在：' + dataPath); e.http = 400; throw e }
     const st = fsMod.statSync(dataPath)
     if (st.size > DATA_MAX_BYTES) { const e = new Error(`data 文件超过 ${DATA_MAX_BYTES / 1000}KB 上限`); e.http = 400; throw e }
-    try { data = JSON.parse(fsMod.readFileSync(dataPath, 'utf8')) } catch (e2) { const err = new Error('data_path 不是合法 JSON：' + e2.message); err.http = 400; throw err }
+    // P2-2：Windows PowerShell 5 Set-Content 默认写 UTF-8 BOM——解析前剥除
+    try { data = JSON.parse(fsMod.readFileSync(dataPath, 'utf8').replace(/^\uFEFF/, '')) } catch (e2) { const err = new Error('data_path 不是合法 JSON：' + e2.message); err.http = 400; throw err }
   }
   return data
 }
@@ -265,6 +278,10 @@ export function implement(db, fsMod, opts = {}) {
     if (!KINDS.includes(kind)) { const e = new Error(`kind 仅支持 ${KINDS.join('/')}`); e.http = 400; throw e }
     const title = String(args.title || '').trim()
     if (!title) { const e = new Error('title 必填'); e.http = 400; throw e }
+    if (kind === 'agent' && (args.html != null || args.html_path != null || args.data != null || args.data_path != null)) {
+      const e = new Error('kind=agent 不支持 html/data：智能体请用 welcome_prompt / prompt_preset；页面类请用 webapp/app/board（P2-3）')
+      e.http = 400; throw e
+    }
     const html = resolveHtml(args.html ?? null, args.html_path ?? null, fsMod)
     const data = resolveData(args.data ?? null, args.data_path ?? null, fsMod)
     guardWrite(db, 'create', args.confirm != null ? !!args.confirm : CONFIRM_DEFAULT)
@@ -283,6 +300,12 @@ export function implement(db, fsMod, opts = {}) {
         db.prepare('UPDATE agent SET name = ?, status = ? WHERE id = ?').run(title, 'published', row.id)
       }
       agentCode = code
+      // P1-2：同名智能体同分类重复发布 → 友好 409（原生 UNIQUE 约束错误对调用方无指引）
+      const dup = db.prepare('SELECT id FROM app_entry WHERE tenant_id = 1 AND category_id = ? AND agent_code = ?').get(categoryId, agentCode)
+      if (dup) {
+        const e = new Error(`同名智能体已存在于该分类（条目 #${dup.id}）：请改用 app_update(entry_id=${dup.id}) 更新，或修改标题`)
+        e.http = 409; e.code = 40901; throw e
+      }
     } else {
       if (!(html || '').trim()) { const e = new Error('kind=webapp/app/board 须提供 html'); e.http = 400; throw e }
       webappId = nextWebapp(db, { title, description: args.description, html })
@@ -297,7 +320,13 @@ export function implement(db, fsMod, opts = {}) {
     const entryId = Number(db.prepare('SELECT id FROM app_entry ORDER BY id DESC LIMIT 1').get().id)
     publishLog(db, entryId, 'publish', ACTOR, { kind, category: args.category_code ?? null, title })
     writeAudit(db, 'publish.publish', `app:${entryId}`, { kind, title })
-    return { published: true, entry: entryOut(db, db.prepare('SELECT * FROM app_entry WHERE id = ?').get(entryId)), gallery_url: M10_MOUNT + '/', hint: '已在发布台画廊可见；可在 DSH 会话继续用 app_list/app_update 维护' }
+    // P3-3：发布回执带产物自检（页内渲染一次，不发网络请求）
+    const pageHtml = webappId != null ? db.prepare('SELECT html FROM webapp WHERE id = ?').get(webappId)?.html || '' : ''
+    const injectOk = webappId != null ? pageHtml.includes('/files/data') : null
+    return { published: true, entry: entryOut(db, db.prepare('SELECT * FROM app_entry WHERE id = ?').get(entryId)), gallery_url: M10_MOUNT + '/', hint: '已在发布台画廊可见；可在 DSH 会话继续用 app_list/app_update 维护',
+      page_bytes: webappId != null ? Buffer.byteLength(pageHtml, 'utf8') : null,
+      data_bytes: webappId != null && data != null ? Buffer.byteLength(JSON.stringify({ meta: {}, data }), 'utf8') : null,
+      inject_ok: injectOk }
   }
 
   function appUpdate(args) {
@@ -313,7 +342,15 @@ export function implement(db, fsMod, opts = {}) {
       if (e0.agent_code && !e0.agent_code.startsWith('webapp-')) db.prepare('UPDATE agent SET name = ? WHERE code = ?').run(changes.title, e0.agent_code)
     }
     if (args.description != null) db.prepare('UPDATE app_entry SET description = ? WHERE id = ?').run(args.description, e0.id)
-    if (args.category_code != null) { db.prepare('UPDATE app_entry SET category_id = ? WHERE id = ?').run(resolveCategory(db, args.category_code), e0.id); changes.category = args.category_code }
+    if (args.category_code != null) {
+      const cid = resolveCategory(db, args.category_code)
+      db.prepare('UPDATE app_entry SET category_id = ? WHERE id = ?').run(cid, e0.id)
+      // P2-4：同步 agent.category_code（双真相源对齐）
+      if (e0.agent_code && !String(e0.agent_code).startsWith('webapp-')) {
+        db.prepare('UPDATE agent SET category_code = ? WHERE tenant_id = 1 AND code = ?').run(args.category_code, e0.agent_code)
+      }
+      changes.category = args.category_code
+    }
     if (args.icon_svg != null) db.prepare('UPDATE app_entry SET icon_svg = ? WHERE id = ?').run(args.icon_svg, e0.id)
     if (args.sort != null) db.prepare('UPDATE app_entry SET sort = ? WHERE id = ?').run(Number(args.sort), e0.id)
     if (args.status === 'disabled' || args.status === 'offline') { db.prepare("UPDATE app_entry SET publish_status = 'offline' WHERE id = ?").run(e0.id); changes.status = 'offline' }
@@ -321,6 +358,10 @@ export function implement(db, fsMod, opts = {}) {
     if (html != null && e0.webapp_id != null) {
       db.prepare('UPDATE webapp SET html = ?, updated_at = ? WHERE id = ?').run(html, new Date().toISOString().slice(0, 19).replace('T', ' '), e0.webapp_id)
       changes.html = '重新发布快照'
+    } else if (html != null && e0.webapp_id == null) {
+      // P2-3：agent 条目无网页产物，html 更新静默丢弃 → 明确 400
+      const e = new Error('该条目没有网页产物（kind=agent），不支持 html/html_path 更新')
+      e.http = 400; throw e
     }
     if (data != null) {
       if (e0.webapp_id == null) { const e = new Error('kind=agent 无数据快照（data 仅适用于 webapp/app/board）'); e.http = 400; throw e }
@@ -365,7 +406,7 @@ export function implement(db, fsMod, opts = {}) {
     const conds = ['tenant_id = 1']; const params = []
     if (args.kind) { conds.push('kind = ?'); params.push(args.kind) }
     if (args.status) { conds.push('publish_status = ?'); params.push(args.status) }
-    if (args.q) { conds.push('display_name LIKE ?'); params.push('%' + args.q + '%') }
+    if (args.q) { conds.push('(display_name LIKE ? OR agent_code IN (SELECT code FROM agent WHERE tenant_id = 1 AND name LIKE ?))'); params.push('%' + args.q + '%', '%' + args.q + '%') }
     if (args.category) {
       const cat = db.prepare('SELECT id FROM app_category WHERE tenant_id = 1 AND code = ?').get(args.category)
       conds.push('category_id = ?'); params.push(cat ? cat.id : -1)
@@ -392,21 +433,35 @@ export function implement(db, fsMod, opts = {}) {
   }
 
   function apiTables(args) {
-    const connCode = args.conn_code || ''
+    // P1-1（2026-12-12 报告）：按工具描述补齐 job_code/列/同步状态；conn_code 过滤生效
+    const connCode = String(args.conn_code || '').trim()
     const wh = join(home, 'data', 'm10warehouse.db')
-    const fs = fsMod
     const items = []
-    if (fs.existsSync(wh)) {
-        const w = new DatabaseSync(wh, { readOnly: true })
+    if (fsMod.existsSync(wh)) {
+      const w = new DatabaseSync(wh, { readOnly: true })
       try {
         const tabs = w.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map((r) => r.name)
+        const jobs = db.prepare('SELECT id, code, target_table, datasource_id, last_run_at, last_status, last_rows FROM api_sync_job WHERE tenant_id = 1').all()
         for (const t of tabs) {
-          const n = w.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n
-          items.push({ table: t, rows: Number(n) })
+          const n = w.prepare(`SELECT COUNT(*) AS n FROM "${t.replace(/"/g, '""')}"`).get().n
+          const cols = w.prepare(`PRAGMA table_info("${t.replace(/"/g, '""')}")`).all().map((c) => c.name)
+          const job = jobs.find((j) => j.target_table === t) || null
+          const ds = job && job.datasource_id != null
+            ? db.prepare('SELECT code, name FROM datasource WHERE tenant_id = 1 AND id = ?').get(job.datasource_id)
+            : null
+          if (connCode && (!ds || ds.code !== connCode)) continue
+          items.push({
+            table: t, rows: Number(n), columns: cols.filter((c) => !c.startsWith('_m10_')).length,
+            job_id: job ? Number(job.id) : null, job_code: job ? job.code : null,
+            datasource_code: ds ? ds.code : null, conn_name: ds ? ds.name : null,
+            last_run_at: job ? isoOf(job.last_run_at) : null,
+            last_status: job ? job.last_status : null, last_rows: job ? job.last_rows : null,
+          })
         }
       } finally { w.close() }
     }
-    return { items, row_total: items.reduce((a, b) => a + b.rows, 0), hint: 'api_query(sql) 直接查这些表；api_sync(job_code) 现场刷新' }
+    return { items, row_total: items.reduce((a, b) => a + b.rows, 0),
+      hint: 'api_query(sql) 查数；api_sync(job_code=<上表 job_code>) 现场刷新' }
   }
 
   async function dsQuery(args) {

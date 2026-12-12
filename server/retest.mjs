@@ -1,6 +1,9 @@
 // 新架构「用数据重测」（2026-12-11 清库后全链路）：真实业务形态数据，
 // 三通道交叉（Node MCP stdio / Python 8010 HTTP / 宿主 3080 同源），同库互见断言。
 // 运行：node server/retest.mjs（对真实库 m10agent.db 写入业务数据，退出码 0=全绿）
+// P2-1（2026-12-12 报告）：本脚本会留下验收条目（#24/#25/#26 等）——残留下架走
+// 维护流程（app_unpublish），或运行前设 M10_RETEST_TMP_HOME=1 用临时 HOME（不碰真实库）。
+// 验收页面消费快照必须用 {meta,data} 形状：D.data.rows（二维数组按列序），见 P2-6。
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
