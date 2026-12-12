@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.24 - 2026-12-12
+
+- fix(tools): **当日第二份报告 11 项修复**（2×P1/6×P2/3×P3）：
+  1. **P1-1 api_tables/api_sync 自助刷新闭环**——api_tables 补 job_code/last_status/
+     columns/conn_name，conn_code 过滤生效（此前互相指路死循环，交付数据滞后 27h）
+  2. **P1-2 同名智能体重复发布** → 409 含条目号（原生 UNIQUE 约束错误直出）
+  3. **P2-1 验收残留治理**——#25 下架、#24 描述去「重测」、retest.mjs 头注说明
+  4. **P2-2 data_path 剥 UTF-8 BOM**（PowerShell 5 Set-Content 默认带 BOM）
+  5. **P2-3 agent + html/data 静默丢弃 → 400**（publish 入口 + update html 分支）
+  6. **P2-4 改分类同步 agent.category_code**（双真相源对齐）
+  7. **P2-5 MCP app_list 标题回退 agent 名**（P1-7 双实现漂移补齐）+ 按 agent 名搜索
+  8. **P2-6 MCP instructions/工具描述补快照形状** {meta,data} 与 D.data.rows 取法
+  9. **P3-1 守闸 40904 文案明确 retry_with**（语义不变）
+  10. **P3-2 分类 code 拼错 → 400 + 近似候选**（不再静默落未分类）
+  11. **P3-3 发布回执带产物自检**（page_bytes/data_bytes/inject_ok）
+- fix(data): **/api-connections/data 的 rows 对齐 Python 契约二维数组**——SPA 按
+  r[列索引] 解析，此前对象数组全解析成 undefined（「10 行但数据不显示」根因）
+- fix(data): 落库行数口径统一——Node apiSync 补写 last_rows；connOut 对历史 NULL
+  行回退 warehouse 实际 COUNT（真机：API 连接页「落库 10 行」与真值一致）
+- ui(spa): **API 数据表右侧数据窗口底部贴齐视口**——外层 flex stretch +
+  min-height calc(100vh-90px)，tblcard 弹性撑满（去 520px 写死）
+- fix(panel): main slot 注册对齐 mold/erp 形态——渲染函数直接 iframe（新宿主内核
+  下 hooks/generator 形态不再被调用，渲染空被 slot 边界吞掉）+ down 卡同源指引
+- 真机验证：API 连接/API 数据表两页真数据（1 连接/1 表/10 行/8.0KB）全渲染一致；
+  全套冒烟 110 断言全过
+
 ## 0.1.23 - 2026-12-11
 
 - feat(arch): **阶段 8 切流完成——零依赖独立部署包，Python 整体摘除**（对齐
