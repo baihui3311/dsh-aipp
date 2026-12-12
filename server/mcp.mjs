@@ -35,6 +35,8 @@ function error(id, code, message) { writeFrame({ jsonrpc: '2.0', id, error: { co
 function logLine(s) { try { appendFileSync(OUT_LOG, new Date().toISOString() + ' ' + s + '\n') } catch { /* best effort */ } }
 
 function backendHome() {
+  // 对齐 index.js resolveHome 语义（0.1.23 摘除 Python，P0-3 现场修复收进仓库）：
+  // 已有库优先（env/marker/历史部署），零 Python 形态库随包（pkgRoot 与 pkgRoot/data）
   const candidates = []
   if (process.env.M10_PUBLISHER_HOME) candidates.push(process.env.M10_PUBLISHER_HOME)
   const marker = join(pkgRoot, 'm10-publisher.home')
@@ -43,8 +45,8 @@ function backendHome() {
   }
   candidates.push(join(pkgRoot, 'M10-Publisher'), 'D:\\M10-Publisher',
     join(process.env.USERPROFILE || '', 'M10-Publisher'), 'C:\\M10-Publisher', 'E:\\M10-Publisher')
-  return candidates.filter(Boolean).find(
-    (c) => existsSync(join(c, 'backend', 'app', 'main.py')) && existsSync(join(c, '.venv', 'Scripts', 'python.exe')))
+  candidates.push(pkgRoot, join(pkgRoot, 'data'))
+  return candidates.filter(Boolean).find((c) => existsSync(join(c, 'data', 'm10agent.db')))
 }
 
 function typeOf(e) { return (e && e.constructor && e.constructor.name) || 'Error' }

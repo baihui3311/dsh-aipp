@@ -4,6 +4,12 @@ import { isoZ, fmtMD } from './sqlite.js'
 import fsMod from 'node:fs'
 import { join as joinPath } from 'node:path'
 
+// 宿主挂载前缀（P0-1/P0-2 现场修复收进仓库，2026-12-12 报告）：同源面挂在
+// /m10/* 下，preview_url 与产物页注入的 script/fetch 必须带前缀，否则新标签 404。
+// 覆盖：env M10_MOUNT_PREFIX（不写死）。
+const M10_MOUNT = process.env.M10_MOUNT_PREFIX ?? '/m10'
+const m10Url = (p) => (p ? (String(p).startsWith(M10_MOUNT + '/') ? p : M10_MOUNT + p) : p)
+
 const UNCATEGORIZED = 'none'
 
 function categoryOf(db, categoryId) {
@@ -34,7 +40,7 @@ function entryOut(db, e) {
   const cat = categoryOf(db, e.category_id)
   // 对齐 _entry_out：kind=agent 时 title 回退 agent 表 name（Agent JOIN）
   let agentName = null
-  if (e.kind === 'agent' && e.agent_code) {
+  if ((e.kind == null || e.kind === 'agent') && e.agent_code) {
     const a = db.prepare('SELECT name FROM agent WHERE tenant_id = 1 AND code = ?').get(e.agent_code)
     agentName = a ? a.name : null
   }
@@ -55,7 +61,7 @@ function entryOut(db, e) {
     icon_svg: e.icon_svg ?? null,
     sort: Number(e.sort ?? 0),
     published_at: isoZ(e.published_at),
-    preview_url: e.webapp_id != null ? `/webapp/${e.webapp_id}` : null,
+    preview_url: e.webapp_id != null ? m10Url(`/webapp/${e.webapp_id}`) : null,
     data_files: e.webapp_id != null ? filesBrief(db, e.webapp_id) : [],
   }
 }
@@ -184,9 +190,9 @@ export function webappPage(db, webappId) {
   const latest = webappLatest(db, webappId)
   const ts = (latest && latest.files && latest.files.data) || 'none'
   let inject = ''
-  if (ts !== 'none') inject += `<script src="/webapp/${webappId}/files/data"></script>\n`
+  if (ts !== 'none') inject += `<script src="${m10Url(`/webapp/${webappId}/files/data`)}"></script>\n`
   inject += (
-    `<script>(function p(){fetch("/webapp/${webappId}/latest").then(function(r){return r.json()})` +
+    `<script>(function p(){fetch('${m10Url("/webapp/" + webappId)}/latest').then(function(r){return r.json()})` +
     `.then(function(j){var t=((j.data||{}).files||{})["data"]||"none";` +
     `if(t!==_M10_TS_)location.reload();else setTimeout(p,30000)})` +
     `.catch(function(){setTimeout(p,30000)})})();</script>`
@@ -216,9 +222,9 @@ export function systemInfo(db, home = '') {
   } catch { /* detached db */ }
   return {
     应用库: { value: 'SQLite · WAL', detail: `${joinPath(home || '.', 'data', 'm10agent.db')} · ${sizeMb} MB · ${tableCount} 表 · busy_timeout=5000` },
-    版本: { value: '发布台 2.1.77（publisher）', detail: '源 2e83c2e · schema rev 075' },
+    版本: { value: '发布台 2.1.77（publisher）', detail: '源 2e83c2e · schema rev 062（发布域对齐）' },
     '嵌入模型': { value: '未就绪（降级关键词）', detail: 'models/bge-m3' },
-    'DSH 挂载': { value: 'stdio 由 DSH 宿主拉起', detail: 'serverName=m10 · 14 工具 + resources · timeout=300s' },
+    'DSH 挂载': { value: 'stdio 由 DSH 宿主拉起', detail: 'serverName=m10 · 17 工具 + resources · timeout=300s' },
     '数据源': { value: `${dsTotal} 个已配置`, detail: '连通状态见数据源页最近测试列' },
     'DPAPI': { value: '当前用户上下文', detail: 'init_db 与服务同为登录账户；换账户需重录口令' },
   }

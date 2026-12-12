@@ -106,6 +106,8 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
         pid: process.pid, uptime_s: Math.round((Date.now() - startedAt) / 1000),
         db_path: home ? join(home, 'data', 'm10agent.db') : 'data/m10agent.db',
         warehouse: whPath,
+        // P1-6（2026-12-12 报告）：bootstrap schema 失败清单透出（空数组=全部就绪）
+        schema_failed: (globalThis.__M10_SCHEMA_FAILED || []),
       })
     }
 

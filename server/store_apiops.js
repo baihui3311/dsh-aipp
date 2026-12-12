@@ -15,9 +15,9 @@ function writeAudit(db, action, target, detail) {
 export function ensureWarehouse(db) {
   const row = db.prepare("SELECT * FROM datasource WHERE tenant_id = 1 AND type = 'api' AND code = 'warehouse'").get()
   if (row) return ok({ id: Number(row.id), created: false, code: 'warehouse', type: row.type })
-  const enc = Buffer.from(JSON.stringify({ host: '', port: 0, database: null, auth_type: 'none', username: null, password: null, headers: {}, insecure: false, table_prefix: 'api_warehouse_', write_mode: 'replace', empty_protect: true }), 'utf8').toString('base64')
+  const enc = Buffer.from(JSON.stringify({ host: '', port: 0, database: null, auth_type: 'sql', username: null, password: null, headers: {}, insecure: false, table_prefix: 'api_warehouse_', write_mode: 'replace', empty_protect: true }), 'utf8').toString('base64')
   const cols = db.prepare('PRAGMA table_info(datasource)').all().map((c) => c.name)
-  const vals = { code: 'warehouse', name: 'Warehouse 兜底源', type: 'api', host: '', port: 0, auth_type: 'none', username: null, database_name: '', conn_json_encrypted: enc, readonly: 0, status: 'connected', remark: '内置 warehouse 兜底', created_by: 1 }
+  const vals = { code: 'warehouse', name: 'Warehouse 兜底源', type: 'api', host: '', port: 0, auth_type: 'sql', username: null, database_name: '', conn_json_encrypted: enc, readonly: 1, status: 'connected', remark: '内置 warehouse 兜底', created_by: 1 }
   const names = cols.filter((c) => c in vals && vals[c] !== undefined)
   db.prepare(`INSERT INTO datasource (${names.map((n) => '"' + n + '"').join(', ')}) VALUES (${names.map(() => '?').join(', ')})`).run(...names.map((n) => vals[n]))
   const id = Number(db.prepare('SELECT id FROM datasource ORDER BY id DESC LIMIT 1').get().id)

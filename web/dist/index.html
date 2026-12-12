@@ -260,9 +260,12 @@ function toast(t){ $toast.textContent=t; $toast.style.display='block'; clearTime
 const IN_DSH = (() => { try { return window.parent !== window; } catch(e){ return false; } })();
 function dshPost(msg){ if(!IN_DSH) return false; try { window.parent.postMessage(Object.assign({source:'m10-publisher'}, msg), '*'); return true; } catch(e){ return false; } }
 function goDashPublish(){ if(dshPost({type:'m10:new-session'})) toast(t('已切换到 DSH 新会话','Switched to a new DSH session')); else toast(t('在 DSH 会话中说「…发布到某分类」即可发布','In a DSH session say "… publish to <category>"')); }
+// 前缀自适应（P0-1/P0-2 现场修复收进仓库）：同源挂载时产物页/兜底路由带 /m10 前缀
+function M10_BASE(){ return location.pathname.indexOf('/m10') === 0 ? '/m10' : ''; }
+function m10Url(p){ if(!p) return p; if(/^https?:/i.test(p) || p.indexOf('/m10/') === 0) return p; return M10_BASE() + p; }
 function openEntryArt(id){
   const it = (G_ITEMS||[]).find(x=>x.id===id); if(!it) return;
-  window.open(it.preview_url || ('/entry/'+it.id), '_blank');
+  window.open(m10Url(it.preview_url || ('/entry/'+it.id)), '_blank');
 }
 async function api(path, opt){
   // 基址自适应：/m10 同源挂载（DSH 面板 iframe）走 /m10/api/v1；8010 独立部署走 /api/v1
@@ -582,7 +585,7 @@ async function showDetail(id){
   </div>
   <div class="df">${e.kind==='agent'
     ? `<button class="btn info" style="flex:1" onclick="toast('${t("以 preset m10-* 直通打开 DSH 会话","Opens a DSH session via preset m10-*")}')">${t("在 DSH 中打开（预设直通）","Open in DSH (preset direct)")}</button>`
-    : `<button class="btn info" style="flex:1" onclick="window.open('${e.preview_url}', '_blank')">打开网页</button>`}
+    : `<button class="btn info" style="flex:1" onclick="window.open(m10Url('${e.preview_url}'), '_blank')">打开网页</button>`}
   <button class="btn outl" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove();editEntry(${e.id})">${t("编辑","Edit")}</button></div>`;
   document.body.appendChild(mask); document.body.appendChild(d);
   if (e.kind!=='agent'&&e.webapp_id) loadRefreshTasks(e.webapp_id);

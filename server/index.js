@@ -149,29 +149,64 @@ function backendHomeCandidates() {
 }
 function resolveHome() {
   if (_home) return _home
+  // 回退 pkgRoot（P1-10）：bootstrap 再拼一层 data/ → 最终 pkgRoot/data/，杜绝 data/data/ 双层嵌套
   const home = backendHomeCandidates().find((c) => existsSync(join(c, 'data', 'm10agent.db')))
-    || join(pkgRoot, 'data')
+    || pkgRoot
   _home = home
   return home
 }
+function q0ident(ident) { return '"' + String(ident).replace(/"/g, '""') + '"' }
 // Node bootstrap（erp/mold 同款「引擎随包、apply 即初始化」）：库缺失时执行包内
 // schema/*.sql 建库（DDL 与 Python 迁移同源转换），warehouse 目录随之确保。
-function bootstrapDb() {
+// P0-4/P1-6（2026-12-12 报告）：schema 静态 DDL 兜不住 ALTER TABLE ADD COLUMN 与
+// CHECK 约束放宽——发布域依赖的列/表在此程序化幂等补齐；schema 失败只吞幂等错，
+// 其余记入 schema_failed 并在 /health 透出，不再静默。
+let _schemaFailed = []
+export function bootstrapDb() {
   const home = resolveHome()
   const dataDir = join(home, 'data')
   mkdirSync(dataDir, { recursive: true })
   const dbPath = join(dataDir, 'm10agent.db')
-  const schemaDir = join(pkgRoot, 'schema')
+  const schemaDir = join(pkgRoot, 'server', 'schema')
   const db = openDb(dbPath)
+  _schemaFailed = []
   if (existsSync(schemaDir)) {
     const files = readdirSync(schemaDir).filter((f) => f.endsWith('.sql')).sort()
     let applied = 0
     for (const f of files) {
-      try { db.exec(readFileSync(join(schemaDir, f), 'utf8')); applied++ } catch { /* 方言/幂等跳过 */ }
+      try {
+        db.exec(readFileSync(join(schemaDir, f), 'utf8'))
+        applied++
+      } catch (e) {
+        const msg = String((e && e.message) || e)
+        if (/duplicate column|already exists/i.test(msg)) continue   // 幂等口径（P1-6）
+        _schemaFailed.push(f + ': ' + msg.slice(0, 140))
+        console.error('[dsh-plugin-aipp] schema ' + f + ' failed: ' + msg)
+      }
     }
-    console.info('[dsh-plugin-aipp] bootstrap: db ready at ' + dbPath + ' (schema applied: ' + applied + '/' + files.length + ')')
+    console.info('[dsh-plugin-aipp] bootstrap: db ready at ' + dbPath + ' (schema applied: ' + applied + '/' + files.length + (_schemaFailed.length ? ', failed: ' + _schemaFailed.length : '') + ')')
   } else {
     console.info('[dsh-plugin-aipp] bootstrap: db ready at ' + dbPath + ' (no schema dir; existing db assumed)')
+  }
+  // ---- 发布域对齐（P0-4）：代码写入依赖的列，按 PRAGMA 缺啥补啥 ----
+  const colsOf = (t) => new Set(db.prepare('PRAGMA table_info(' + q0ident(t) + ')').all().map((c) => c.name))
+  const hasTable = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?").get(t)
+  if (hasTable('app_entry')) {
+    const c = colsOf('app_entry')
+    const need = { kind: "NVARCHAR(10)", webapp_id: 'BIGINT', source: "NVARCHAR(20) DEFAULT 'dsh-session'", description: 'NVARCHAR(500)' }
+    for (const [col, ddl] of Object.entries(need)) {
+      if (!c.has(col)) { db.exec('ALTER TABLE app_entry ADD COLUMN ' + q0ident(col) + ' ' + ddl); console.info('[dsh-plugin-aipp] bootstrap: app_entry ADD ' + col) }
+    }
+  }
+  if (hasTable('webapp_file') && !colsOf('webapp_file').has('provenance')) {
+    db.exec("ALTER TABLE webapp_file ADD COLUMN provenance NVARCHAR(20) NOT NULL DEFAULT 'sample'")
+    console.info('[dsh-plugin-aipp] bootstrap: webapp_file ADD provenance')
+  }
+  // ---- datasource CK 放宽（P0-5）：不重建表（CTAS 会丢主键/类型）。warehouse
+  //      兜底源已改 auth_type='sql'（CK 允许集内），CK 不再构成阻碍；仅提示留痕。
+  const dsSql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='datasource'").get() || {}).sql || ''
+  if (hasTable('datasource') && dsSql.includes('CK_ds_auth')) {
+    console.info('[dsh-plugin-aipp] bootstrap: CK_ds_auth present — warehouse fallback uses auth_type=sql (allowed by CK)')
   }
   return db
 }

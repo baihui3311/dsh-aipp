@@ -11,6 +11,10 @@ import { join } from 'node:path'
 import { unprotect } from './dpapi.js'
 import * as kbjs from './kb.js'
 
+// 宿主挂载前缀（P0-1 现场修复收进仓库，2026-12-12 报告）：preview_url 带前缀
+const M10_MOUNT = process.env.M10_MOUNT_PREFIX ?? '/m10'
+const m10Url = (p) => (p ? (String(p).startsWith(M10_MOUNT + '/') ? p : M10_MOUNT + p) : p)
+
 const PENDING = (what) => { const e = new Error('capability pending (node rollout stage 4/5): ' + what); e.pending = true; throw e }
 
 // ---------------------------------------------------------------------------
@@ -198,7 +202,7 @@ function entryOut(db, e) {
     welcome_prompt: e.welcome_prompt ?? null,
     preset_prompts: e.preset_prompts_json ? JSON.parse(e.preset_prompts_json) : [],
     icon_svg: e.icon_svg ?? null, sort: Number(e.sort ?? 0), published_at: isoOf(e.published_at),
-    preview_url: e.webapp_id != null ? `/webapp/${e.webapp_id}` : null, data_files: dataFiles,
+    preview_url: e.webapp_id != null ? m10Url(`/webapp/${e.webapp_id}`) : null, data_files: dataFiles,
   }
 }
 
@@ -293,7 +297,7 @@ export function implement(db, fsMod, opts = {}) {
     const entryId = Number(db.prepare('SELECT id FROM app_entry ORDER BY id DESC LIMIT 1').get().id)
     publishLog(db, entryId, 'publish', ACTOR, { kind, category: args.category_code ?? null, title })
     writeAudit(db, 'publish.publish', `app:${entryId}`, { kind, title })
-    return { published: true, entry: entryOut(db, db.prepare('SELECT * FROM app_entry WHERE id = ?').get(entryId)), gallery_url: 'http://127.0.0.1:8010/', hint: '已在发布台画廊可见；可在 DSH 会话继续用 app_list/app_update 维护' }
+    return { published: true, entry: entryOut(db, db.prepare('SELECT * FROM app_entry WHERE id = ?').get(entryId)), gallery_url: M10_MOUNT + '/', hint: '已在发布台画廊可见；可在 DSH 会话继续用 app_list/app_update 维护' }
   }
 
   function appUpdate(args) {
