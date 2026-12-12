@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.27 - 2026-12-12
+
+- fix(release): **GitHub 与 npm 一次对齐 + install.ps1 零 Python 前置分支**（决策报告
+  2026-12-12 方案 B/§4.4 合并发版）：
+  1. 回写 npm `0.1.26` 的历史（0.1.26 为 npm 侧补发版本：0.1.25 丢失
+     `scripts/deploy_publisher.ps1` 致包内 install.ps1 死链，npm 侧补回 files 恢复可走通）
+  2. **install.ps1 零 Python 前置分支**（方案 B，只插入不删代码）：Mode B 开头检测
+     包内 `server/mcp.mjs` + `server/schema/` 同时存在 → 提示「zero-Python build
+     detected / no backend deployment needed」→ exit 0——新用户不再被引导安装
+     ~300MB 用不上的 Python（0.1.23 起零 Python 化后的死代码路径拦截）
+  3. `deploy_publisher.ps1` 维持移出 files（install.ps1 原探测/部署分支保留为
+     Python 共存部署的后备路径，前置分支已拦截）
+- 验证：`check-version.mjs` 三处版本一致；package.json 无重复键；npm pack
+  --dry-run 与 files 白名单一致
+
+## 0.1.26 - 2026-12-12
+
+- fix(release): **0.1.25 丢失 `scripts/deploy_publisher.ps1` 致包内 install.ps1 死链**——
+  v0.1.25 去 merge 残留时把该脚本一并移出 files 白名单（意图是摘「零 Python 残留」，
+  方向正确），但 install.ps1 未同步修改，仍有 4 处依赖它，其中「未装后端 → 一键部署」
+  分支在 `Test-Path` 判空后直接 throw，新用户照 README 第 24 行安装必失败。
+  本轮补回 files（包文件数 105 → 106），把「完全卡死」恢复为「可走通」。（npm 侧补发）
+- known: install.ps1 的 Python 探测/部署路径在 0.1.23 零 Python 化后已成死代码，
+  正确修法是在 npm 包模式直接提示「无需部署，重启 DSH」，由 0.1.27 处理。
+
 ## 0.1.25 - 2026-12-12
 
 - fix(release): **package.json 去 merge 残留重复键**（version×2 / files 内

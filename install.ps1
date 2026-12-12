@@ -72,6 +72,21 @@ if (Test-Path (Join-Path $Root "scripts\local_install.ps1")) {
 # ----- Mode B: npm package (mounter only) -----
 Write-Host "[dsh-aipp] npm package mode (this package mounts DSH to a locally installed backend)."
 
+# 0.1.27 零 Python 前置分支（决策报告 2026-12-12 方案 B）：包内自带 Node 引擎与
+# schema，无需外部后端部署。判定依据：server/mcp.mjs（MCP stdio 入口）与
+# server/schema/（建库脚本）同时存在。老用户（已有 Python 后端 + marker）同样
+# 命中此分支——数据目录仍会由 backendHomeCandidates 找到并复用，只是无需再部署。
+$nodeEngine = Join-Path $Root "server\mcp.mjs"
+$schemaDir  = Join-Path $Root "server\schema"
+if ((Test-Path $nodeEngine) -and (Test-Path $schemaDir)) {
+  Write-Host "[dsh-aipp] zero-Python build detected (bundled Node engine + schema)."
+  Write-Host "[dsh-aipp] no backend deployment needed - nothing to install."
+  Write-Host "[dsh-aipp] next: fully restart the DSH desktop app."
+  Write-Host "[dsh-aipp]       the panel mounts itself; the database is created on first use."
+  Write-Host "[dsh-aipp] verify: new DSH session, say 'list categories' (list_categories tool)."
+  exit 0
+}
+
 # Probe chain mirrors cordis.patch.yml: M10_PUBLISHER_HOME -> marker file -> common dirs.
 # Backend-ready = backend\app\main.py AND .venv\Scripts\python.exe both exist.
 $candidates = @()
