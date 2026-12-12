@@ -112,12 +112,14 @@
   .tblcard{background:var(--bg);border-radius:16px;box-shadow:0 0 0 0.5px var(--line-2);overflow:hidden;}
   /* 站内全屏预览层（P0-1 桌面端 Electron deny 弹窗的站内方案，2026-12-12） */
   .m10-pv-mask{position:fixed;inset:0;background:rgba(10,12,16,.62);z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px;}
-  .m10-pv{background:var(--bg);border-radius:14px;width:min(1280px,96vw);height:min(920px,94vh);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 60px rgba(0,0,0,.35);}
+  .m10-pv{background:var(--bg);border-radius:14px;width:min(1280px,96vw);height:min(920px,94vh);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 60px rgba(0,0,0,.35);transition:width .18s,height .18s,border-radius .18s;}
+  .m10-pv.m10-pv-maxed{width:100%;height:100%;border-radius:0;box-shadow:none;}
   .m10-pv-bar{flex:none;display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border-bottom:0.5px solid var(--line-2);background:var(--bg);}
   .m10-pv-t{font-size:13.5px;font-weight:600;color:var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px;}
   .m10-pv-u{flex:1;min-width:0;font-size:11.5px;color:var(--caption);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .m10-pv-b{flex:none;height:30px;min-width:30px;padding:0 10px;border-radius:9px;border:0.5px solid var(--line-2);background:transparent;color:var(--label);font-size:13px;cursor:pointer;}
   .m10-pv-b:hover{background:var(--label);color:var(--platform);}
+  .m10-pv-inner{display:flex;flex-direction:column;width:100%;height:100%;}
   .m10-pv-f{flex:1;border:0;width:100%;background:#fff;}
   table.tbl{width:100%;border-collapse:collapse;font-size:12.5px;}
   table.tbl th{background:transparent;text-align:left;padding:9px 14px;font-weight:500;color:var(--caption);font-size:11.5px;border-bottom:0.5px solid var(--line-2);white-space:nowrap;}
@@ -298,16 +300,35 @@ function openEntryPreview(path, title){
   const mask = document.createElement('div');
   mask.className = 'm10-pv-mask'; mask.id = 'm10-pv-mask';
   mask.innerHTML = `
-    <div class="m10-pv" role="dialog" aria-label="${esc(title||'预览')}">
+    <div class="m10-pv" id="m10-pv-box" role="dialog" aria-label="${esc(title||'预览')}">
       <div class="m10-pv-bar">
         <span class="m10-pv-t">${esc(title||t('预览','Preview'))}</span>
         <span class="m10-pv-u" title="${esc(url)}">${esc(url)}</span>
+        <button class="m10-pv-b" id="m10-pv-max" title="${t('最大化 / 还原','Maximize / Restore')}">□</button>
         <button class="m10-pv-b" id="m10-pv-pop" title="${t('在新窗口打开','Open in new window')}">↗</button>
         <button class="m10-pv-b" id="m10-pv-close" title="${t('关闭','Close')}">✕</button>
       </div>
       <iframe class="m10-pv-f" src="${esc(url)}" title="${esc(title||t('预览','Preview'))}"></iframe>
     </div>`;
   document.body.appendChild(mask);
+  // 最大化 / 还原（右上角 □）：fixed 全屏方案——maxed 时顶栏/iframe 设 position:fixed
+  // 铺满视口（不受任何祖先约束）；restore 移除 fixed 恢复原位。同文档移动 iframe 不重载。
+  mask.querySelector('#m10-pv-max').onclick = function() {
+    const boxEl = document.getElementById('m10-pv-box');
+    const bar = boxEl.querySelector('.m10-pv-bar');
+    const frame = boxEl.querySelector('.m10-pv-f');
+    const maxed = boxEl.classList.toggle('m10-pv-maxed');
+    if (maxed) {
+      bar.setAttribute('style', 'position:fixed;top:0;left:0;right:0;z-index:2147483001;display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border-bottom:0.5px solid var(--line-2);background:var(--bg);');
+      frame.setAttribute('style', 'position:fixed;top:44px;left:0;right:0;bottom:0;z-index:2147483001;border:0;width:100%;height:calc(100vh - 44px);background:#fff;');
+      bar.querySelector('#m10-pv-max').textContent = '❐';
+      bar.querySelector('#m10-pv-max').title = t('还原','Restore');
+    } else {
+      bar.removeAttribute('style'); frame.removeAttribute('style');
+      bar.querySelector('#m10-pv-max').textContent = '□';
+      bar.querySelector('#m10-pv-max').title = t('最大化 / 还原','Maximize / Restore');
+    }
+  };
   mask.addEventListener('click', e => { if(e.target === mask) closeM10Preview(); });
   mask.querySelector('#m10-pv-close').onclick = closeM10Preview;
   mask.querySelector('#m10-pv-pop').onclick = () => m10ExternalOpen(url);
