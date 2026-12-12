@@ -154,9 +154,8 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
         return ok(writeImpl().app_update(body))
       }
       if (method === 'DELETE' && m) {
-        // 删除条目（快照按血缘保留）——对齐 publisher.py delete_entry
-        const e = store.deleteEntry(db, Number(m[1]))
-        return ok(e)
+        // 删除条目（快照按血缘保留）——复用 tools.js app_delete（三写事务+日志留痕）
+        return ok(writeImpl().app_delete({ entry_id: Number(m[1]) }))
       }
     }
     if (method === 'GET' && path === '/api/v1/publish-logs')
