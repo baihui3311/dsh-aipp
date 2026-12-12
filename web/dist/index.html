@@ -305,6 +305,7 @@ function openEntryPreview(path, title){
         <span class="m10-pv-t">${esc(title||t('预览','Preview'))}</span>
         <span class="m10-pv-u" title="${esc(url)}">${esc(url)}</span>
         <button class="m10-pv-b" id="m10-pv-max" title="${t('最大化 / 还原','Maximize / Restore')}">□</button>
+        <button class="m10-pv-b" id="m10-pv-ext" title="${t('通过外部程序打开（系统默认浏览器）','Open with external program (system default browser)')}">🌐</button>
         <button class="m10-pv-b" id="m10-pv-pop" title="${t('在新窗口打开','Open in new window')}">↗</button>
         <button class="m10-pv-b" id="m10-pv-close" title="${t('关闭','Close')}">✕</button>
       </div>
@@ -331,6 +332,10 @@ function openEntryPreview(path, title){
   };
   mask.addEventListener('click', e => { if(e.target === mask) closeM10Preview(); });
   mask.querySelector('#m10-pv-close').onclick = closeM10Preview;
+  // 🌐 外部程序打开：window.open 在桌面端被 Electron setWindowOpenHandler 处理——
+  // http/https 会走 shell.openExternal 交给系统默认程序（自动找本机打开程序）；
+  // 浏览器形态正常开新标签。返回 null（被拦）时提示已可用站内预览，非错误。
+  mask.querySelector('#m10-pv-ext').onclick = () => { window.open(url, '_blank'); };
   mask.querySelector('#m10-pv-pop').onclick = () => m10ExternalOpen(url);
   document.addEventListener('keydown', m10PvEsc);
 }
