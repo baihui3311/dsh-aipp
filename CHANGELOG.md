@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.28 - 2026-12-12
+
+- feat(spa+data): **打开方式可选（内部/外部窗口）+ 产物页 HTML 另存 / EXCEL 导出**：
+  1. **站内全屏预览层**（P0-1 桌面端 Electron deny 弹窗的站内方案收进 upstream）：
+     遮罩+顶栏+iframe，ESC/遮罩/✕ 三路关闭，不依赖任何弹窗能力
+  2. **打开方式设置卡**（系统信息页顶部）：内部窗口（默认，桌面端推荐）/ 外部窗口
+     （系统浏览器，被拦自动回落内部预览）；localStorage 持久化
+  3. **产物页平台工具条**（webappPage 合成层注入，m10-pub-* 前缀隔离）：
+     💾 另存 HTML（当前渲染态 outerHTML 下载）
+     📊 导出 Excel（SpreadsheetML .xls，rows 形状归一化：二维数组/对象数组/单对象/标量）
+  4. **右上角 □ 最大化 / ❐ 还原**：fixed 全屏方案（1920×996 铺满视口真机验证）
+- fix(panel): main slot 注册对齐 mold/erp 形态 + down 卡同源指引（桌面端 Electron
+  deny 弹窗下面板打不开的根因修复）
+- 真机验证：预览层五组件齐、最大化 1920×996 铺满、系统信息设置卡两选项、产物页
+  数据渲染与导出全通
+
 ## 0.1.27 - 2026-12-12
 
 - fix(release): **GitHub 与 npm 一次对齐 + install.ps1 零 Python 前置分支**（决策报告
