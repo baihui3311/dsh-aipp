@@ -825,7 +825,7 @@ async function pBatch(op){
 /* ---------- S05 分类与菜单（新增/编辑抽屉 + 失效/删除） ---------- */
 async function vTaxonomy(){
   head(t('分类与菜单','Categories & Menu'), t('新增 · 编辑（抽屉） · 失效 · 删除；有条目的分类拒删','Create / Edit (drawer) / Disable / Delete; delete blocked when items exist'),
-    '<button class="btn sm pri" onclick="txEdit()>'+t('+ 新增分类','+ New category')+'</button>');
+    '<button class="btn sm pri" onclick="txEdit()">'+t('+ 新增分类','+ New category')+'</button>');
   const v = document.getElementById('view');
   v.innerHTML = '<div id="t-body">'+Array.from({length:5},()=>'<div class="skel" style="height:34px;margin-bottom:7px"></div>').join('')+'</div>';
   const d = await api('/sys/categories'); CATS = d.items||[]; CATS.forEach(c=>catMap[c.code]=c.name);
