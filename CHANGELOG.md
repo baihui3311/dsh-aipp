@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.25 - 2026-12-12
+
+- fix(release): **package.json 去 merge 残留重复键**（version×2 / files 内
+  store_write.js×2 / deploy_publisher.ps1 残留）——市场安装器的严格 JSON 解析器
+  遇重复键直接拒装，致 v0.1.24 市场更新失败回退 0.1.23。同时摘除零 Python 残留
+  （deploy_publisher.ps1 出 files 清单）。离线安装实测 36s 通过。
+
 ## 0.1.24 - 2026-12-12
 
 - fix(tools): **当日第二份报告 11 项修复**（2×P1/6×P2/3×P3）：
