@@ -90,6 +90,31 @@ export function apply(ctx) {
     return () => clearTimeout(t)
   }, 'dsh-plugin-aipp: node bootstrap')
 
+  // 刷新任务自动调度（OP-1，2026-12-12 报告）：每 60s 扫描 enabled 且到点的
+  // webapp-refresh-task 执行（查询数据源→写 {meta,data} 快照）。防重入集合
+  // 保证同任务不并发；DSH 关闭即停（调度状态在表内，重启无损续跑）。
+  const refreshing = new Set()
+  ctx.effect(() => {
+    const timer = setInterval(() => {
+      try {
+        const db = openDbIfExists(); if (!db) return
+        const due = db.prepare('SELECT id FROM webapp_refresh_task WHERE tenant_id = 1 AND enabled = 1').all()
+          .filter(t => {
+            if (refreshing.has(t.id)) return false
+            if (!t.last_run_at) return true
+            return Date.now() >= new Date(String(t.last_run_at).replace(' ', 'T') + 'Z').getTime() + Number(t.interval_minutes || 60) * 60000
+          })
+        for (const t of due) {
+          refreshing.add(t.id)
+          import('./store_dsadv.js').then(m => m.runRefreshTask(db, resolveHome(), t.id))
+            .catch(e => console.error('[dsh-plugin-aipp] refresh task ' + t.id + ' failed:', e && e.message))
+            .finally(() => refreshing.delete(t.id))
+        }
+      } catch (e) { console.error('[dsh-plugin-aipp] refresh scheduler:', e && e.message) }
+    }, 60000)
+    return () => clearInterval(timer)
+  }, 'dsh-plugin-aipp: refresh-task scheduler')
+
   // 同源路由（阶段 1 架构改造）：宿主 webServer 挂 /m10/* 发布域只读面 + 产物页 + SPA。
   // webServer 可能晚于本插件就绪（erp 同款）：ctx.inject 在可用时回调；缺失时仅降级
   // （无同源面，面板 8010 链路不受影响）。
