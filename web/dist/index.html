@@ -1990,7 +1990,8 @@ async function palRender(q){
   palSel = 0; palItems = [];
   const ql = q.toLowerCase();
   // 屏目
-  const screens = NAV.filter(n=>n.id).map(n=>({name:(LANG==='en'?(n.en||n.name):n.name)})).filter(n=>!q||n.name.toLowerCase().includes(ql)).map(n=>({grp:t('屏目','Screens'), t:n.name, rt:t('跳转','Go'), run:()=>{palClose();go(n.id);}}));
+  /* 屏目：首个 map 必须保留 id——旧版只带 name，run 里 go(n.id) 恒 undefined → 点任何屏目都兜底跳画廊 */
+  const screens = NAV.filter(n=>n.id).map(n=>({id:n.id, name:(LANG==='en'?(n.en||n.name):n.name)})).filter(n=>!q||n.name.toLowerCase().includes(ql)).map(n=>({grp:t('屏目','Screens'), t:n.name, rt:t('跳转','Go'), run:()=>{palClose();go(n.id);}}));
   // 发布物（全量拉取 + 前端过滤；后端 q 按 code 过滤不匹配中文标题）
   let ents = [];
   try{
