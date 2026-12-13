@@ -361,6 +361,10 @@ function openEntryArt(id){
     if(!m10ExternalOpen(target)) openEntryPreview(it.preview_url, it.title || '');
     return;
   }
+  if(M10_OPEN_MODE() === 'dshtab' && IN_DSH){
+    // OP-9：DSH 内置浏览器标签（宿主桥 m10:open-url → sidebarRight.openTab）
+    if(dshPost({type:'m10:open-url', url:target})) return;
+  }
   openEntryPreview(it.preview_url, it.title || '');
 }
 async function api(path, opt){
@@ -1852,6 +1856,10 @@ async function vSystem(){
         <label style="display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:11px;border:0.5px solid var(--line-2);cursor:pointer;" onclick="M10_SET_OPEN_MODE('external')">
           <input type="radio" name="m10-openmode" ${M10_OPEN_MODE()==='external'?'checked':''} onchange="M10_SET_OPEN_MODE('external')">
           <span style="font-size:13px;color:var(--label);"><b>${t('外部窗口','External window')}</b> — ${t('系统默认浏览器新标签打开；DSH 桌面端可能拦截弹窗（被拦时自动回落内部窗口）','system browser new tab; the DSH desktop shell may block popups (auto-falls back to in-app preview)')}</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:11px;border:0.5px solid var(--line-2);cursor:pointer;" onclick="M10_SET_OPEN_MODE('dshtab')">
+          <input type="radio" name="m10-openmode" ${M10_OPEN_MODE()==='dshtab'?'checked':''} onchange="M10_SET_OPEN_MODE('dshtab')">
+          <span style="font-size:13px;color:var(--label);"><b>${t('DSH 内置浏览器标签','DSH built-in browser tab')}</b> — ${t('经宿主桥在 DSH 内新开浏览器标签（仅 DSH 桌面端 iframe 形态可用，其它形态自动回落内部窗口）','opens a browser tab inside DSH via the host bridge (desktop iframe only; falls back to in-app preview elsewhere)')}</span>
         </label>
       </div>
       <div class="small" id="m10-openmode-flash" style="margin-top:8px;font-size:12px;color:var(--ds);"></div>
