@@ -163,7 +163,9 @@
   html.dark .skel{background-image:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent);}
   @keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
   /* 命令面板 */
-  .palette{position:fixed;left:50%;top:14vh;transform:translateX(-50%);width:540px;max-width:92vw;background:var(--bg);border-radius:20px;z-index:80;box-shadow:0 0 0 0.5px var(--line-3),0 24px 64px rgba(0,0,0,.25);overflow:hidden;animation:pop .18s ease;}
+  /* 百分比定位：DSH 桌面 webview 下 vh/vw 会解析为 0（92vw→0 会把面板宽度塌成 0 = 打开但不可见） */
+  .palette{position:fixed;left:50%;top:14%;transform:translateX(-50%);width:540px;max-width:92%;background:var(--bg);border-radius:20px;z-index:80;box-shadow:0 0 0 0.5px var(--line-3),0 24px 64px rgba(0,0,0,.25);overflow:hidden;animation:palpop .18s ease;}
+  @keyframes palpop{from{transform:translateX(-50%) translateY(-10px);opacity:0}to{transform:translateX(-50%) translateY(0);opacity:1}}
   .palette .pin{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:0.5px solid var(--line-2);}
   .palette .pin input{flex:1;border:0;outline:none;background:transparent;font-size:14.5px;color:var(--label);font-family:var(--font);}
   .palette .pin kbd{font-size:10px;color:var(--caption);border:0.5px solid var(--line-3);border-radius:6px;padding:1px 6px;font-family:var(--code);}
@@ -439,7 +441,7 @@ let route = 'gallery';
 /* ---------- i18n 与多时区（Windows 风格时区表） ---------- */
 let LANG = localStorage.getItem('m10pub.lang') || 'zh';
 function t(zh, en){ return LANG === 'en' ? en : zh; }
-function setLang(l){ LANG = l; localStorage.setItem('m10pub.lang', l); renderFrame(); routeTo(route); }
+function setLang(l){ LANG = l; localStorage.setItem('m10pub.lang', l); routeTo(route, true); }
 const TZS = [
   { w: '(UTC-08:00) 洛杉矶', iana: 'America/Los_Angeles' },
   { w: '(UTC-07:00) 丹佛', iana: 'America/Denver' },
@@ -462,6 +464,14 @@ const TZS = [
 let TZ = localStorage.getItem('m10pub.tz') || 'Asia/Shanghai';
 function tzShort(){ try { const p = new Intl.DateTimeFormat('en', {timeZone:TZ, timeZoneName:'shortOffset'}).formatToParts(new Date()).find(x=>x.type==='timeZoneName'); return (p&&p.value)||TZ; } catch(e){ return TZ; } }
 function tzLabel(){ const m = TZS.find(z=>z.iana===TZ); return m ? m.w : (TZ + ' · ' + tzShort()); }
+function nowHM(tz){ try { return new Intl.DateTimeFormat('en-GB',{timeZone:tz||TZ,hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()); } catch(e){ return ''; } }
+function tzChipHTML(){ return `🌐 ${esc(tzLabel())}<span style="color:var(--caption);margin-left:6px;font-weight:400;">${nowHM()}</span>`; }
+/* 芯片与侧栏底部时钟每 15s 走一拍（元素不在场时静默跳过） */
+function tickTZ(){
+  const c=document.getElementById('tz-chip'); if(c) c.innerHTML=tzChipHTML();
+  const f=document.getElementById('foot-info'); if(f) f.innerHTML=`v2.0 · SQLite WAL · ${esc(tzShort())} · ${nowHM()}`;
+}
+setInterval(tickTZ, 15000);
 function fmtDT(s, withTime){
   if(!s) return '—';
   const d = new Date(s);
@@ -487,17 +497,19 @@ function fmtTime(s){
 }
 function tzMenu(ev){
   tzClose();
-  const m = document.createElement('div'); m.className = 'menu'; m.style.width = '300px';
-  m.style.top = (ev.clientY + 6) + 'px'; m.style.left = Math.max(8, ev.clientX - 170) + 'px';
+  const m = document.createElement('div'); m.className = 'menu'; m.style.width = '360px';
+  m.style.top = (ev.clientY + 6) + 'px'; m.style.left = Math.max(8, ev.clientX - 220) + 'px';
   const sys = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  const items = [`<div class="mi ${TZ===sys?'on':''}" onclick="setTZ('${sys}')">${esc(t('本机时区','System time zone'))} <span class="code" style="color:var(--caption)">${esc(sys)}</span></div>`]
-    .concat(TZS.map(z=>`<div class="mi ${TZ===z.iana?'on':''}" onclick="setTZ('${z.iana}')">${esc(z.w)}</div>`));
+  /* 每行右侧显示该时区此刻时间，选起来直观 */
+  const row = (on, js, labelHtml, tz) => `<div class="mi ${on?'on':''}" onclick="${js}"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${labelHtml}</span><span style="margin-left:auto;padding-left:8px;color:var(--caption);font-weight:400;">${nowHM(tz)}</span></div>`;
+  const items = [row(TZ===sys, "setTZ('"+sys+"')", esc(t('本机时区','System time zone'))+' <span class="code" style="color:var(--caption)">'+esc(sys)+'</span>', sys)]
+    .concat(TZS.map(z=>row(TZ===z.iana, "setTZ('"+z.iana+"')", esc(z.w), z.iana)));
   m.innerHTML = `<div style="padding:8px 11px 4px;font-size:11px;color:var(--caption);font-weight:600;">${esc(t('显示时区','Display time zone'))}</div>` + items.join('');
   document.body.appendChild(m);
   setTimeout(()=>document.addEventListener('click', tzClose, {once:true}),0);
 }
 function tzClose(){ document.querySelectorAll('.menu').forEach(x=>{ if(x.textContent.indexOf('UTC+')>-1 || x.textContent.indexOf('本机时区')>-1 || x.textContent.indexOf('System time zone')>-1) x.remove(); }); }
-function setTZ(z){ TZ = z; localStorage.setItem('m10pub.tz', z); routeTo(route); }
+function setTZ(z){ TZ = z; localStorage.setItem('m10pub.tz', z); routeTo(route, true); tickTZ(); }
 const gState = {cat:'all', kind:'all', q:'', expandAll:false};
 let G_ITEMS = [];
 const pState = {status:'', q:''};
@@ -512,15 +524,19 @@ async function loadCats(){
 
 /* ---------- 框架 + hash 路由（P1-②） ---------- */
 function renderFrame(){
+  /* 语言/主题/时区切换（RERENDER）：把旧 #view 节点整体搬进新框架——异步视图重写容器 id 时
+     落点仍在、旧内容原地保留到新数据就绪，不闪骨架屏；普通导航仍走全新空视图 */
+  const keepView = RERENDER ? document.getElementById('view') : null;
   $app.innerHTML = `
   <div class="side">
     <div class="logo"><span class="mark"><img src="data:image/png;base64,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" style="width:30px;height:30px;border-radius:8px;display:block;"></span><span><b>${LANG==='en'?'Work Publisher':'工作发布台'}</b><span class="en">${LANG==='en'?'M10 · WORK PUBLISHER':'PUBLISHER'}</span></span></div>
     <button class="newbtn" onclick="goDashPublish()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>去 DSH 发布</button>
     ${NAV.map(n=>n.cap ? `<div class="nav-cap">${LANG==='en'?(n.capEn||n.cap):n.cap}</div>` :
       `<div class="nav-item ${route===n.id?'active':''}" onclick="go('${n.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">${n.icon}</svg>${LANG==='en'?(n.en||n.name):n.name}</div>`).join('')}
-    <div class="nav-foot"><span class="okdot"></span><span id="foot-info">v2.0 · SQLite WAL · ${esc(tzShort())}</span></div>
+    <div class="nav-foot"><span class="okdot"></span><span id="foot-info">v2.0 · SQLite WAL · ${esc(tzShort())} · ${nowHM()}</span></div>
   </div>
   <div class="main"><div class="phead" id="phead"></div><div class="content" id="view"></div></div>`;
+  if(keepView){ const nv = document.getElementById('view'); if(nv && nv!==keepView) nv.parentNode.replaceChild(keepView, nv); }
 }
 function go(id){
   if(!VIEWS[id]) id='gallery';
@@ -545,10 +561,17 @@ new MutationObserver(()=>{
   clearTimeout(_titleTimer);
   _titleTimer = setTimeout(()=>{ try{ autoTitles(document.body); }catch(e){} }, 260);
 }).observe(document.body, {childList:true, subtree:true});
-function routeTo(id){
-  route=id; renderFrame();
-  VIEWS[id] ? VIEWS[id]() : (document.getElementById('view').innerHTML='<div class="empty">开发中</div>');
-  document.querySelector('.content').scrollTop = 0;
+let RERENDER = false;   /* 语言/主题/时区切换的同视图重渲染：跳过骨架屏、保留滚动位置（防界面跳动） */
+function routeTo(id, keepScroll){
+  const prev = keepScroll ? document.querySelector('.content') : null;
+  const y = prev ? prev.scrollTop : 0;
+  route=id; RERENDER = keepScroll===true; renderFrame();
+  const r = VIEWS[id] ? VIEWS[id]() : (document.getElementById('view').innerHTML='<div class="empty">开发中</div>');
+  Promise.resolve(r).catch(()=>{}).then(()=>{
+    RERENDER = false;
+    const c = document.querySelector('.content');
+    if(c) c.scrollTop = keepScroll===true ? y : 0;
+  });
 }
 window.addEventListener('hashchange', ()=>{
   const id = (location.hash||'').replace(/^#\//,'') || 'gallery';
@@ -560,14 +583,14 @@ function head(title, sub, acts=''){
     <button class="chip pill" onclick="toggleDark()" title="切换暗色/亮色">${dark?t('☀ 亮色','☀ Light'):t('☾ 暗色','☾ Dark')}</button>
     <button class="chip pill" onclick="openPalette()" title="命令面板">${t('搜索','Search')} <span class="kbd">Ctrl K</span></button>
     <button class="chip pill" onclick="toggleLang()" title="界面语言">${LANG==='en'?'中文':'EN'}</button>
-    <button class="chip pill" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;" onclick="tzMenu(event)" title="显示时区">🌐 ${esc(tzShort())}</button>
+    <button class="chip pill" id="tz-chip" style="max-width:420px;overflow:hidden;text-overflow:ellipsis;" onclick="tzMenu(event)" title="${esc(tzLabel()+' · '+nowHM())}">${tzChipHTML()}</button>
     <span class="pill st-ok" style="background:var(--ds-50);color:var(--ds);">${t('DSH 伴侣版 · 单用户','DSH Companion · Single-user')}</span><span class="uavatar">A</span></div>`;
 }
 function toggleLang(){ setLang(LANG === 'en' ? 'zh' : 'en'); }
 function toggleDark(){
   document.documentElement.classList.toggle('dark');
   localStorage.setItem('m10pub.theme', document.documentElement.classList.contains('dark')?'dark':'light');
-  routeTo(route);
+  routeTo(route, true);
 }
 
 /* ---------- S01 画廊 v2 ---------- */
@@ -577,7 +600,7 @@ function skeletonCards(n){
 async function vGallery(){
   head(t('发布画廊','Gallery'), t('由 DSH 会话生成，一键发布到这里','Generated in DSH sessions, publish in one click'));
   const v = document.getElementById('view');
-  v.innerHTML = `<div id="g-body"><div style="display:flex;gap:16px"><div class="catrail">${'<div class="skel" style="height:26px;margin-bottom:5px"></div>'.repeat(6)}</div><div style="flex:1"><div class="grid" style="margin-bottom:14px">${skeletonCards(4)}</div></div></div></div>`;
+  if(!RERENDER) v.innerHTML = `<div id="g-body"><div style="display:flex;gap:16px"><div class="catrail">${'<div class="skel" style="height:26px;margin-bottom:5px"></div>'.repeat(6)}</div><div style="flex:1"><div class="grid" style="margin-bottom:14px">${skeletonCards(4)}</div></div></div></div>`;
   if(!CATS.length) await loadCats();
   const data = await api('/gallery?category='+gState.cat+'&kind='+gState.kind+'&q=');   // q 前端过滤（服务端只匹配 code）
   const q = gState.q.trim().toLowerCase();
@@ -786,7 +809,7 @@ let pSel = new Set();
 async function vPublish(){
   head(t('发布管理','Publishing'), t('人工兜底：改分类 / 下架 / 删除','Manual fallback: recategorize / offline / delete'));
   const v = document.getElementById('view');
-  v.innerHTML = `<div id="p-body">${'<div class="skel" style="height:38px;margin-bottom:8px"></div>'.repeat(5)}</div>`;
+  if(!RERENDER) v.innerHTML = `<div id="p-body">${'<div class="skel" style="height:38px;margin-bottom:8px"></div>'.repeat(5)}</div>`;
   const data = await api('/publish-entries?kind=&status=&q='+encodeURIComponent(pState.q));
   const items = data.items||[];
   pSel = new Set([...pSel].filter(id=>items.some(i=>i.id===id)));
@@ -861,7 +884,7 @@ async function vTaxonomy(){
   head(t('分类与菜单','Categories & Menu'), t('新增 · 编辑（抽屉） · 失效 · 删除；有条目的分类拒删','Create / Edit (drawer) / Disable / Delete; delete blocked when items exist'),
     '<button class="btn sm pri" onclick="txEdit()">'+t('+ 新增分类','+ New category')+'</button>');
   const v = document.getElementById('view');
-  v.innerHTML = '<div id="t-body">'+Array.from({length:5},()=>'<div class="skel" style="height:34px;margin-bottom:7px"></div>').join('')+'</div>';
+  if(!RERENDER) v.innerHTML = '<div id="t-body">'+Array.from({length:5},()=>'<div class="skel" style="height:34px;margin-bottom:7px"></div>').join('')+'</div>';
   const d = await api('/sys/categories'); CATS = d.items||[]; CATS.forEach(c=>catMap[c.code]=c.name);
   const groups = {};
   CATS.forEach(c=>{ const g = c.group_code||t('未分组','Ungrouped'); (groups[g]=groups[g]||[]).push(c); });
@@ -943,7 +966,7 @@ async function txDel(id){
 async function vDatasources(){
   head(t('数据源','Data Sources'), t('口令 DPAPI（本机当前用户）加密——永不出 M10 侧','Passwords encrypted with Windows DPAPI (current user) — never leaves M10'), '<button class="btn sm pri" onclick="dsEdit()">'+t('+ 新建数据源','+ New data source')+'</button>');
   const v = document.getElementById('view');
-  v.innerHTML = '<div id="ds-body">'+Array.from({length:3},()=>'<div class="skel" style="height:76px;margin-bottom:10px"></div>').join('')+'</div>';
+  if(!RERENDER) v.innerHTML = '<div id="ds-body">'+Array.from({length:3},()=>'<div class="skel" style="height:76px;margin-bottom:10px"></div>').join('')+'</div>';
   const data = await api('/datasources');
   const cards = (data.items||[]).map(i=>{
     const st = i.last_test_reason==='ok'||i.status==='connected' ? '<span class="pill st-ok"><span class="dot" style="background:var(--ok)"></span>'+t('已连接','Connected')+'</span>'
@@ -1044,7 +1067,7 @@ async function vApiConn(){
   head(t('API 连接','API Connections'), t('配置服务器上的 API 地址 → 拉取 JSON → 落库到同一个本地 SQLite','Configure server APIs, pull JSON, land into one local SQLite'),
        '<button class="btn sm pri" onclick="connEdit()">'+t('+ 新建连接','+ New connection')+'</button>');
   const v = document.getElementById('view');
-  v.innerHTML = '<div id="ac-body">'+Array.from({length:3},()=>'<div class="skel" style="height:86px;margin-bottom:10px"></div>').join('')+'</div>';
+  if(!RERENDER) v.innerHTML = '<div id="ac-body">'+Array.from({length:3},()=>'<div class="skel" style="height:86px;margin-bottom:10px"></div>').join('')+'</div>';
   let data;
   try{ data = await api('/api-connections'); }
   catch(e){ document.getElementById('ac-body').innerHTML = '<div class="empty">'+esc(String(e.message||e))+'</div>'; return; }
@@ -1480,7 +1503,7 @@ async function vApiData(){
        +'<button class="btn sm ghost" onclick="apiSetAll(true)">'+t('全部折叠','Collapse all')+'</button>'
        +'<button class="btn sm ghost" onclick="apiSetAll(false)">'+t('全部展开','Expand all')+'</button>');
   const v = document.getElementById('view');
-  v.innerHTML = '<div class="skel" style="height:320px"></div>';
+  if(!RERENDER) v.innerHTML = '<div class="skel" style="height:320px"></div>';
   let data;
   try{ data = await api('/api-connections/tables'); }
   catch(e){ v.innerHTML = '<div class="empty">'+esc(e.message)+'</div>'; return; }
@@ -1596,7 +1619,7 @@ async function apiBrowse(table, page){
 async function vViews(){
   head('视图与模板','已注册安全视图 · 发布物查询白名单');
   const v = document.getElementById('view');
-  v.innerHTML = '<div id="vw-body">'+Array.from({length:4},()=>'<div class="skel" style="height:34px;margin-bottom:7px"></div>').join('')+'</div>';
+  if(!RERENDER) v.innerHTML = '<div id="vw-body">'+Array.from({length:4},()=>'<div class="skel" style="height:34px;margin-bottom:7px"></div>').join('')+'</div>';
   let data; try{ data = await api('/datasources/views'); }catch(e){ data={items:[]}; }
   const items = data.items || data || [];
   document.getElementById('vw-body').innerHTML = items.length ? `<div class="tblcard"><table class="tbl">
@@ -1615,7 +1638,7 @@ async function vKb(){
   head(t('知识库','Knowledge Base'), t('本地电脑文件夹链接 · 文件浏览 · 全文检索测试','Local folder links · file browse · full-text retrieval test'),
     '<button class="btn sm pri" onclick="kbEdit()">'+t('+ 新建知识库','+ New knowledge base')+'</button>');
   const v = document.getElementById('view');
-  v.innerHTML = '<div id="kb-body">'+Array.from({length:3},()=>'<div class="skel" style="height:76px;margin-bottom:10px"></div>').join('')+'</div>';
+  if(!RERENDER) v.innerHTML = '<div id="kb-body">'+Array.from({length:3},()=>'<div class="skel" style="height:76px;margin-bottom:10px"></div>').join('')+'</div>';
   const bases = await api('/kb/folders');
   const items = bases.items || [];
   if(!kbSel && items.length) kbSel = items.find(x=>x.enabled)?.id || items[0].id;
@@ -1775,7 +1798,7 @@ async function vStats(){
   head(t('统计大屏','Dashboard'), t('publish_log · tool_call_log · 知识库 · 系统健康（无 LLM 计量）','publish_log · tool_call_log · knowledge · system health (no LLM metering)'),
     '<button class="btn sm pri" onclick="document.getElementById(\'app\').requestFullscreen&&document.getElementById(\'app\').requestFullscreen()">' + t('全屏投影','Fullscreen cast') + '</button>');
   const v = document.getElementById('view');
-  v.innerHTML = '<div class="skel" style="height:220px;border-radius:20px"></div>';
+  if(!RERENDER) v.innerHTML = '<div class="skel" style="height:220px;border-radius:20px"></div>';
   let s = {}; try{ s = await api('/stats/dashboard'); }catch(e){ s={}; }
   const d = s.publish||{}; const tl = s.tools||{}; const k = s.knowledge||{};
   const daily = d.daily||[];
@@ -1820,7 +1843,7 @@ async function vStats(){
 async function vLogs(){
   head(t('日志','Logs'), t('发布日志一条动作一行 · 工具调用留痕','One action per line · tool calls traced'));
   const v = document.getElementById('view');
-  v.innerHTML = '<div id="lg-body">'+Array.from({length:6},()=>'<div class="skel" style="height:32px;margin-bottom:6px"></div>').join('')+'</div>';
+  if(!RERENDER) v.innerHTML = '<div id="lg-body">'+Array.from({length:6},()=>'<div class="skel" style="height:32px;margin-bottom:6px"></div>').join('')+'</div>';
   const data = await api('/publish-logs');
   const items = data.items||[];
   const rows = items.map(l=>`<tr>
@@ -1945,7 +1968,12 @@ async function openPalette(){
   palEl = document.createElement('div'); palEl.className='palette';
   palEl.innerHTML = `<div class="pin"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--caption)"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="pal-q" placeholder="${t('搜索发布物、屏目或动作…','Search items, screens or actions…')}" autocomplete="off"><kbd>Esc</kbd></div><div class="plist" id="pal-list"></div>`;
   document.body.appendChild(mask); document.body.appendChild(palEl);
-  const q = palEl.querySelector('#pal-q'); q.focus();
+  const q = palEl.querySelector('#pal-q');
+  /* DSH 桌面 webview：紧跟 DOM 插入的编程式 focus 会不吸附，键入落到别处 = 「搜索无反应」。
+     双段重试聚焦；面板内任意按下（不落在输入框上）一律阻止默认抢焦点；输入框被点时自然聚焦 */
+  try{ q.focus(); }catch(e){}
+  setTimeout(()=>{ try{ q.focus(); }catch(e){} }, 80);
+  palEl.addEventListener('mousedown', ev=>{ if(ev.target!==q) ev.preventDefault(); });
   const run = ()=>palRender(q.value.trim());
   q.oninput = run; run();
   q.onkeydown = (ev)=>{
@@ -1973,15 +2001,15 @@ async function palRender(q){
   }catch(e){}
   // 动作
   const acts = [
-    {grp:t('动作','Actions'), t:t('去 DSH 发布…','Publish via DSH…'), rt:t('复制提示词','Copy prompt'), run:()=>{palClose();copyText('生成一个库存周报小程序，发布到计划类');toast('示例指令已复制，粘贴到 DSH 会话');}},
-    {grp:'动作', t:'切换暗色 / 亮色主题', rt:'主题', run:()=>{palClose();toggleDark();}},
+    {grp:t('动作','Actions'), t:t('去 DSH 发布…','Publish via DSH…'), rt:t('复制提示词','Copy prompt'), run:()=>{palClose();copyText('生成一个库存周报小程序，发布到计划类');toast(t('示例指令已复制，粘贴到 DSH 会话','Example prompt copied — paste into a DSH session'));}},
+    {grp:t('动作','Actions'), t:t('切换暗色 / 亮色主题','Toggle dark / light theme'), rt:t('主题','Theme'), run:()=>{palClose();toggleDark();}},
   ].filter(a=>!q||a.t.toLowerCase().includes(ql));
   palItems = [...ents, ...screens, ...acts];
   palPaint(q);
 }
 function palPaint(q){
   const list = document.getElementById('pal-list'); if(!list) return;
-  if(!palItems.length){ list.innerHTML = `<div class="pempty">无匹配项${q?'：「'+esc(q)+'」':''}</div>`; return; }
+  if(!palItems.length){ list.innerHTML = `<div class="pempty">${t('无匹配项','No matches')}${q?'：「'+esc(q)+'」':''}</div>`; return; }
   if(palSel>=palItems.length) palSel = palItems.length-1;
   let html = '', lastGrp = '';
   palItems.forEach((it,i)=>{
@@ -1993,6 +2021,16 @@ function palPaint(q){
 document.addEventListener('keydown', ev=>{
   if((ev.ctrlKey||ev.metaKey) && (ev.key==='k'||ev.key==='K')){ ev.preventDefault(); openPalette(); }
   else if(ev.key==='Escape'){ palClose(); }
+  else if(palEl){
+    /* 面板开着但焦点落在输入框外（webview 焦点丢失兜底）：把按键转发给面板 */
+    const q = palEl.querySelector('#pal-q');
+    if(q && ev.target!==q && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.isComposing){
+      if(ev.key==='ArrowDown'){ ev.preventDefault(); palSel=Math.min(palSel+1, palItems.length-1); palPaint(); }
+      else if(ev.key==='ArrowUp'){ ev.preventDefault(); palSel=Math.max(palSel-1,0); palPaint(); }
+      else if(ev.key==='Enter'){ ev.preventDefault(); palItems[palSel] && palItems[palSel].run(); }
+      else if(ev.key && ev.key.length===1){ ev.preventDefault(); q.focus(); q.value+=ev.key; q.dispatchEvent(new Event('input',{bubbles:true})); }
+    }
+  }
 });
 
 const VIEWS = {
