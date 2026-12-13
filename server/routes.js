@@ -4,7 +4,7 @@
 // 未实现端点一律 501 {code:50100,...}（双轨期切流按阶段补齐，写端点随阶段 2 MCP 一起切）。
 import { existsSync, readFileSync, statSync, mkdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
-import { join } from 'node:path'
+import { join, resolve as pathResolve, isAbsolute as pathIsAbsolute } from 'node:path'
 import * as store from './store.js'
 import * as storeData from './store_data.js'
 import * as sw from './store_write.js'
@@ -161,6 +161,21 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
     if (method === 'GET' && path === '/api/v1/publish-logs')
       return ok(store.publishLogs(db, { action: qp('action'), actor: qp('actor'), page: qp('page') || 1, size: qp('size') || 50 }))
     if (method === 'GET' && path === '/api/v1/system-info') return ok(store.systemInfo(db, home))
+
+    // ---- exports 落盘（批次 C OP-2）：预览副本直接写工作区 exports 目录 ----
+    if (method === 'POST' && path === '/api/v1/exports/save') {
+      const body = JSON.parse(req.body || '{}')
+      if (!body.html || typeof body.html !== 'string') return err(400, 40001, 'html 必填（预览页 outerHTML 字符串）')
+      const expDir = process.env.M10_EXPORTS_DIR
+        ? (pathIsAbsolute(process.env.M10_EXPORTS_DIR) ? process.env.M10_EXPORTS_DIR : pathResolve(process.cwd(), process.env.M10_EXPORTS_DIR))
+        : (home ? join(home, 'work', 'exports') : join(process.cwd(), 'work', 'exports'))
+      mkdirSync(expDir, { recursive: true })
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
+      const safe = String(body.title || 'webapp').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60)
+      const file = join(expDir, safe + '-' + stamp + '.html')
+      writeFileSync(file, body.html, 'utf8')
+      return ok({ file, dir: expDir, bytes: Buffer.byteLength(body.html, 'utf8') })
+    }
 
     // ---- 数据面写层（阶段 7 续）：store_write.js 契约对齐 Python 管理面 ----
     const swr = (r) => (r && r.json && r.status ? r : ok(r))
