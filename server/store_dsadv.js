@@ -267,6 +267,7 @@ export async function testTemplate(db, dsId, tid, body) {
 }
 
 // ---- webapp-refresh run（对齐 webapp_refresh.py：成功 {ok:true,...}，失败恒 200 {ok:false}）----
+// 成功后把查询结果写入 webapp_file[data]（{meta,data} 形状），面板打开即得最新数据
 export async function runRefreshTask(db, home, taskId) {
   const t = db.prepare('SELECT * FROM webapp_refresh_task WHERE tenant_id = 1 AND id = ?').get(Number(taskId))
   if (!t) return err(404, 40401, '刷新任务不存在')
@@ -286,6 +287,14 @@ export async function runRefreshTask(db, home, taskId) {
       columns = r.columns; rows = r.rows
     }
     db.prepare("UPDATE webapp_refresh_task SET last_run_at = ?, last_status = 'ok', last_error = NULL WHERE id = ?").run(started, t.id)
+    // 数据快照落库：{meta,data} 形状写 webapp_file[data]（provenance 保持 api 语义——来自数据源实时查询）
+    try {
+      const payload = JSON.stringify({ meta: { updatedAt: started, view: t.sql.slice(0, 60), truncated: rows.length >= limit, provenance: 'api' }, data: { columns, rows } }).replace(/</g, '<\\/')
+      const content = 'window.M10_DATA_FILES = window.M10_DATA_FILES || {};\nwindow.M10_DATA_FILES["data"] = ' + payload + ';'
+      const exist = db.prepare("SELECT id FROM webapp_file WHERE tenant_id = 1 AND webapp_id = ? AND name = 'data'").get(t.webapp_id)
+      if (exist) db.prepare("UPDATE webapp_file SET content = ?, kind = 'data', updated_at = ? WHERE id = ?").run(content, started, exist.id)
+      else db.prepare("INSERT INTO webapp_file (tenant_id, webapp_id, name, kind, content, updated_at, provenance) VALUES (1, ?, 'data', 'data', ?, ?, 'api')").run(t.webapp_id, content, started)
+    } catch { /* webapp_file 表缺失（旧库）时跳过快照写入，不影响刷新状态 */ }
     return ok({ ok: true, rows, columns, updated_at: isoOf(started) })
   } catch (e) {
     db.prepare("UPDATE webapp_refresh_task SET last_run_at = ?, last_status = 'error', last_error = ? WHERE id = ?").run(started, String(e && e.message || e).slice(0, 200), t.id)

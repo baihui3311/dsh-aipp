@@ -102,7 +102,7 @@ async function queryPg(connInfo, sql, maxRows) {
 }
 
 export async function queryDialect(ds, sql, maxRows) {
-  const plain = unprotectMaybe(ds)
+  const plain = await unprotectMaybe(ds)
   const connInfo = JSON.parse(plain)
   if (ds.type === 'mssql') return queryMssql(connInfo, sql, maxRows)
   if (ds.type === 'mysql') return queryMysql(connInfo, sql, maxRows)
@@ -116,7 +116,7 @@ async function unprotectMaybe(ds) {
   if (!ds.conn_json_encrypted) { const e = new Error('数据源凭据缺失'); e.http = 400; throw e }
   try {
     const { unprotect } = await import('./dpapi.js')
-    return JSON.parse(unprotect(Buffer.from(String(ds.conn_json_encrypted), 'base64')).toString('utf8'))
+    return unprotect(Buffer.from(String(ds.conn_json_encrypted), "base64")).toString("utf8")
   } catch {
     const x = new Error('凭据解密失败（DPAPI 上下文不一致或密文损坏）'); x.http = 400; throw x
   }
