@@ -111,6 +111,16 @@ window.__ModuleLoader__.load({
 						} else if (d.type === "m10:open-app" && typeof d.prompt === "string" && d.prompt.trim()) {
 							backToConversation();
 							if (!startSession(d.prompt.trim())) console.error("[dsh-plugin-aipp] uiWorkspace 不可用，未能打开新会话");
+						} else if (d.type === "m10:open-url" && typeof d.url === "string" && d.url.trim()) {
+							// OP-9：DSH 内置浏览器标签打开（体验最原生，不出 DSH）；桥不可用降级系统浏览器
+							var opened = false;
+							try {
+								var layout = ctx.get("layout");
+								var sr = ctx.get("sidebarRight");
+								if (sr && typeof sr.openTab === "function") { sr.openTab("browser", { params: { url: d.url } }); opened = true; }
+								else if (layout && typeof layout.selectPanel === "function") { layout.selectPanel(null); }
+							} catch (e2) { console.error("[dsh-plugin-aipp] openTab 失败：", e2); }
+							if (!opened) { try { window.open(d.url, "_blank"); } catch (e3) {} }
 						}
 					} catch (e) {
 						console.error("[dsh-plugin-aipp] 发布台桥动作失败：", e);
