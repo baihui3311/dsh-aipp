@@ -1960,14 +1960,18 @@ async function vSystem(){
 }
 
 /* ---------- 命令面板 Ctrl+K ---------- */
-let palEl = null, palSel = 0, palItems = [];
-function palClose(){ if(palEl){palEl.remove();palEl=null;} }
+/* palMask 必须随面板一起回收：旧版只删面板，遮罩留在页面上挡住全部点击（关一次面板整页失灵） */
+let palEl = null, palMask = null, palSel = 0, palItems = [];
+function palClose(){
+  if(palEl){ palEl.remove(); palEl = null; }
+  if(palMask){ palMask.remove(); palMask = null; }
+}
 async function openPalette(){
   palClose();
-  const mask = document.createElement('div'); mask.className='mask'; mask.style.zIndex=70; mask.onclick=palClose;
+  palMask = document.createElement('div'); palMask.className='mask'; palMask.style.zIndex=70; palMask.onclick=palClose;
   palEl = document.createElement('div'); palEl.className='palette';
   palEl.innerHTML = `<div class="pin"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--caption)"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="pal-q" placeholder="${t('搜索发布物、屏目或动作…','Search items, screens or actions…')}" autocomplete="off"><kbd>Esc</kbd></div><div class="plist" id="pal-list"></div>`;
-  document.body.appendChild(mask); document.body.appendChild(palEl);
+  document.body.appendChild(palMask); document.body.appendChild(palEl);
   const q = palEl.querySelector('#pal-q');
   /* DSH 桌面 webview：紧跟 DOM 插入的编程式 focus 会不吸附，键入落到别处 = 「搜索无反应」。
      双段重试聚焦；面板内任意按下（不落在输入框上）一律阻止默认抢焦点；输入框被点时自然聚焦 */
@@ -1977,8 +1981,8 @@ async function openPalette(){
   const run = ()=>palRender(q.value.trim());
   q.oninput = run; run();
   q.onkeydown = (ev)=>{
-    if(ev.key==='ArrowDown'){ ev.preventDefault(); palSel=Math.min(palSel+1, palItems.length-1); palPaint(); }
-    else if(ev.key==='ArrowUp'){ ev.preventDefault(); palSel=Math.max(palSel-1,0); palPaint(); }
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); palSel=Math.min(palSel+1, palItems.length-1); palMark(); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); palSel=Math.max(palSel-1,0); palMark(); }
     else if(ev.key==='Enter'){ ev.preventDefault(); palItems[palSel] && palItems[palSel].run(); }
   };
 }
@@ -2007,6 +2011,11 @@ async function palRender(q){
   palItems = [...ents, ...screens, ...acts];
   palPaint(q);
 }
+function palMark(){
+  /* 选中高亮只切 class 不重建 DOM：重建会换掉光标下的元素，click 事件落空（点结果无反应） */
+  const list = document.getElementById('pal-list'); if(!list) return;
+  [...list.querySelectorAll('.pit')].forEach((el,i)=>el.classList.toggle('sel', i===palSel));
+}
 function palPaint(q){
   const list = document.getElementById('pal-list'); if(!list) return;
   if(!palItems.length){ list.innerHTML = `<div class="pempty">${t('无匹配项','No matches')}${q?'：「'+esc(q)+'」':''}</div>`; return; }
@@ -2014,7 +2023,7 @@ function palPaint(q){
   let html = '', lastGrp = '';
   palItems.forEach((it,i)=>{
     if(it.grp!==lastGrp){ html += `<div class="pgrp">${it.grp}</div>`; lastGrp=it.grp; }
-    html += `<div class="pit ${i===palSel?'sel':''}" onmouseenter="palSel=${i};palPaint()" onclick="palItems[${i}].run()"><span>${esc(it.t)}</span><span class="rt">${esc(it.rt)}</span></div>`;
+    html += `<div class="pit ${i===palSel?'sel':''}" onmouseenter="palSel=${i};palMark()" onclick="palItems[${i}].run()"><span>${esc(it.t)}</span><span class="rt">${esc(it.rt)}</span></div>`;
   });
   list.innerHTML = html;
 }
@@ -2025,8 +2034,8 @@ document.addEventListener('keydown', ev=>{
     /* 面板开着但焦点落在输入框外（webview 焦点丢失兜底）：把按键转发给面板 */
     const q = palEl.querySelector('#pal-q');
     if(q && ev.target!==q && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.isComposing){
-      if(ev.key==='ArrowDown'){ ev.preventDefault(); palSel=Math.min(palSel+1, palItems.length-1); palPaint(); }
-      else if(ev.key==='ArrowUp'){ ev.preventDefault(); palSel=Math.max(palSel-1,0); palPaint(); }
+      if(ev.key==='ArrowDown'){ ev.preventDefault(); palSel=Math.min(palSel+1, palItems.length-1); palMark(); }
+      else if(ev.key==='ArrowUp'){ ev.preventDefault(); palSel=Math.max(palSel-1,0); palMark(); }
       else if(ev.key==='Enter'){ ev.preventDefault(); palItems[palSel] && palItems[palSel].run(); }
       else if(ev.key && ev.key.length===1){ ev.preventDefault(); q.focus(); q.value+=ev.key; q.dispatchEvent(new Event('input',{bubbles:true})); }
     }
