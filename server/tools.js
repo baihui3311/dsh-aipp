@@ -188,6 +188,18 @@ function publishLog(db, entryId, action, actor, detail) {
   const vals = { entry_id: entryId, action, actor, detail_json: JSON.stringify(detail) }
   db.prepare(`INSERT INTO publish_log (${names.map((n) => '"' + n + '"').join(', ')}) VALUES (${names.map(() => '?').join(', ')})`)
     .run(...names.map((n) => vals[n]))
+  // OP-3 webhook 通知（fire-and-forget）：配置 sys_config(notify.webhook)=POST URL 后，
+  // 每条发布事件实时外发；失败静默（通知不阻塞主流程）
+  try {
+    const hook = db.prepare("SELECT cfg_value FROM sys_config WHERE tenant_id = 1 AND group_code = 'notify' AND cfg_key = 'webhook'").get()
+    if (hook && hook.cfg_value) {
+      fetch(String(hook.cfg_value), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: 'm10-publisher', event: action, entry_id: entryId, actor, detail, at: new Date().toISOString() }),
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => {})
+    }
+  } catch { /* 通知失败不影响主流程 */ }
 }
 
 function entryOut(db, e) {
