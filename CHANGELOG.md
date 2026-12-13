@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.32 - 2026-12-13
+
+- fix(spa): **顶部搜索（命令面板）桌面 webview 不可用修复**——`top:14vh`/
+  `max-width:92vw` 在 webview 解析为 0 致面板宽度塌陷不可见，改百分比定位+
+  专属动画；编程式 focus 不吸附 → 双段重试聚焦+面板内按下不抢焦点+焦点丢失时
+  全局按键转发兜底；动作/无匹配项文案补 i18n。真机全矩阵 17 项断言通过
+- fix(spa): **命令面板关闭后遮罩泄漏**——palClose 只删面板不删 mask，关一次
+  面板整页点击被遮罩拦截（现场「窗口无反应」根因）；补成对回收
+- fix(spa): **悬停结果重建列表致点击落空**——mouseenter 全量 palPaint 重建
+  DOM 换掉光标下元素，click 不触发；改 palMark 仅切 class（键盘导航同步）
+- fix(spa): **屏目跳转 id 丢失**——候选构建 map 丢 id，go(n.id) 恒 undefined
+  兜底回画廊（点任何屏目从未跳转过）；补回后发布管理/统计大屏实测到达
+- feat(spa): **中英/主题/时区切换防跳动**——routeTo(keepScroll) 渲染完成后
+  恢复滚动位置；RERENDER 模式旧 #view 节点整体搬入新框架，10 个视图骨架屏
+  守卫，旧内容原地保留到新数据就绪
+- feat(spa): **时区显示优化**——顶部芯片显示 Windows 风格全称+所选时区当前
+  时间（15s 走一拍），侧栏底部同显；时区菜单每行右侧显示该时区此刻时间
+
 ## 0.1.31 - 2026-12-12
 
 - fix(data): **多方言链路三重 P0 修复**——queryDialect 缺 await unprotectMaybe
