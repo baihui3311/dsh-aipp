@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.31 - 2026-12-12
+
+- fix(data): **多方言链路三重 P0 修复**——queryDialect 缺 await unprotectMaybe
+  （Promise 直入 JSON.parse，所有 mssql/mysql/pg 查询从未工作过）；dpapi unprotect
+  兼容 Buffer/字符串双形态（null 字节致 spawn 参数非法）；runRefreshTask 成功后
+  写 {meta,data} 快照到 webapp_file。真机验证：DPAPI 解密→tedious 连接→SQL Server
+  认证全链路通（readonly_user 被拒属账号运营）
+- feat(scheduler): **刷新任务自动调度器**——60s 扫描 enabled 到点任务执行
+  （查询数据源→写 {meta,data} 快照），防重入集合防并发；真机 1 分钟任务自动执行
+  last_run_at/ok 留痕
+- feat(bridge): client.js 补 m10:open-url 桥分支（OP-9 DSH 内置浏览器标签打开，
+  openTab 不可用降级系统浏览器）
+- feat(spa): 系统信息页「导出诊断包」按钮（OP-17）——healthx+schema_failed+UA
+  一键 JSON 下载；🌐 保存预览副本带渲染态数据；bar 引用修正
+
 ## 0.1.30 - 2026-12-12
 
 - feat(panel): **站内预览顶栏 🌐 外部程序打开按钮**——window.open 交 Electron
