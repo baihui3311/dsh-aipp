@@ -283,6 +283,17 @@ function M10_SET_OPEN_MODE(m){
   const el = document.getElementById('m10-openmode-flash');
   if (el) el.textContent = t('已保存 · 刷新画廊后对新点击生效','Saved — applies to new clicks in the gallery');
 }
+// OP-17：诊断一键导出（healthx + schema_failed + UA，排障一键附材料）
+function exportDiag(){
+  api('/healthx').then(function(hx){
+    var pack = { at: new Date().toISOString(), healthx: hx, userAgent: navigator.userAgent, lang: LANG };
+    var b = new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(b);
+    a.download = 'm10-diag-' + new Date().toISOString().slice(0,19).replace(/[:T]/g,'-') + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast(t('诊断包已下载','Diagnostics downloaded'));
+  }).catch(function(e){ toast(t('导出失败：','Export failed: ')+e.message); });
+}
 function m10ExternalOpen(url){
   const w = window.open(url, '_blank');
   if(!w) toast(t('当前环境禁止弹出新窗口，已改用站内预览打开','Popup blocked — opened in-app preview instead'));
@@ -1863,6 +1874,10 @@ async function vSystem(){
         </label>
       </div>
       <div class="small" id="m10-openmode-flash" style="margin-top:8px;font-size:12px;color:var(--ds);"></div>
+      <div class="kpi" style="padding:11px 15px;margin-top:10px;display:flex;align-items:center;gap:10px;">
+        <button class="btn sm outl" onclick="exportDiag()">🩺 ${t('导出诊断包','Export diagnostics')}</button>
+        <span class="small" style="font-size:12px;color:var(--label-2);">${t('下载 healthx / system-info / schema_failed JSON，排障一键附材料','downloads healthx / system-info / schema_failed JSON for support')}</span>
+      </div>
     </div>
     ${entries.map(([k,v])=>`<div class="kpi"><div class="k">${esc(SYS_LBL()[k]||k)}</div><div class="v" style="font-size:14.5px;margin-top:6px;">${esc(v.value)}</div><div class="small code" style="margin-top:4px;color:var(--caption);font-size:11px;">${esc(v.detail||'')}</div></div>`).join('') ||
     '<div class="empty">' + t("system-info 接口未就绪","system-info API not ready") + '</div>'}
