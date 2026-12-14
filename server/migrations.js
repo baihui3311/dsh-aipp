@@ -13,6 +13,12 @@ export function stableHome() {
   return join(process.env.USERPROFILE || homedir(), '.dsh', 'm10-publisher')
 }
 
+// 库位置指针：记录最近一次解析的 home（写入稳定目录，用户级、不随插件目录替换消失）。
+// junction/dev 形态（库在 pkgRoot/data，pkgRoot 内的 marker 会随市场换目录失效）靠它跨升级找回。
+export function homePointerFile() {
+  return join(stableHome(), 'home.pointer')
+}
+
 export function hasDb(dir) {
   return existsSync(join(dir, 'data', 'm10agent.db'))
 }

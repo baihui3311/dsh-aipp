@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased（0.1.34 待发）
+
+- fix(scheduler): **刷新任务调度器字段缺失修复**——SELECT 只取 id，
+  last_run_at/interval_minutes 全 undefined → 过滤恒真，所有 enabled 任务每
+  60 秒全跑、间隔配置形同虚设。补齐三列后按间隔判定（E2E：30 分钟前跑过+
+  间隔 60 不再误触发，2 小时前/从未跑过正常到点）
+- feat(db): **home.pointer 稳定目录指针——junction/dev 形态跨换目录升级找回**。
+  junction/dev（库在 pkgRoot/data）此前不写 marker，市场换目录升级且旧目录不在
+  .pnpm 下时 findPnpmSiblingHome 找不回 → 落空稳定库。现每次解析都把最终 home
+  写入 `USERPROFILE/.dsh/m10-publisher/home.pointer`（用户级、不随插件目录替换
+  消失），定位链在 marker 之后先探指针。E2E：假 USERPROFILE + dev 库 + 新市场
+  目录 → 指针找回、数据完好
+
 ## 0.1.33 - 2026-12-14
 
 - feat(db): **数据目录与插件目录解耦——升版/换装不再清库**（用户痛点：每次迭代

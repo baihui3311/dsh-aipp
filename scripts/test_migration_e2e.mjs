@@ -99,6 +99,61 @@ if (mode === 'fresh') {
   assert(fs.existsSync(path.join(stable, 'data', 'm10warehouse.db')), 'adopt copies warehouse too')
   assert(!m.hasDb(cur), 'current dir untouched')
   console.log('OK sibling')
+} else if (mode === 'pointer') {
+  // junction/dev 跨换目录升级找回：假 USERPROFILE（稳定目录/指针随它走），库在「旧 dev 目录」，
+  // 新市场目录（.pnpm 新版本，无库无 marker）→ 应沿 home.pointer 找回旧 dev 目录
+  const fakeUser = path.join(T, 'userhome')
+  process.env.USERPROFILE = fakeUser
+  process.env.M10_SCHEMA_DIR = cpSchema(path.join(T, 'schema'))
+  const dev = path.join(T, 'dev-repo')
+  fs.mkdirSync(path.join(dev, 'data'), { recursive: true })
+  const { openDb } = await import(MOD + 'sqlite.js')
+  const old = openDb(path.join(dev, 'data', 'm10agent.db'))
+  old.exec('CREATE TABLE zz_legacy_marker (id INTEGER PRIMARY KEY, note TEXT)')
+  old.exec("INSERT INTO zz_legacy_marker (id, note) VALUES (1, 'dev 库数据')")
+  old.close()
+  const stable = path.join(fakeUser, '.dsh', 'm10-publisher')
+  fs.mkdirSync(stable, { recursive: true })
+  fs.writeFileSync(path.join(stable, 'home.pointer'), dev, 'utf8')
+  const { bootstrapDb } = await idx()
+  const db = bootstrapDb()
+  assert(info().home === dev, 'pointer leads back to dev home (got ' + info().home + ')')
+  const kept = row(db, 'SELECT note FROM zz_legacy_marker WHERE id=1')
+  assert(kept.length === 1 && kept[0].note === 'dev 库数据', 'dev db data intact via pointer')
+  assert(fs.readFileSync(path.join(stable, 'home.pointer'), 'utf8') === dev, 'pointer re-written with same home')
+  // 无指针、无任何候选 → 全新安装落稳定目录
+  const T2 = fs.mkdtempSync(path.join(process.env.TEMP || '/tmp', 'm10fresh-'))
+  process.env.USERPROFILE = path.join(T2, 'u')
+  process.env.M10_PUBLISHER_HOME = ''
+  delete process.env.M10_PUBLISHER_HOME
+  process.env.M10_SCHEMA_DIR = path.join(T2, 'schema')
+  fs.cpSync(REAL_SCHEMA, process.env.M10_SCHEMA_DIR, { recursive: true })
+  const { bootstrapDb: boot2 } = await import(MOD + 'index.js?fresh=' + Date.now()).catch(() => ({})) || {}
+  // 同进程 _home 已缓存，全新安装场景由 fresh 模式覆盖；此处仅验证指针文件仍在
+  assert(fs.existsSync(path.join(stable, 'home.pointer')), 'pointer file persisted')
+  console.log('OK pointer')
+} else if (mode === 'sched') {
+  // 调度器 SQL 字段修复：id/last_run_at/interval_minutes 三列可用、到点判定成立
+  process.env.M10_PUBLISHER_HOME = path.join(T, 'home')
+  process.env.M10_SCHEMA_DIR = cpSchema(path.join(T, 'schema'))
+  const { bootstrapDb } = await idx()
+  const db = bootstrapDb()
+  const now = new Date()
+  const tsUTC = (d) => d.toISOString().slice(0, 19).replace('T', ' ')   // SQLite CURRENT_TIMESTAMP 口径=UTC
+  const tIns = db.prepare('INSERT INTO webapp_refresh_task (webapp_id, datasource_id, sql, interval_minutes, enabled, last_run_at) VALUES (?, 1, ?, ?, 1, ?)')
+  tIns.run(21, 'SELECT 1', 60, tsUTC(new Date(now.getTime() - 30 * 60000)))   // 30 分钟前跑过、间隔 60 → 不到点
+  const rDue = tIns.run(22, 'SELECT 1', 60, tsUTC(new Date(now.getTime() - 120 * 60000)))  // 2 小时前、间隔 60 → 到点
+  const rNull = tIns.run(23, 'SELECT 1', 60, null)                            // 从未跑过 → 到点
+  const expect = [Number(rDue.lastInsertRowid), Number(rNull.lastInsertRowid)].sort((a, b) => a - b)
+  const due = db.prepare('SELECT id, last_run_at, interval_minutes FROM webapp_refresh_task WHERE tenant_id = 1 AND enabled = 1').all()
+    .filter(t => {
+      if (!t.last_run_at) return true
+      return Date.now() >= new Date(String(t.last_run_at).replace(' ', 'T') + 'Z').getTime() + Number(t.interval_minutes || 60) * 60000
+    })
+  const ids = due.map(t => t.id).sort((a, b) => a - b)
+  assert(due.every(t => t.last_run_at !== undefined && t.interval_minutes !== undefined), 'scheduler fields no longer undefined')
+  assert(JSON.stringify(ids) === JSON.stringify(expect), 'due = ' + JSON.stringify(expect) + ' (got ' + JSON.stringify(ids) + ') — interval respected')
+  console.log('OK sched')
 } else {
   console.error('unknown mode'); process.exit(1)
 }

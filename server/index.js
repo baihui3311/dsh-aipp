@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openDb } from './sqlite.js'
 import { createRoutes, wrapHandler } from './routes.js'
-import { applySchemaMigrations, adoptIntoStable, findPnpmSiblingHome, hasDb, stableHome } from './migrations.js'
+import { applySchemaMigrations, adoptIntoStable, findPnpmSiblingHome, hasDb, homePointerFile, stableHome } from './migrations.js'
 
 const pkgRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 const ROUTE_PREFIX = '/m10'   // 宿主 webServer 同源路由前缀（阶段 1 同源面）
@@ -99,7 +99,7 @@ export function apply(ctx) {
     const timer = setInterval(() => {
       try {
         const db = openDbIfExists(); if (!db) return
-        const due = db.prepare('SELECT id FROM webapp_refresh_task WHERE tenant_id = 1 AND enabled = 1').all()
+        const due = db.prepare('SELECT id, last_run_at, interval_minutes FROM webapp_refresh_task WHERE tenant_id = 1 AND enabled = 1').all()
           .filter(t => {
             if (refreshing.has(t.id)) return false
             if (!t.last_run_at) return true
@@ -159,29 +159,36 @@ export function apply(ctx) {
 
 let _db = null
 let _home = null
-// 同源引擎的库解析（0.1.23 摘除 Python 后唯一定位链；0.1.33 数据目录解耦）：
-// env → marker → 稳定目录（USERPROFILE/.dsh/m10-publisher，与插件目录彻底解耦）
-// → 历史部署候选（含 pkgRoot 自身，dev/junction 形态沿用）→ .pnpm 兄弟版本库
-// 抢救迁移 → 全新安装落稳定目录（升版/换目录不再清库）。
+// 同源引擎的库解析（0.1.23 摘除 Python 后唯一定位链；0.1.33 数据目录解耦；0.1.34 指针跨升级）：
+// env → marker（pkgRoot 内，显式即权威）→ 稳定目录指针 home.pointer（用户级，最近一次
+// 解析位置——junction/dev 形态跨换目录升级的找回依据，pkgRoot 内 marker 会随目录替换
+// 消失而它不会）→ 稳定目录自身库 → 历史部署候选（含 pkgRoot，dev/junction 沿用）
+// → .pnpm 兄弟版本库抢救迁移 → 全新安装落稳定目录。
 function resolveHome() {
   if (_home) return _home
   const marker = join(pkgRoot, 'm10-publisher.home')
-  // env / marker 显式指定即权威（库缺失时 bootstrap 就地建库；原实现「有库才认」
-  // 会让首启指向 env 的部署静默落到别的候选，测试也无法隔离）
-  if (process.env.M10_PUBLISHER_HOME) { _home = process.env.M10_PUBLISHER_HOME; return _home }
-  if (existsSync(marker)) {
-    try { const m = readFileSync(marker, 'utf8').trim(); if (m) { _home = m; return _home } } catch { /* marker unreadable */ }
+  const pointer = homePointerFile()
+  // 每次解析都把最终位置写回指针（用户级稳定目录，跨任何形式的换目录升级可找回）
+  const remember = (h) => {
+    _home = h
+    try { mkdirSync(stableHome(), { recursive: true }); writeFileSync(pointer, h, 'utf8') } catch { /* pointer unwritable */ }
+    return _home
   }
+  // env / marker / 指针显式指定即权威（库缺失时 bootstrap 就地建库）
+  if (process.env.M10_PUBLISHER_HOME) return remember(process.env.M10_PUBLISHER_HOME)
+  if (existsSync(marker)) {
+    try { const m = readFileSync(marker, 'utf8').trim(); if (m) return remember(m) } catch { /* marker unreadable */ }
+  }
+  try { const p = readFileSync(pointer, 'utf8').trim(); if (p && hasDb(p)) return remember(p) } catch { /* pointer unreadable */ }
   const stable = stableHome()
-  if (hasDb(stable)) { _home = stable; return _home }
+  if (hasDb(stable)) return remember(stable)
   // 历史部署候选（含 pkgRoot 自身：dev/junction 形态沿用包内 data/）
   const legacy = [join(pkgRoot, 'M10-Publisher'), 'D:\\M10-Publisher',
     join(process.env.USERPROFILE || '', 'M10-Publisher'), 'C:\\M10-Publisher', 'E:\\M10-Publisher', pkgRoot]
   const hit = legacy.find((c) => hasDb(c))
   if (hit) {
     if (hit !== pkgRoot && !existsSync(marker)) { try { writeFileSync(marker, hit, 'utf8') } catch { /* marker unwritable */ } }
-    _home = hit
-    return _home
+    return remember(hit)
   }
   // 市场升级换目录：从 .pnpm 兄弟版本目录抢救旧库 → 收编进稳定目录
   const sib = findPnpmSiblingHome(pkgRoot)
@@ -190,16 +197,14 @@ function resolveHome() {
       adoptIntoStable(sib, stable)
       try { writeFileSync(marker, stable, 'utf8') } catch { /* marker unwritable */ }
       console.info('[dsh-plugin-aipp] resolveHome: adopted legacy home ' + sib + ' -> ' + stable)
-      _home = stable
-      return _home
+      return remember(stable)
     } catch (e) {
       console.error('[dsh-plugin-aipp] resolveHome: adopt ' + sib + ' failed: ' + (e && e.message))
     }
   }
   // 全新安装：稳定目录（不再落 pkgRoot/data，杜绝升版清库）
   try { mkdirSync(join(stable, 'data'), { recursive: true }) } catch { /* mkdir raced */ }
-  _home = stable
-  return _home
+  return remember(stable)
 }
 function q0ident(ident) { return '"' + String(ident).replace(/"/g, '""') + '"' }
 // Node bootstrap（erp/mold 同款「引擎随包、apply 即初始化」）：库缺失时执行包内
