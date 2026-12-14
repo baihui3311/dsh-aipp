@@ -2,6 +2,14 @@
 
 ## Unreleased（0.1.38 待发）
 
+- feat(ops): **upgrade_auto.ps1 一条命令全自动升级**——把升级指南五步全链自动化：
+  [0] 前置检查 → [1] 停插件进程（m10-web/MCP/桌面壳，记忆原命令行）→ [2] junction
+  处理（市场模式自动移除且不重建并给恢复指引；tgz 模式仓库形态不碰、可选
+  -GitPull）→ [3] npm install tgz（-Tgz；缺省市场模式只释放占用+移除链接）→
+  [4] 按记忆命令行原样重启 m10-web → [5] 轮询 health/画廊数据/安装版本三验 +
+  token 轮换提醒。真机演练通过（0.1.37 同版重装：2 进程停止→安装→重启→
+  health OK/画廊 6 条完好）。参数：-VerifyOnly / -GitPull / -NoRestartM10Web /
+  -M10WebCwd / -HealthPort
 - feat(ops): **升级前置检查脚本 scripts/upgrade_preflight.ps1**——根治「每次版本
   升级冲突/占用」：[1/4] 列出引用插件的进程（m10-web CLI、MCP 子进程、桌面壳，
   bash 噪声过滤）；[2/4] 关键文件独占打开探测（m10agent.db/-wal 实测被运行实例

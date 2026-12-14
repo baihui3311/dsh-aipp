@@ -54,6 +54,7 @@
     "web/dist/",
     "scripts/m10_doctor.ps1",
     "scripts/upgrade_preflight.ps1",
+    "scripts/upgrade_auto.ps1",
     "client.js",
     "locale/",
     "glue/",
