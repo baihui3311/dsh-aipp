@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased（0.1.38 待发）
+
+- feat(ops): **升级前置检查脚本 scripts/upgrade_preflight.ps1**——根治「每次版本
+  升级冲突/占用」：[1/4] 列出引用插件的进程（m10-web CLI、MCP 子进程、桌面壳，
+  bash 噪声过滤）；[2/4] 关键文件独占打开探测（m10agent.db/-wal 实测被运行实例
+  锁定）；[3/4] junction 形态检查（desktop profile 实测为 junction → D:\M10-Publisher，
+  市场安装器互斥；给出 cmd /c rmdir 只删链接不碰数据的指引）；[4/4] 结论与释放
+  顺序。-Stop 可一键停止插件进程（默认只报告）。已纳入 npm files 白名单，
+  站点升级前可从安装目录直接运行
+
 ## 0.1.37 - 2026-12-14
 
 - fix(mcp): **「未部署」误报根治——MCP 与主入口共用同一份库定位链**。
