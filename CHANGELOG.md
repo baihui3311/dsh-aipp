@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased（0.1.38 待发）
+## 0.1.38 - 2026-12-14
 
 - feat(ops): **upgrade_auto.ps1 一条命令全自动升级**——把升级指南五步全链自动化：
   [0] 前置检查 → [1] 停插件进程（m10-web/MCP/桌面壳，记忆原命令行）→ [2] junction
