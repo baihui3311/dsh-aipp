@@ -19,6 +19,44 @@ export function homePointerFile() {
   return join(stableHome(), 'home.pointer')
 }
 
+// 完整定位链（0.1.37 起 index.js 与 mcp.mjs 共用——此前两套逻辑分叉：index.js 认得
+// 稳定目录而 mcp.mjs 不认得，现场 MCP 工具全量误报「未部署」）：
+// env → marker（pkgRoot，显式即权威）→ 指针（用户级）→ 稳定目录自身库 → 历史部署
+// 候选（含 pkgRoot）→ .pnpm 兄弟版本旧库抢救 → 全新安装落稳定目录。副作用：写
+// marker/pointer 留痕（不可写时静默降级，不影响返回值）。
+export function resolvePublisherHome({ pkgRoot, envHome }) {
+  const marker = join(pkgRoot, 'm10-publisher.home')
+  const pointer = homePointerFile()
+  const remember = (h) => {
+    try { mkdirSync(stableHome(), { recursive: true }); writeFileSync(pointer, h, 'utf8') } catch { /* pointer unwritable */ }
+    return h
+  }
+  if (envHome) return remember(envHome)
+  if (existsSync(marker)) {
+    try { const m = readFileSync(marker, 'utf8').trim(); if (m) return remember(m) } catch { /* marker unreadable */ }
+  }
+  try { const p = readFileSync(pointer, 'utf8').trim(); if (p && hasDb(p)) return remember(p) } catch { /* pointer unreadable */ }
+  const stable = stableHome()
+  if (hasDb(stable)) return remember(stable)
+  const legacy = [join(pkgRoot, 'M10-Publisher'), 'D:\\M10-Publisher',
+    join(process.env.USERPROFILE || '', 'M10-Publisher'), 'C:\\M10-Publisher', 'E:\\M10-Publisher', pkgRoot]
+  const hit = legacy.find((c) => hasDb(c))
+  if (hit) {
+    if (hit !== pkgRoot && !existsSync(marker)) { try { writeFileSync(marker, hit, 'utf8') } catch { /* marker unwritable */ } }
+    return remember(hit)
+  }
+  const sib = findPnpmSiblingHome(pkgRoot)
+  if (sib) {
+    try {
+      adoptIntoStable(sib, stable)
+      try { writeFileSync(marker, stable, 'utf8') } catch { /* marker unwritable */ }
+      return remember(stable)
+    } catch { /* adopt 失败继续走全新稳定目录 */ }
+  }
+  try { mkdirSync(join(stable, 'data'), { recursive: true }) } catch { /* mkdir raced */ }
+  return remember(stable)
+}
+
 export function hasDb(dir) {
   return existsSync(join(dir, 'data', 'm10agent.db'))
 }

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased（0.1.37 待发）
+
+- fix(mcp): **「未部署」误报根治——MCP 与主入口共用同一份库定位链**。
+  0.1.33 起新库默认落稳定目录 `~/.dsh/m10-publisher`，但 server/mcp.mjs 的
+  backendHome() 自带旧候选链不认得它 → 稳定目录部署形态下全部 mcp__m10__*
+  工具误报「未部署（数据目录缺失）」（现场站点实测复现）。现抽
+  migrations.resolvePublisherHome 供 index.js 与 mcp.mjs 共用（env/marker/
+  稳定目录指针/稳定目录/历史部署/.pnpm 兄弟抢救/新装落稳定目录全链一致），
+  定位分叉从此不可能再发生。顺带修正失效文案：删除指向不存在的
+  deploy_publisher.ps1 的指引，改为列出已探测路径并明确「勿盲目重新部署以免
+  数据分叉，设 M10_PUBLISHER_HOME 指向实际库位置」。E2E 复刻现场场景
+  （稳定目录有库+无 env/marker+全新市场目录）通过；真机 MCP stdio 冒烟
+  list_categories 正常返回
+
 ## 0.1.36 - 2026-12-14
 
 - fix(spa+webapp): **预览层三处小瑕疵**——① 全部 4 处 createObjectURL 补

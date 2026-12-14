@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openDb } from './sqlite.js'
+import { resolvePublisherHome } from './migrations.js'
 import { TOOLS, implement } from './tools.js'
 
 const pkgRoot = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -36,18 +37,10 @@ function error(id, code, message) { writeFrame({ jsonrpc: '2.0', id, error: { co
 function logLine(s) { try { appendFileSync(OUT_LOG, new Date().toISOString() + ' ' + s + '\n') } catch { /* best effort */ } }
 
 function backendHome() {
-  // 对齐 index.js resolveHome 语义（0.1.23 摘除 Python，P0-3 现场修复收进仓库）：
-  // 已有库优先（env/marker/历史部署），零 Python 形态库随包（pkgRoot 与 pkgRoot/data）
-  const candidates = []
-  if (process.env.M10_PUBLISHER_HOME) candidates.push(process.env.M10_PUBLISHER_HOME)
-  const marker = join(pkgRoot, 'm10-publisher.home')
-  if (existsSync(marker)) {
-    try { candidates.push(readFileSync(marker, 'utf8').trim()) } catch { /* unreadable */ }
-  }
-  candidates.push(join(pkgRoot, 'M10-Publisher'), 'D:\\M10-Publisher',
-    join(process.env.USERPROFILE || '', 'M10-Publisher'), 'C:\\M10-Publisher', 'E:\\M10-Publisher')
-  candidates.push(pkgRoot, join(pkgRoot, 'data'))
-  return candidates.filter(Boolean).find((c) => existsSync(join(c, 'data', 'm10agent.db')))
+  // 0.1.37 起与 index.js 共用 migrations.js 的完整定位链（env/marker/稳定目录指针/
+  // 稳定目录/历史部署/.pnpm 兄弟抢救/新装落稳定目录）。此前本文件自带旧候选链，
+  // 不认得 0.1.33 起的稳定目录 ~\.dsh\m10-publisher → 现场 MCP 工具全量误报「未部署」。
+  return resolvePublisherHome({ pkgRoot, envHome: process.env.M10_PUBLISHER_HOME })
 }
 
 function typeOf(e) { return (e && e.constructor && e.constructor.name) || 'Error' }
@@ -91,7 +84,11 @@ function main() {
       try {
         const implNow = ensureImpl()
         if (!implNow || typeof implNow[name] !== 'function') {
-          const e = new Error(db ? '未知工具：' + name : 'M10 发布台后端未部署（数据目录缺失）：请在发布台界面点「本地重新部署」或运行 scripts\deploy_publisher.ps1')
+          const e = new Error(db ? '未知工具：' + name
+            : 'M10 发布台后端数据目录未找到（已探测 env M10_PUBLISHER_HOME、m10-publisher.home、'
+              + '~/.dsh/m10-publisher 及历史部署目录均无 data/m10agent.db）。'
+              + '请勿盲目重新部署以免数据分叉：先确认 m10agent.db 实际位置，'
+              + '再设置环境变量 M10_PUBLISHER_HOME 指向其所在目录后重启 DSH')
           if (!db) e.pending = true
           if (isReq) error(id, -32602, typeOf(e) + ': ' + e.message)
           return

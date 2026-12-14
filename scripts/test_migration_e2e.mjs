@@ -154,6 +154,28 @@ if (mode === 'fresh') {
   assert(due.every(t => t.last_run_at !== undefined && t.interval_minutes !== undefined), 'scheduler fields no longer undefined')
   assert(JSON.stringify(ids) === JSON.stringify(expect), 'due = ' + JSON.stringify(expect) + ' (got ' + JSON.stringify(ids) + ') — interval respected')
   console.log('OK sched')
+} else if (mode === 'mcp') {
+  // 复刻现场「未部署」误报（2026-12-14 站点 zhang 报告）：稳定目录有库（0.1.33 新装落点），
+  // 无 env / 无 marker，插件装在全新市场目录 → 共享定位链必须找回稳定目录
+  const fakeUser = path.join(T, 'userhome')
+  process.env.USERPROFILE = fakeUser
+  delete process.env.M10_PUBLISHER_HOME
+  const stable = path.join(fakeUser, '.dsh', 'm10-publisher')
+  const { openDb } = await import(MOD + 'sqlite.js')
+  fs.mkdirSync(path.join(stable, 'data'), { recursive: true })
+  const sdb = openDb(path.join(stable, 'data', 'm10agent.db'))
+  sdb.exec('CREATE TABLE zz_site (id INTEGER PRIMARY KEY, note TEXT)')
+  sdb.exec("INSERT INTO zz_site (id, note) VALUES (1, '站点已部署数据')")
+  sdb.close()
+  const newPkg = path.join(T, 'profiles', 'p9', 'node_modules', '.pnpm', 'dsh-plugin-aipp@0.1.36', 'node_modules', 'dsh-plugin-aipp')
+  fs.mkdirSync(newPkg, { recursive: true })
+  const m = await mig()
+  const home = m.resolvePublisherHome({ pkgRoot: newPkg, envHome: process.env.M10_PUBLISHER_HOME })
+  assert(home === stable, 'shared chain finds stable dir home (got ' + home + ')')
+  assert(fs.existsSync(path.join(home, 'data', 'm10agent.db')), 'db reachable at resolved home')
+  // MCP 语义：backendHome 之后 dbPath 必然存在 → 工具不再误报「未部署」
+  assert(fs.existsSync(path.join(home, 'data', 'm10agent.db')) === true, 'MCP ensureImpl would open db — no false 未部署')
+  console.log('OK mcp')
 } else {
   console.error('unknown mode'); process.exit(1)
 }
