@@ -317,6 +317,8 @@ function openEntryPreview(path, title){
       <div class="m10-pv-bar">
         <span class="m10-pv-t">${esc(title||t('预览','Preview'))}</span>
         <span class="m10-pv-u" title="${esc(url)}">${esc(url)}</span>
+        <button class="m10-pv-b" id="m10-pv-shtml" title="${t('另存当前页面为 HTML 文件','Save page as HTML file')}">💾 ${t('另存 HTML','Save HTML')}</button>
+        <button class="m10-pv-b" id="m10-pv-xls" title="${t('把数据快照导出为 Excel 文件（.xls）','Export data snapshot as Excel (.xls)')}">📊 ${t('导出 Excel','Export Excel')}</button>
         <button class="m10-pv-b" id="m10-pv-max" title="${t('最大化 / 还原','Maximize / Restore')}">□</button>
         <button class="m10-pv-b" id="m10-pv-ext" title="${t('通过外部程序打开（系统默认浏览器）','Open with external program (system default browser)')}">🌐</button>
         <button class="m10-pv-b" id="m10-pv-pop" title="${t('在新窗口打开','Open in new window')}">↗</button>
@@ -346,6 +348,27 @@ function openEntryPreview(path, title){
   };
   mask.addEventListener('click', e => { if(e.target === mask) closeM10Preview(); });
   mask.querySelector('#m10-pv-close').onclick = closeM10Preview;
+  // 💾 另存 HTML / 📊 导出 Excel（2026-12-14 从产物页悬浮工具条上移到预览顶栏、最大化左边；
+  // 产物页原工具条按用户要求保留）。同源直接复用产物页注入的 m10Pub* 函数——数据口径
+  // 单一不重复实现；iframe 未就绪或缺注入时回退父文档序列化（另存）/如实提示（导出）
+  function fWin(){ const f = mask.querySelector('iframe'); try { return f.contentWindow || null } catch(e) { return null } }
+  mask.querySelector('#m10-pv-shtml').onclick = () => {
+    const w = fWin();
+    if (w && typeof w.m10PubSaveHtml === 'function') { w.m10PubSaveHtml(); toast(t('已另存 HTML 到下载目录','HTML saved to Downloads')); return; }
+    let html = '';
+    try { html = '<!DOCTYPE html>\\n' + fDoc().documentElement.outerHTML; } catch (e) {}
+    if (!html) { toast(t('无法读取预览内容','Cannot read preview content')); return; }
+    const name = ((bar && bar.querySelector('.m10-pv-t') ? bar.querySelector('.m10-pv-t').textContent : '') || 'm10-webapp').replace(/[\\/:*?"<>|]/g, '_').trim() + '.html';
+    const b = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    toast(t('已保存副本到下载目录','Saved a copy to Downloads'));
+  };
+  mask.querySelector('#m10-pv-xls').onclick = () => {
+    const w = fWin();
+    if (w && typeof w.m10PubExportXls === 'function') { w.m10PubExportXls(); toast(t('已导出 Excel 到下载目录','Excel exported to Downloads')); return; }
+    toast(t('该产物页无数据快照，无法导出 Excel','No data snapshot on this page — Excel export unavailable'));
+  };
   // 🌐 外部程序打开：window.open 在桌面端被 Electron setWindowOpenHandler 处理——
   // http/https 会走 shell.openExternal 交给系统默认程序（自动找本机打开程序）；
   // 浏览器形态正常开新标签。返回 null（被拦）时提示已可用站内预览，非错误。
