@@ -209,6 +209,8 @@ function m10PubSaveHtml(){
   var b = new Blob([html], { type: 'text/html;charset=utf-8' });
   var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ try { URL.revokeObjectURL(a.href); } catch(e){} }, 4000);
+  return true;
 }
 function m10PubExportXls(){
   var D = (window.M10_DATA_FILES || {})['data'];
@@ -227,7 +229,7 @@ function m10PubExportXls(){
   } else if (raw && !Array.isArray(raw) && (raw instanceof Object)) {
     cols = Object.keys(raw); rows = [cols.map(function(k) { return raw[k]; })];   // 单对象
   } else if (Array.isArray(raw)) { rows = raw.map(function(v) { return [v]; }); cols = ['值']; }
-  if (!rows || !rows.length) { alert('没有可导出的数据行（数据快照缺失或为空）'); return; }
+  if (!rows || !rows.length) { alert('没有可导出的数据行（数据快照缺失或为空）'); return false; }
   var escX = function(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
   var xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
     '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
@@ -247,6 +249,8 @@ function m10PubExportXls(){
   var name = (document.title || 'm10-data').replace(/[\\\\/:*?"<>|]/g, '_') + '.xls';
   var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ try { URL.revokeObjectURL(a.href); } catch(e){} }, 4000);
+  return true;
 }
 </script>`
   if (ts !== 'none') inject += `<script src="${m10Url(`/webapp/${webappId}/files/data`)}"></script>\n`

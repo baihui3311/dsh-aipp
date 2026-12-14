@@ -293,6 +293,7 @@ function exportDiag(){
     var a = document.createElement('a'); a.href = URL.createObjectURL(b);
     a.download = 'm10-diag-' + new Date().toISOString().slice(0,19).replace(/[:T]/g,'-') + '.json';
     document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ try { URL.revokeObjectURL(a.href); } catch(e){} }, 4000);
     toast(t('诊断包已下载','Diagnostics downloaded'));
   }).catch(function(e){ toast(t('导出失败：','Export failed: ')+e.message); });
 }
@@ -353,19 +354,34 @@ function openEntryPreview(path, title){
   function fWin(){ const f = mask.querySelector('iframe'); try { return f.contentWindow || null } catch(e) { return null } }
   mask.querySelector('#m10-pv-shtml').onclick = () => {
     const w = fWin();
-    if (w && typeof w.m10PubSaveHtml === 'function') { w.m10PubSaveHtml(); toast(t('已另存 HTML 到下载目录','HTML saved to Downloads')); return; }
+    if (w && typeof w.m10PubSaveHtml === 'function') {
+      const okk = w.m10PubSaveHtml();
+      toast(okk === false ? t('另存失败，请重试','Save failed — please retry') : t('已另存 HTML 到下载目录','HTML saved to Downloads'));
+      return;
+    }
     let html = '';
     try { html = '<!DOCTYPE html>\\n' + fDoc().documentElement.outerHTML; } catch (e) {}
     if (!html) { toast(t('无法读取预览内容','Cannot read preview content')); return; }
-    const name = ((bar && bar.querySelector('.m10-pv-t') ? bar.querySelector('.m10-pv-t').textContent : '') || 'm10-webapp').replace(/[\\/:*?"<>|]/g, '_').trim() + '.html';
+    // 文件名：无标题（或占位「预览/Preview」）时从路径派生（如 webapp-21.html），避免「预览.html」
+    const base = ((bar && bar.querySelector('.m10-pv-t') ? bar.querySelector('.m10-pv-t').textContent : '') || '').trim();
+    const ph = t('预览','Preview');
+    const fb = (!base || base === '预览' || base === 'Preview')
+      ? (String(path || '').split(/[?#]/)[0].split('/').filter(Boolean).join('-') || 'm10-webapp')
+      : base;
+    const name = ((fb || 'm10-webapp') + '').replace(/[\\/:*?"<>|]/g, '_').trim() + '.html';
     const b = new Blob([html], { type: 'text/html;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(a.href); } catch(e){} }, 4000);
     toast(t('已保存副本到下载目录','Saved a copy to Downloads'));
   };
   mask.querySelector('#m10-pv-xls').onclick = () => {
     const w = fWin();
-    if (w && typeof w.m10PubExportXls === 'function') { w.m10PubExportXls(); toast(t('已导出 Excel 到下载目录','Excel exported to Downloads')); return; }
+    if (w && typeof w.m10PubExportXls === 'function') {
+      const okk = w.m10PubExportXls();
+      toast(okk === false ? t('该产物页没有可导出的数据行','No exportable data rows') : t('已导出 Excel 到下载目录','Excel exported to Downloads'));
+      return;
+    }
     toast(t('该产物页无数据快照，无法导出 Excel','No data snapshot on this page — Excel export unavailable'));
   };
   // 🌐 外部程序打开按钮已移除（2026-12-14 用户决定）：其外部打开语义由 ↗ 新窗口

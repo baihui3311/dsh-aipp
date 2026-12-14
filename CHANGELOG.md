@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased（0.1.36 待发）
+
+- fix(spa+webapp): **预览层三处小瑕疵**——① 全部 4 处 createObjectURL 补
+  revokeObjectURL（预览层另存回退/产物页另存/产物页导出/诊断包导出，延时 4s
+  兼容下载启动），每次保存不再泄漏 blob 句柄；② 另存 HTML 无标题时文件名从
+  路径派生（如 webapp-21.html），不再产出「预览.html」；③ 注入函数
+  m10PubSaveHtml/m10PubExportXls 返回 true/false，顶栏按返回值提示——导出
+  无数据行（函数内 alert + return false）不再误报「已导出」
+
 ## 0.1.35 - 2026-12-14
 
 - feat(spa): **预览层顶栏改版——另存 HTML / 导出 Excel 上移 + 🌐 移除**。
