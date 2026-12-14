@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased（0.1.34 待发）
+## 0.1.34 - 2026-12-14
 
 - fix(scheduler): **刷新任务调度器字段缺失修复**——SELECT 只取 id，
   last_run_at/interval_minutes 全 undefined → 过滤恒真，所有 enabled 任务每
