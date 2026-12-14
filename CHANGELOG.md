@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased（0.1.35 待发）
+## 0.1.35 - 2026-12-14
 
+- feat(spa): **预览层顶栏改版——另存 HTML / 导出 Excel 上移 + 🌐 移除**。
+  两枚导出按钮上移到顶栏常驻位（最大化左侧），同源直调产物页注入的
+  m10PubSaveHtml/m10PubExportXls（口径单一），iframe 未就绪时另存回退父文档
+  序列化、导出如实提示无快照；🌐 外部程序打开按钮移除（外部打开语义由 ↗
+  覆盖——Electron window.open 同链路 shell.openExternal；另存副本由 💾 覆盖）；
+  产物页内 #m10-pub-tb 工具条保留。真机验证按钮序/点击下载/最大化常驻/
+  EN 态 i18n。设计稿：设计稿-预览层工具栏-另存导出上移-20261214.html
 - fix(seed): **移除三个内置演示发布物种子**（001 general-agent / 006 receive-tracking /
   008 po-tracking-agent 的 app_entry INSERT）——用户删除后，旧代码每次启动重放种子
   会把缺行补回来（画廊卡片反复重现，kind 显示 null 即种子重插特征）。0.1.34 哈希
