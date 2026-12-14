@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased（0.1.36 待发）
+## 0.1.36 - 2026-12-14
 
 - fix(spa+webapp): **预览层三处小瑕疵**——① 全部 4 处 createObjectURL 补
   revokeObjectURL（预览层另存回退/产物页另存/产物页导出/诊断包导出，延时 4s
