@@ -26,6 +26,6 @@ CREATE INDEX IF NOT EXISTS IX_lcl_session ON llm_call_log (session_id);
 ALTER TABLE chat_message ADD truncated BIT NOT NULL CONSTRAINT DF_cm_truncated DEFAULT (0);
 ALTER TABLE chat_message ADD model NVARCHAR(100) NULL;
 SELECT id, username FROM sys_user
-WHERE username NOT LIKE REPLICATE('[A-Za-z0-9._-]', 2) + '%'  
+WHERE username NOT LIKE '[A-Za-z0-9._-][A-Za-z0-9._-]%'
    OR length(username) < 2 OR length(username) > 64
    OR username LIKE '% %' OR LTRIM(RTRIM(username)) <> username;

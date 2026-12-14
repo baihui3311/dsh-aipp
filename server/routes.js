@@ -108,6 +108,8 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
         warehouse: whPath,
         // P1-6（2026-12-12 报告）：bootstrap schema 失败清单透出（空数组=全部就绪）
         schema_failed: (globalThis.__M10_SCHEMA_FAILED || []),
+        // 0.1.33 数据目录解耦：迁移水位与库位置透出（系统信息页可见）
+        schema: (globalThis.__M10_SCHEMA_INFO || {}),
       })
     }
 

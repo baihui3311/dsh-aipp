@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openDb } from './sqlite.js'
 import { createRoutes, wrapHandler } from './routes.js'
+import { applySchemaMigrations, adoptIntoStable, findPnpmSiblingHome, hasDb, stableHome } from './migrations.js'
 
 const pkgRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 const ROUTE_PREFIX = '/m10'   // 宿主 webServer 同源路由前缀（阶段 1 同源面）
@@ -158,27 +159,47 @@ export function apply(ctx) {
 
 let _db = null
 let _home = null
-// 同源引擎的库解析（0.1.23 摘除 Python 后的唯一定位链）：
-// 已有库的候选优先（env / marker / 历史部署目录），新库落包内 data/（随插件目录持久化）
-function backendHomeCandidates() {
-  const list = []
-  if (process.env.M10_PUBLISHER_HOME) list.push(process.env.M10_PUBLISHER_HOME)
-  const marker = join(pkgRoot, 'm10-publisher.home')
-  if (existsSync(marker)) {
-    try { list.push(readFileSync(marker, 'utf8').trim()) } catch { /* marker unreadable */ }
-  }
-  list.push(join(pkgRoot, 'M10-Publisher'), 'D:\\M10-Publisher',
-    join(process.env.USERPROFILE || '', 'M10-Publisher'), 'C:\\M10-Publisher', 'E:\\M10-Publisher')
-  list.push(pkgRoot)
-  return list.filter(Boolean)
-}
+// 同源引擎的库解析（0.1.23 摘除 Python 后唯一定位链；0.1.33 数据目录解耦）：
+// env → marker → 稳定目录（USERPROFILE/.dsh/m10-publisher，与插件目录彻底解耦）
+// → 历史部署候选（含 pkgRoot 自身，dev/junction 形态沿用）→ .pnpm 兄弟版本库
+// 抢救迁移 → 全新安装落稳定目录（升版/换目录不再清库）。
 function resolveHome() {
   if (_home) return _home
-  // 回退 pkgRoot（P1-10）：bootstrap 再拼一层 data/ → 最终 pkgRoot/data/，杜绝 data/data/ 双层嵌套
-  const home = backendHomeCandidates().find((c) => existsSync(join(c, 'data', 'm10agent.db')))
-    || pkgRoot
-  _home = home
-  return home
+  const marker = join(pkgRoot, 'm10-publisher.home')
+  // env / marker 显式指定即权威（库缺失时 bootstrap 就地建库；原实现「有库才认」
+  // 会让首启指向 env 的部署静默落到别的候选，测试也无法隔离）
+  if (process.env.M10_PUBLISHER_HOME) { _home = process.env.M10_PUBLISHER_HOME; return _home }
+  if (existsSync(marker)) {
+    try { const m = readFileSync(marker, 'utf8').trim(); if (m) { _home = m; return _home } } catch { /* marker unreadable */ }
+  }
+  const stable = stableHome()
+  if (hasDb(stable)) { _home = stable; return _home }
+  // 历史部署候选（含 pkgRoot 自身：dev/junction 形态沿用包内 data/）
+  const legacy = [join(pkgRoot, 'M10-Publisher'), 'D:\\M10-Publisher',
+    join(process.env.USERPROFILE || '', 'M10-Publisher'), 'C:\\M10-Publisher', 'E:\\M10-Publisher', pkgRoot]
+  const hit = legacy.find((c) => hasDb(c))
+  if (hit) {
+    if (hit !== pkgRoot && !existsSync(marker)) { try { writeFileSync(marker, hit, 'utf8') } catch { /* marker unwritable */ } }
+    _home = hit
+    return _home
+  }
+  // 市场升级换目录：从 .pnpm 兄弟版本目录抢救旧库 → 收编进稳定目录
+  const sib = findPnpmSiblingHome(pkgRoot)
+  if (sib) {
+    try {
+      adoptIntoStable(sib, stable)
+      try { writeFileSync(marker, stable, 'utf8') } catch { /* marker unwritable */ }
+      console.info('[dsh-plugin-aipp] resolveHome: adopted legacy home ' + sib + ' -> ' + stable)
+      _home = stable
+      return _home
+    } catch (e) {
+      console.error('[dsh-plugin-aipp] resolveHome: adopt ' + sib + ' failed: ' + (e && e.message))
+    }
+  }
+  // 全新安装：稳定目录（不再落 pkgRoot/data，杜绝升版清库）
+  try { mkdirSync(join(stable, 'data'), { recursive: true }) } catch { /* mkdir raced */ }
+  _home = stable
+  return _home
 }
 function q0ident(ident) { return '"' + String(ident).replace(/"/g, '""') + '"' }
 // Node bootstrap（erp/mold 同款「引擎随包、apply 即初始化」）：库缺失时执行包内
@@ -192,27 +213,19 @@ export function bootstrapDb() {
   const dataDir = join(home, 'data')
   mkdirSync(dataDir, { recursive: true })
   const dbPath = join(dataDir, 'm10agent.db')
-  const schemaDir = join(pkgRoot, 'server', 'schema')
+  const schemaDir = process.env.M10_SCHEMA_DIR || join(pkgRoot, 'server', 'schema')
   const db = openDb(dbPath)
   _schemaFailed = []
-  if (existsSync(schemaDir)) {
-    const files = readdirSync(schemaDir).filter((f) => f.endsWith('.sql')).sort()
-    let applied = 0
-    for (const f of files) {
-      try {
-        db.exec(readFileSync(join(schemaDir, f), 'utf8'))
-        applied++
-      } catch (e) {
-        const msg = String((e && e.message) || e)
-        if (/duplicate column|already exists/i.test(msg)) continue   // 幂等口径（P1-6）
-        _schemaFailed.push(f + ': ' + msg.slice(0, 140))
-        console.error('[dsh-plugin-aipp] schema ' + f + ' failed: ' + msg)
-      }
-    }
-    console.info('[dsh-plugin-aipp] bootstrap: db ready at ' + dbPath + ' (schema applied: ' + applied + '/' + files.length + (_schemaFailed.length ? ', failed: ' + _schemaFailed.length : '') + ')')
-  } else {
-    console.info('[dsh-plugin-aipp] bootstrap: db ready at ' + dbPath + ' (no schema dir; existing db assumed)')
-  }
+  // 增量迁移：schema_migrations 内容哈希——未变更文件跳过，新补丁/内容变更才执行
+  // （文件本身幂等）。老库首轮基线化登记，此后升级只跑新补丁，数据不动。
+  const mig = applySchemaMigrations(db, schemaDir)
+  _schemaFailed = mig.failed
+  globalThis.__M10_SCHEMA_FAILED = mig.failed
+  globalThis.__M10_SCHEMA_INFO = { total: mig.total, applied: mig.applied, skipped: mig.skipped, baselined: mig.baselined, home, db_path: dbPath }
+  console.info('[dsh-plugin-aipp] bootstrap: db ready at ' + dbPath
+    + ' (schema ' + mig.applied + '/' + mig.total + ' applied, ' + mig.skipped + ' unchanged'
+    + (mig.baselined ? ', legacy db baselined' : '')
+    + (_schemaFailed.length ? ', failed: ' + _schemaFailed.length : '') + ')')
   // ---- 发布域对齐（P0-4）：代码写入依赖的列，按 PRAGMA 缺啥补啥 ----
   const colsOf = (t) => new Set(db.prepare('PRAGMA table_info(' + q0ident(t) + ')').all().map((c) => c.name))
   const hasTable = (t) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?").get(t)

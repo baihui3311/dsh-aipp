@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased（0.1.33 待发）
+
+- feat(db): **数据目录与插件目录解耦——升版/换装不再清库**（用户痛点：每次迭代
+  升版「建好的智能体等数据被清理」）。真根因：市场升级把插件装进新目录后
+  resolveHome 在新目录找不到库 → 全新空库。改造后定位链：env/marker（显式即
+  权威）→ 稳定目录 `USERPROFILE/.dsh/m10-publisher`（新库默认落点）→ 历史部署
+  候选（沿用即写 marker）→ **.pnpm 兄弟版本旧库抢救迁移**（data+work 整目录收编
+  进稳定目录）。现网 junction/dev 形态库位置不变
+- feat(db): **schema_migrations 增量迁移**——按文件内容哈希记录，未变更文件启动
+  跳过（首次启动 74 文件基线化登记），此后升级只执行新补丁/内容变更文件（文件
+  本身幂等）；老库首轮基线化，数据不动。healthx 新增 schema 水位
+  {total,applied,skipped,baselined,home}，schema_failed 修复从未赋值失效的透出
+- fix(schema): 两个自上线起每次启动静默失败的文件——002_chat_llm_ddl.sql 的
+  SQL Server REPLICATE() 改 SQLite 等价字面量；058_menu_rename_tasks_seed.sql
+  补 sys_i18n 存根表（Python 双轨库已有真表时空操作）
+- test: scripts/test_migration_e2e.mjs 五场景 20 断言（新装/幂等重启/增量补丁/
+  老库基线/兄弟抢救）全过；真机重启验证 home 沿用 D:\M10-Publisher、74/74 基线、
+  发布物/分类数据完好
+
 ## 0.1.32 - 2026-12-13
 
 - fix(spa): **顶部搜索（命令面板）桌面 webview 不可用修复**——`top:14vh`/
