@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased（0.1.37 待发）
+## 0.1.37 - 2026-12-14
 
 - fix(mcp): **「未部署」误报根治——MCP 与主入口共用同一份库定位链**。
   0.1.33 起新库默认落稳定目录 `~/.dsh/m10-publisher`，但 server/mcp.mjs 的
