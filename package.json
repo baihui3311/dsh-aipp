@@ -49,6 +49,7 @@
     "server/parsers.js",
     "server/exporters.js",
     "server/dpapi.js",
+    "server/migrations.js",
     "server/schema/",
     "web/dist/",
     "scripts/m10_doctor.ps1",
