@@ -9,8 +9,12 @@
   resolvePublisherHome 同款定位链（env/marker/指针/稳定目录/历史候选）：
   0.1.33 数据目录解耦后市场安装形态下旧探测路径永远 FREE (absent) 的信号
   失效问题修复，输出 data home 解析结果；探测去重。③ upgrade_auto 移除
-  未使用的 -Force 参数。真机验证：定位链解析出 D:\M10-Publisher、db/-wal
-  正确 LOCKED、-Stop -Force 实停 2 进程后实例重启 health OK
+  未使用的 -Force 参数。真机验证：dev/junction 形态解析出 D:\M10-Publisher、
+  db/-wal 正确 LOCKED、-Stop -Force 实停 2 进程后实例重启 health OK；
+  另补市场形态本机仿真（伪造 USERPROFILE+稳定目录+指针）：解析命中
+  ~\.dsh\m10-publisher、探测命中真实文件（FREE 而非 absent），「市场形态
+  不再失效」成立——解析结果随部署形态动态变化，盘符无关。报告：
+  报告-数据目录解析链-分形态说明与验证-20261214.html
 
 ## 0.1.38 - 2026-12-14
 
