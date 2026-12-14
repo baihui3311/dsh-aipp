@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased（0.1.39 待发）
+## 0.1.39 - 2026-12-14
 
 - fix(ops): **升级脚本三处评审修复**——① preflight -Stop 停桌面壳失效：
   按名兜底段收集的是 Get-Process 对象（只有 .Id），停止循环却取 .ProcessId
