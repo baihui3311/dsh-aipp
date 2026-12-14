@@ -49,16 +49,32 @@ if (-not $targets) { Write-Host '  (none)' }
 
 Write-Host ''
 Write-Host '== [2/4] Key files lock probe (exclusive open) =='
-$probeFiles = @(
-  (Join-Path $PSScriptRoot '..\data\m10agent.db'),
-  (Join-Path $PSScriptRoot '..\data\m10agent.db-wal'),
-  (Join-Path $PSScriptRoot '..\data\m10warehouse.db'),
-  (Join-Path $PSScriptRoot '..\.mcp-node.log'),
-  (Join-Path $PSScriptRoot '..\server\index.js')
-)
+# resolve the data home the same way the plugin does (server/migrations.js chain):
+# env -> marker(pkgRoot) -> pointer(~\.dsh\m10-publisher\home.pointer) -> stable dir
+# -> legacy candidates -> pkgRoot. 0.1.33+ decoupled the data dir from the package,
+# so probing only <pkgRoot>\data would always report FREE (absent) on market installs.
+$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$homeCandidates = @()
+if ($env:M10_PUBLISHER_HOME) { $homeCandidates += $env:M10_PUBLISHER_HOME }
+$markerFile = Join-Path $repoRoot 'm10-publisher.home'
+if (Test-Path $markerFile) { $homeCandidates += ((Get-Content $markerFile -Raw) -replace '\s+$', '') }
+$stableDir = Join-Path $env:USERPROFILE '.dsh\m10-publisher'
+$pointerFile = Join-Path $stableDir 'home.pointer'
+if (Test-Path $pointerFile) { $homeCandidates += ((Get-Content $pointerFile -Raw) -replace '\s+$', '') }
+$homeCandidates += $stableDir
+$homeCandidates += (Join-Path $repoRoot 'M10-Publisher'), 'D:\M10-Publisher', (Join-Path $env:USERPROFILE 'M10-Publisher'), 'C:\M10-Publisher', 'E:\M10-Publisher', $repoRoot
+$dataHome = $homeCandidates | Where-Object { $_ -and (Test-Path (Join-Path $_ 'data\m10agent.db')) } | Select-Object -First 1
+if ($dataHome) { Write-Host ("  data home (resolved): {0}" -f $dataHome) } else { Write-Host '  data home: NOT FOUND via chain' }
+$probeFiles = @()
+if ($dataHome) {
+  $probeFiles += (Join-Path $dataHome 'data\m10agent.db'), (Join-Path $dataHome 'data\m10agent.db-wal'), (Join-Path $dataHome 'data\m10warehouse.db')
+}
+$probeFiles += (Join-Path $repoRoot 'data\m10agent.db'), (Join-Path $repoRoot '.mcp-node.log'), (Join-Path $repoRoot 'server\index.js')
+$seen = @{}
+$probeFiles = $probeFiles | ForEach-Object { $fp = [IO.Path]::GetFullPath($_); if (-not $seen.ContainsKey($fp.ToLower())) { $seen[$fp.ToLower()] = 1; $fp } }
 $locked = 0
 foreach ($f in $probeFiles) {
-  $fp = [IO.Path]::GetFullPath($f)
+  $fp = $f
   if (-not (Test-Path $fp)) { Write-Host ("  FREE   (absent) {0}" -f $fp); continue }
   try {
     $fs = [IO.File]::Open($fp, 'Open', 'Read', 'None')
@@ -110,8 +126,11 @@ if ($Stop) {
     if ($ans -notin @('y', 'Y')) { Write-Host '-Stop: aborted by user.'; exit 0 }
   }
   foreach ($p in $targets) {
-    Write-Host ("  stopping PID {0} ({1})" -f $p.ProcessId, $p.Name)
-    Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+    # CimInstance objects carry .ProcessId; Get-Process objects carry .Id (desktop-shell
+    # name-match targets) - binding Stop-Process -Id $null cannot be silenced, so pick first
+    $pidVal = if ($p.ProcessId) { $p.ProcessId } else { $p.Id }
+    Write-Host ("  stopping PID {0} ({1})" -f $pidVal, $p.Name)
+    Stop-Process -Id $pidVal -Force -ErrorAction SilentlyContinue
   }
   Start-Sleep -Seconds 2
   Write-Host '  done. Re-run this script without -Stop to re-check.'

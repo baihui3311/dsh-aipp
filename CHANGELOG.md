@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased（0.1.39 待发）
+
+- fix(ops): **升级脚本三处评审修复**——① preflight -Stop 停桌面壳失效：
+  按名兜底段收集的是 Get-Process 对象（只有 .Id），停止循环却取 .ProcessId
+  （为空）→ 参数绑定报错且 SilentlyContinue 压不住，桌面壳根本没停；改为
+  ProcessId/Id 双形态自适配（PS 5.1 兼容，不用 ?? 操作符）。② 锁探测走
+  resolvePublisherHome 同款定位链（env/marker/指针/稳定目录/历史候选）：
+  0.1.33 数据目录解耦后市场安装形态下旧探测路径永远 FREE (absent) 的信号
+  失效问题修复，输出 data home 解析结果；探测去重。③ upgrade_auto 移除
+  未使用的 -Force 参数。真机验证：定位链解析出 D:\M10-Publisher、db/-wal
+  正确 LOCKED、-Stop -Force 实停 2 进程后实例重启 health OK
+
 ## 0.1.38 - 2026-12-14
 
 - feat(ops): **upgrade_auto.ps1 一条命令全自动升级**——把升级指南五步全链自动化：

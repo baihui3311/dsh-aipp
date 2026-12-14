@@ -22,8 +22,7 @@ param(
   [switch]$GitPull,
   [switch]$NoRestartM10Web,
   [string]$M10WebCwd = 'D:\deepseek-harness',
-  [int]$HealthPort = 3080,
-  [switch]$Force
+  [int]$HealthPort = 3080
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
