@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased（0.1.35 待发）
+
+- fix(seed): **移除三个内置演示发布物种子**（001 general-agent / 006 receive-tracking /
+  008 po-tracking-agent 的 app_entry INSERT）——用户删除后，旧代码每次启动重放种子
+  会把缺行补回来（画廊卡片反复重现，kind 显示 null 即种子重插特征）。0.1.34 哈希
+  增量迁移落地后，本次改动文件按新哈希重跑一次，此后删了不再回来；新装库也不再
+  内置这三条。agent/权限种子保留（不可见、不影响平台 assistant 能力与权限基建）。
+  E2E：新装库三条 0 条；真机重启 3/74 applied、画廊 6 条、三条名检索 0 命中
+
 ## 0.1.34 - 2026-12-14
 
 - fix(scheduler): **刷新任务调度器字段缺失修复**——SELECT 只取 id，

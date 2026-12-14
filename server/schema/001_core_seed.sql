@@ -43,11 +43,8 @@ FROM agent a
 WHERE a.tenant_id = 1 AND a.code = 'general-agent' AND NOT EXISTS (SELECT 1 FROM agent_version av
   JOIN agent a ON a.id = av.agent_id
   WHERE a.tenant_id = 1 AND a.code = 'general-agent' AND av.version = 1);
-INSERT INTO app_entry (category_id, agent_code, sort, visibility_json, publish_status, datasource_id, published_at) SELECT c.id, 'general-agent', 1, '{"mode":"all"}', 'published', NULL, CURRENT_TIMESTAMP
-FROM app_category c
-WHERE c.tenant_id = 1 AND c.code = 'general' AND NOT EXISTS (SELECT 1 FROM app_entry e
-  JOIN app_category c ON c.id = e.category_id
-  WHERE e.tenant_id = 1 AND c.code = 'general' AND e.agent_code = 'general-agent');
+-- 通用智能体的 app_entry 种子已移除（2026-12-14 用户决定）：删除后曾因种子重放反复重现；
+-- 平台默认 assistant 能力由 agent/agent_version 行保留，发布画廊不再内置该条目
 INSERT INTO app_menu (panel, code, name, icon_svg, route, section, sort, badge_source, permission_code) SELECT 'dev', 'dev-new-chat', '新建对话',
   '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2.3-2.9A8.5 8.5 0 1 1 21 11.5z"/><path d="M12 8.5v6M9 11.5h6"/>',
   '/chat/new', 1, 1, NULL, 'menu:dev' WHERE NOT EXISTS (SELECT 1 FROM app_menu WHERE tenant_id = 1 AND panel = 'dev' AND code = 'dev-new-chat');

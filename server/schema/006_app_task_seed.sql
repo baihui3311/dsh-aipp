@@ -51,11 +51,4 @@ FROM agent a
 WHERE a.tenant_id = 1 AND a.code = 'receive-tracking' AND NOT EXISTS (SELECT 1 FROM agent_version av
   JOIN agent a ON a.id = av.agent_id
   WHERE a.tenant_id = 1 AND a.code = 'receive-tracking' AND av.version = 1);
-INSERT INTO app_entry (category_id, agent_code, sort, visibility_json, publish_status, datasource_id,
-   published_at, preset_prompts_json, tools_enabled) SELECT c.id, 'receive-tracking', 1, '{"mode":"all"}', 'published', NULL,
-       CURRENT_TIMESTAMP,
-       '["查 8 月收料记录","本周收料汇总","按供应商统计到货"]', 1
-FROM app_category c
-WHERE c.tenant_id = 1 AND c.code = 'cangchu' AND NOT EXISTS (SELECT 1 FROM app_entry e
-  JOIN app_category c ON c.id = e.category_id
-  WHERE e.tenant_id = 1 AND c.code = 'cangchu' AND e.agent_code = 'receive-tracking');
+-- 收料跟踪助手的 app_entry 种子已移除（2026-12-14 用户决定）：删除后曾因种子重放反复重现
