@@ -320,7 +320,6 @@ function openEntryPreview(path, title){
         <button class="m10-pv-b" id="m10-pv-shtml" title="${t('另存当前页面为 HTML 文件','Save page as HTML file')}">💾 ${t('另存 HTML','Save HTML')}</button>
         <button class="m10-pv-b" id="m10-pv-xls" title="${t('把数据快照导出为 Excel 文件（.xls）','Export data snapshot as Excel (.xls)')}">📊 ${t('导出 Excel','Export Excel')}</button>
         <button class="m10-pv-b" id="m10-pv-max" title="${t('最大化 / 还原','Maximize / Restore')}">□</button>
-        <button class="m10-pv-b" id="m10-pv-ext" title="${t('通过外部程序打开（系统默认浏览器）','Open with external program (system default browser)')}">🌐</button>
         <button class="m10-pv-b" id="m10-pv-pop" title="${t('在新窗口打开','Open in new window')}">↗</button>
         <button class="m10-pv-b" id="m10-pv-close" title="${t('关闭','Close')}">✕</button>
       </div>
@@ -369,22 +368,9 @@ function openEntryPreview(path, title){
     if (w && typeof w.m10PubExportXls === 'function') { w.m10PubExportXls(); toast(t('已导出 Excel 到下载目录','Excel exported to Downloads')); return; }
     toast(t('该产物页无数据快照，无法导出 Excel','No data snapshot on this page — Excel export unavailable'));
   };
-  // 🌐 外部程序打开：window.open 在桌面端被 Electron setWindowOpenHandler 处理——
-  // http/https 会走 shell.openExternal 交给系统默认程序（自动找本机打开程序）；
-  // 浏览器形态正常开新标签。返回 null（被拦）时提示已可用站内预览，非错误。
-  // 🌐 外部程序打开（对齐截图工作流：本地 HTML 文件 → 资源管理器「打开方式」选择器
-  // 可选 Edge / 华为浏览器 / WorkBuddy 等本机程序）：① 把预览 iframe 的实时页面
-  // 另存为本地 HTML 副本（浏览器下载目录）② 复制完整路径 ③ 指引右键→打开方式。
-  mask.querySelector('#m10-pv-ext').onclick = () => {
-    let html = '';
-    try { html = '<!DOCTYPE html>\\n' + fDoc().documentElement.outerHTML; } catch (e) {}
-    if (!html) { toast(t('无法读取预览内容','Cannot read preview content')); return; }
-    const name = ((bar && bar.querySelector('.m10-pv-t') ? bar.querySelector('.m10-pv-t').textContent : '') || 'm10-webapp').replace(/[\\/:*?"<>|]/g, '_').trim() + '.html';
-    const b = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    toast(t('已保存副本到下载目录：右键该文件 → 打开方式，可选择 Edge / 华为浏览器等本机程序','Saved to Downloads: right-click the file → Open with to pick Edge / Huawei Browser etc.'));
-  };
+  // 🌐 外部程序打开按钮已移除（2026-12-14 用户决定）：其外部打开语义由 ↗ 新窗口
+  // 覆盖（Electron 下 window.open 即走 shell.openExternal 交系统默认程序），
+  // 另存副本工作流由 💾 另存 HTML 覆盖，功能无净损失。
   mask.querySelector('#m10-pv-pop').onclick = () => m10ExternalOpen(url);
   function fDoc(){ const f = mask.querySelector('iframe'); try { return f.contentDocument || null } catch(e) { return null } }
   document.addEventListener('keydown', m10PvEsc);
