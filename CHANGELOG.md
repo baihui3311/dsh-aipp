@@ -9,6 +9,10 @@
   「⏰ 选择定时任务」（宿主任务下拉 + 产物预锁 → 绑定）。类型选择卡片文案同步。
   真机验证：宿主造任务→行内关联→绑定落库（JOIN 标题）→解绑→UI 删除宿主任务，
   全链通过；绑定后定时任务屏与详情抽屉两侧一致可见
+- fix(spa+api): **0.1.40 评审修复**——rtBindSelect 传参错配（onchange 传 3 实参
+  但函数 4 形参取 el.value → TypeError，行内关联必崩）；孤儿清理 svc.delete
+  失败仍删绑定行的宿主任务泄漏；listDshBinds 补 datasource_name 字段；移除
+  boundEntries 死变量；rtProducts 包含智能体类产物
 - fix(api): GET /api/v1/dsh-binds 双层包装修复（listDshBinds 已含 ok()，路由层
   再 ok() 一次致 data 双嵌套，前端读不到 items）
 - feat(spa+api): **新建定时任务对话框重设计——双类型 + 创建/删除闭环**。新建先选
