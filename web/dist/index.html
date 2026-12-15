@@ -141,7 +141,7 @@
   .menu .mi.dg{color:var(--err);}
   .mask{position:fixed;inset:0;background:rgba(0,0,0,.24);z-index:40;animation:fade .2s ease;}
   @keyframes fade{from{opacity:0}to{opacity:1}}
-  .drawer{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:606px;max-width:94vw;max-height:92%;background:var(--bg);z-index:50;border-radius:28px;box-shadow:0 12px 32px rgba(0,0,0,.12);display:flex;flex-direction:column;animation:pop .2s ease;}
+  .drawer{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:606px;max-width:94%;max-height:92%;background:var(--bg);z-index:50;border-radius:28px;box-shadow:0 12px 32px rgba(0,0,0,.12);display:flex;flex-direction:column;animation:pop .2s ease;}
   @keyframes slidein{from{transform:translate(-50%,-48%);opacity:0}to{transform:translate(-50%,-50%);opacity:1}}
   .drawer .dh{padding:16px 20px;border-bottom:0.5px solid var(--line-2);display:flex;align-items:center;gap:10px;}
   .drawer .db{flex:1;overflow:auto;padding:16px 20px;}
@@ -150,6 +150,21 @@
   @keyframes pop{from{transform:translate(-50%,-48%);opacity:0}to{transform:translate(-50%,-50%);opacity:1}}
   .mh{padding:15px 20px;border-bottom:0.5px solid var(--line-2);font-weight:600;font-size:14.5px;display:flex;}
   .mb{padding:16px 20px;} .mf{padding:12px 20px;border-top:0.5px solid var(--line-2);display:flex;gap:8px;justify-content:flex-end;}
+  /* 定时任务对话框（放大版 + 左右留白 + 分组节奏） */
+  .rt-dlg{width:min(920px,94%);max-height:94%;}
+  .rt-dlg .dh{padding:20px 32px 16px;}
+  .rt-dlg .rt-form-wrap{flex:1;overflow:auto;padding:14px 32px 8px;}
+  .rt-dlg .mf{padding:14px 32px 22px;}
+  .rt-dlg .field{margin-bottom:18px;}
+  .rt-dlg .field label{font-size:12.5px;}
+  .rt-dlg .field input,.rt-dlg .field select,.rt-dlg .field textarea{height:40px;border-radius:12px;font-size:13.5px;padding:0 14px;}
+  .rt-dlg .field textarea{height:auto;min-height:120px;padding:11px 14px;line-height:1.6;}
+  .rt-dlg .frow{gap:16px;}
+  .rt-dlg .hint{font-size:12px;line-height:1.7;}
+  .typecard{flex:1;border:0.5px solid var(--line);border-radius:16px;padding:18px 22px;min-height:110px;cursor:pointer;background:var(--card);}
+  .typecard.on{border:1.5px solid var(--ds);background:var(--ds50);}
+  .typecard b{font-size:14.5px;}
+  .typecard .hint{margin-top:8px;}
   .field{margin-bottom:12px;} .field label{display:block;font-size:12px;font-weight:500;color:var(--label-2);margin-bottom:5px;}
   .field input,.field select,.field textarea{width:100%;height:32px;border:0.5px solid var(--line-2);border-radius:12px;padding:0 12px;font-size:13px;color:var(--label);background:var(--bg);font-family:var(--font);outline:none;}
   .field textarea{height:auto;padding:9px 12px;}
@@ -2235,15 +2250,15 @@ function rtDrawer(task, presetWebappId, type){
   const itOpts = (cur && !std.includes(cur)) ? [cur, ...std] : std;
   const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
   const mask = document.createElement('div'); mask.className = 'mask';
-  const d = document.createElement('div'); d.className = 'drawer';
+  const d = document.createElement('div'); d.className = 'drawer rt-dlg';
   const chooser = mode==='choose' ? `
     <div class="field"><label>${t('任务类型','Task type')}</label>
       <div style="display:flex;gap:10px;">
-        <div onclick="rtDrawer(null,null,'local')" style="flex:1;border:1.5px solid var(--ds);border-radius:14px;padding:14px 16px;cursor:pointer;background:var(--ds50);">
+        <div class="typecard on" onclick="rtDrawer(null,null,'local')">
           <b style="font-size:13.5px;">${t('本地数据任务','Local data task')}</b>
           <div class="hint" style="margin-top:6px;">${t('选产物 + 数据源 + SELECT SQL，到点刷新数据快照。确定性 · 零 token','product + datasource + SELECT SQL; deterministic, zero tokens')}</div>
         </div>
-        <div onclick="rtDrawer(null,null,'dsh')" style="flex:1;border:0.5px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer;background:var(--card);">
+        <div class="typecard" onclick="rtDrawer(null,null,'dsh')">
           <b style="font-size:13.5px;">${t('DSH 自动化任务','DSH automation task')}</b>
           <div class="hint" style="margin-top:6px;">${t('调宿主 schedule：到点把提示词投递进指定会话，由 LLM 执行','host schedule: delivers a prompt into a session for LLM execution')}</div>
         </div>
@@ -2292,7 +2307,7 @@ function rtDrawer(task, presetWebappId, type){
   }
   d.innerHTML = `
     <div class="dh"><b>${editing?t('编辑定时任务','Edit task'):(mode==='dsh'?t('新建 DSH 自动化任务','New DSH automation'):mode==='local'?t('新建本地数据任务','New local data task'):t('新建定时任务','New scheduled task'))}</b><span class="x" style="margin-left:auto;cursor:pointer;color:var(--caption);" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">✕</span></div>
-    ${chooser}<div id="rt-form">${form}</div>
+    <div class="rt-form-wrap">${chooser}<div id="rt-form">${form}</div></div>
     <div class="mf"><button class="btn ghost" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">${t('取消','Cancel')}</button>
       ${mode!=='choose'?`<button class="btn pri" id="rt-save">${t('保存','Save')}</button>`:''}</div>`;
   document.body.appendChild(mask); document.body.appendChild(d);
