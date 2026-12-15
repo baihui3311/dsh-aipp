@@ -190,21 +190,28 @@ export function apply(ctx) {
               ])
               return {
                 available: true,
-                items: (entries || []).map((e) => ({
-                  id: String(e.id ?? ''),
-                  title: String(e.title ?? ''),
-                  kind: String(e.kind ?? ''),
-                  sessionId: String(e.sessionId ?? ''),
-                  status: String(e.status ?? 'active'),
-                  scheduledAt: e.scheduledAt ? isoZ(e.scheduledAt) : null,
-                  everySeconds: e.everySeconds ?? null,
-                  afterSeconds: e.afterSeconds ?? null,
-                  time: e.time ?? null,
-                  timeZone: e.timeZone ?? null,
-                  weekdays: e.weekdays ?? null,
-                  expression: e.expression ?? null,
-                  lastDeliveryAt: e.lastDelivery && e.lastDelivery.deliveredAt ? isoZ(e.lastDelivery.deliveredAt) : null,
-                })),
+                items: (entries || []).map((e) => {
+                  // 宿主 schedule 任务记录的会话绑定在 target.sessionId（0.1.44 曾误读顶层 sessionId，恒空）
+                  const tgt = e.target && typeof e.target === 'object' ? e.target : {}
+                  const sessId = String(e.sessionId ?? (tgt.kind === 'session' ? tgt.sessionId : '') ?? '')
+                  return {
+                    id: String(e.id ?? ''),
+                    title: String(e.title ?? ''),
+                    kind: String(e.kind ?? tgt.kind ?? ''),
+                    sessionId: sessId,
+                    status: String(e.status ?? 'active'),
+                    scheduledAt: e.scheduledAt ? isoZ(e.scheduledAt) : null,
+                    scheduledAtLocal: e.scheduledAtLocal ? String(e.scheduledAtLocal) : null,
+                    everySeconds: e.everySeconds ?? null,
+                    afterSeconds: e.afterSeconds ?? null,
+                    time: e.time ?? null,
+                    timeZone: e.timeZone ?? null,
+                    weekdays: e.weekdays ?? null,
+                    expression: e.expression ?? null,
+                    rule: e.rule ? String(e.rule).slice(0, 200) : null,
+                    lastDeliveryAt: e.lastDelivery && e.lastDelivery.deliveredAt ? isoZ(e.lastDelivery.deliveredAt) : null,
+                  }
+                }),
               }
             } catch (e) {
               return { available: false, reason: String((e && e.message) || e).slice(0, 140) }

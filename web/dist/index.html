@@ -2215,7 +2215,9 @@ function rtHum(x){
     : x.kind === 'cron' ? 'cron ' + (x.expression || '') + ' (' + (x.timeZone || 'UTC') + ')'
     : x.kind === 'after' ? t('延迟','after') + ' ' + (x.afterSeconds || 0) + 's'
     : x.kind === 'at' ? t('一次性','one-shot') + ' ' + (x.scheduledAt || '').slice(0, 16).replace('T', ' ')
-    : (x.kind || '');
+    : x.kind === 'rule' || x.kind === 'rrule' ? 'rule ' + (x.rule || x.expression || '')
+    : x.scheduledAt ? t('按计划','by schedule') + ' ' + x.scheduledAt.slice(0, 16).replace('T', ' ')
+    : (x.kind || t('定时','scheduled'));
 }
 async function rtBind(entryId, dshId, sessionId){
   try {
