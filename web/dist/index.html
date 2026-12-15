@@ -161,9 +161,14 @@
   .rt-dlg .field textarea{height:auto;min-height:120px;padding:11px 14px;line-height:1.6;}
   .rt-dlg .frow{gap:16px;}
   .rt-dlg .hint{font-size:12px;line-height:1.7;}
-  .typecard{flex:1;border:0.5px solid var(--line);border-radius:16px;padding:18px 22px;min-height:110px;cursor:pointer;background:var(--card);}
+  .typecard{flex:1;border:0.5px solid var(--line);border-radius:16px;padding:20px 22px;min-height:150px;cursor:pointer;background:var(--card);transition:transform .15s,box-shadow .15s;}
+  .typecard:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(31,35,41,.12);}
   .typecard.on{border:1.5px solid var(--ds);background:var(--ds50);}
   .typecard b{font-size:14.5px;}
+  .typecard .tc-ic{font-size:26px;margin-bottom:10px;}
+  .typecard .hint{margin-top:8px;}
+  .typecard .tc-meta{margin-top:12px;font-size:11.5px;color:var(--caption);padding-top:10px;border-top:0.5px dashed var(--line);}
+  .rt-choose-sub{font-size:13px;color:var(--label2);margin:2px 0 16px;}
   .typecard .hint{margin-top:8px;}
   .field{margin-bottom:12px;} .field label{display:block;font-size:12px;font-weight:500;color:var(--label-2);margin-bottom:5px;}
   .field input,.field select,.field textarea{width:100%;height:32px;border:0.5px solid var(--line-2);border-radius:12px;padding:0 12px;font-size:13px;color:var(--label);background:var(--bg);font-family:var(--font);outline:none;}
@@ -2287,18 +2292,7 @@ async function rtDrawer(task, presetWebappId, type){
   const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
   const mask = document.createElement('div'); mask.className = 'mask';
   const d = document.createElement('div'); d.className = 'drawer rt-dlg';
-  const chooser = mode==='choose' ? `
-    <div class="field"><label>${t('任务类型','Task type')}</label>
-      <div style="display:flex;gap:14px;">
-        <div class="typecard on" onclick="rtDrawer(null,null,'local')">
-          <b>${t('本地数据任务','Local data task')}</b>
-          <div class="hint" style="margin-top:8px;">${t('选产物 + 数据源 + SELECT SQL，到点刷新数据快照。确定性 · 零 token','product + datasource + SELECT SQL; deterministic, zero tokens')}</div>
-        </div>
-        <div class="typecard" onclick="rtDrawer(null,null,'dsh')">
-          <b>${t('关联 DSH 自动化任务','Link a DSH automation')}</b>
-          <div class="hint" style="margin-top:8px;">${t('从宿主「自动化任务」列表直接选择并关联到发布产物，无需在此输入参数','pick from the host automations and link to a product — nothing to type here')}</div>
-        </div>
-      </div></div>` : '';
+
   let form = '';
   if (mode==='local') {
     const prodOpts = products.map(p=>`<option value="${p.webapp_id}" ${(task&&task.webapp_id===p.webapp_id)||(presetWebappId&&presetWebappId===p.webapp_id)?'selected':''}>${esc(p.title)} · ${esc(kindLabel(p.kind))}</option>`).join('');
@@ -2334,9 +2328,27 @@ async function rtDrawer(task, presetWebappId, type){
   }
   d.innerHTML = `
     <div class="dh"><b>${editing?t('编辑定时任务','Edit task'):(mode==='dsh'?t('关联 DSH 自动化任务','Link a DSH automation'):mode==='local'?t('新建本地数据任务','New local data task'):t('新建定时任务','New scheduled task'))}</b><span class="x" style="margin-left:auto;cursor:pointer;color:var(--caption);" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">✕</span></div>
-    ${chooser}<div class="rt-form-wrap"><div id="rt-form">${form}</div></div>
+    <div class="rt-form-wrap">
+    ${mode==='choose' ? `
+    <div class="rt-choose-sub">${t('选择要创建的任务类型，点击卡片进入对应表单','pick a task type to open its form')}</div>
+    <div class="rt-cards">
+      <div class="typecard on" onclick="rtDrawer(null,null,'local')">
+        <div class="tc-ic">📊</div>
+        <b>${t('本地数据任务','Local data task')}</b>
+        <div class="hint">${t('选产物 + 数据源 + SELECT SQL，到点自动刷新数据快照','product + datasource + SELECT SQL; refreshes snapshots on schedule')}</div>
+        <div class="tc-meta">${t('确定性执行 · 零 token · 快照落本地库','deterministic · zero tokens · snapshot in local db')}</div>
+      </div>
+      <div class="typecard" onclick="rtDrawer(null,null,'dsh')">
+        <div class="tc-ic">🤖</div>
+        <b>${t('关联 DSH 自动化任务','Link a DSH automation')}</b>
+        <div class="hint">${t('从宿主「自动化任务」列表选择并关联到发布产物，无需在此输入参数','pick from host automations and link to a product — nothing to type')}</div>
+        <div class="tc-meta">${t('会话投递 · LLM 执行 · 任务在 DSH 侧管理','session delivery · LLM run · managed in DSH')}</div>
+      </div>
+    </div>
+    <div class="rt-choose-foot">${t('两种任务互为补充：本地任务管数据刷新，DSH 自动化管会话型自动化','local tasks refresh data; DSH automations run in sessions')}</div>
+    ` : `<div id="rt-form">${form}</div>`}</div>
     <div class="mf"><button class="btn ghost" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">${t('取消','Cancel')}</button>
-      ${mode!=='choose'?`<button class="btn pri" id="rt-save">${t('保存','Save')}</button>`:''}</div>`;
+      ${mode!=='choose'?`<button class="btn pri" id="rt-save">${t('保存','Save')}</button>`:`<span style="margin-right:auto;font-size:12px;color:var(--caption);align-self:center;">${t('点击上方卡片继续','click a card above to continue')}</span>`}</div>`;
   document.body.appendChild(mask); document.body.appendChild(d);
   if (mode==='local') {
     api('/datasources').then(dr=>{
