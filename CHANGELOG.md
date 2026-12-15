@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased（0.1.40 待发）
+## 0.1.40 - 2026-12-15
 
 - feat(spa+api): **发布产物 ↔ DSH 自动化任务 关联（绑定）**。新表 webapp_dsh_bind
   （UNIQUE webapp_id+dsh_id）+ 端点 GET/POST/DELETE /api/v1/dsh-binds；定时任务屏
