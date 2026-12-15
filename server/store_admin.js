@@ -579,8 +579,15 @@ export function listDshBinds(db, webappId) {
 }
 export function createDshBind(db, body) {
   ensureDshBindTable(db)
-  const entryId = Number(body.entry_id || body.webapp_id || 0)
-  if (!entryId || !db.prepare('SELECT id FROM app_entry WHERE tenant_id = 1 AND id = ?').get(entryId)) return err(400, 40001, 'entry_id 不存在')
+  // body.entry_id = app_entry 主键直传；body.webapp_id = webapp 表 ID → 反查 app_entry
+  let entryId = 0
+  if (body.entry_id) {
+    entryId = Number(body.entry_id)
+  } else if (body.webapp_id) {
+    const e = db.prepare('SELECT id FROM app_entry WHERE tenant_id = 1 AND webapp_id = ? ORDER BY id DESC LIMIT 1').get(Number(body.webapp_id))
+    entryId = e ? Number(e.id) : 0
+  }
+  if (!entryId || !db.prepare('SELECT id FROM app_entry WHERE tenant_id = 1 AND id = ?').get(entryId)) return err(400, 40001, 'entry_id 不存在（webapp_id=' + (body.webapp_id || '-') + ' 无法匹配 app_entry）')
   if (!body.dsh_id || !body.session_id) return err(400, 40001, 'dsh_id / session_id 必填')
   const dup = db.prepare('SELECT id FROM webapp_dsh_bind WHERE tenant_id = 1 AND entry_id = ? AND dsh_id = ?').get(entryId, String(body.dsh_id))
   if (dup) return err(400, 40002, '该产物已关联此自动化任务')
