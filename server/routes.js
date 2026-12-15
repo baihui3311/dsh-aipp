@@ -79,7 +79,7 @@ function parseMultipart(req) {
 // query: URLSearchParams 或普通对象；path: 去掉前缀后的路径（如 "/gallery"）
 const STARTED_AT = Date.now()
 
-export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedAt = STARTED_AT, pythonOrigin = 'http://127.0.0.1:8010' }) {
+export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedAt = STARTED_AT, pythonOrigin = 'http://127.0.0.1:8010', ext = null }) {
   return async function handler(req) {
     const path = (req.path || '').replace(new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '') || '/'
     const method = (req.method || 'GET').toUpperCase()
@@ -570,6 +570,16 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       return ok({ items: rows.map(item) })
     }
     // ---- SPA 静态兜底（单文件 SPA；真实文件直发，其余回 index.html） ----
+    // ---- DSH 自动化任务只读联动（P2）：宿主 schedule 服务经 ext 探针透出 ----
+    if (method === 'GET' && path === '/api/v1/dsh-schedules') {
+      return wtryAsync(async () => {
+        if (!ext || typeof ext.dshSchedules !== 'function') {
+          return { available: false, reason: 'schedule probe not exposed in this runtime form' }
+        }
+        return await ext.dshSchedules()
+      })
+    }
+
     // ---- SPA 静态兜底（单文件 SPA；真实文件直发，其余回 index.html） ----
     if (distDir && method === 'GET' && !path.startsWith('/api/')) {
       const rel = path === '/' ? 'index.html' : decodeURIComponent(path).replace(/^\/+/, '')

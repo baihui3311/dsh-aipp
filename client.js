@@ -111,6 +111,19 @@ window.__ModuleLoader__.load({
 						} else if (d.type === "m10:open-app" && typeof d.prompt === "string" && d.prompt.trim()) {
 							backToConversation();
 							if (!startSession(d.prompt.trim())) console.error("[dsh-plugin-aipp] uiWorkspace 不可用，未能打开新会话");
+						} else if (d.type === "m10:open-session" && typeof d.sessionId === "string" && d.sessionId) {
+							// P2 联动：发布台「DSH 自动化任务」标签页的「跳转会话」。宿主若有
+							// 会话聚焦接口则尽力打开并切回会话列；没有则只切列（会话内容
+							// 请到桌面壳「自动化任务」面板查看）。
+							const ws = ctx.get("uiWorkspace");
+							let opened = false;
+							if (ws) {
+								for (const m of ["selectSession", "openSession", "revealSession", "focusSession"]) {
+									if (typeof ws[m] === "function") { try { ws[m](d.sessionId); opened = true; break; } catch (e2) {} }
+								}
+							}
+							backToConversation();
+							if (!opened) console.error("[dsh-plugin-aipp] m10:open-session: 宿主未提供会话聚焦接口，已切回会话列");
 						} else if (d.type === "m10:open-url" && typeof d.url === "string" && d.url.trim()) {
 							// OP-9：DSH 内置浏览器标签打开（体验最原生，不出 DSH）；桥不可用降级系统浏览器
 							var opened = false;

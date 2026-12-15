@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openDb } from './sqlite.js'
+import { isoZ, openDb } from './sqlite.js'
 import { createRoutes, wrapHandler } from './routes.js'
 import { applySchemaMigrations, resolvePublisherHome } from './migrations.js'
 
@@ -37,6 +37,7 @@ const PRESET = {
 }
 
 export function apply(ctx) {
+  _hostCtx = ctx   // 宿主上下文引用：webServer 路由经 ext.dshSchedules 软探测宿主 schedule 服务（P2 联动）
   // agent-preset-registry 对重复预设 id 抛 Duplicate agent preset —— 声明式行已随 0.1.12
   // 一次性移除，编程注册是唯一注册路径。
   // 生命周期形态（0.1.14 修正）：effect 用回调函数、返回异步 disposer——cordis 4.1.0 的
@@ -131,7 +132,43 @@ export function apply(ctx) {
       if (!svc || typeof svc.register !== 'function') return
       const db = openDbIfExists()
       const distDir = join(pkgRoot, 'web', 'dist')
-      const handler = wrapHandler(createRoutes({ db, distDir, prefix: ROUTE_PREFIX, home: resolveHome() }))
+      const handler = wrapHandler(createRoutes({
+        db, distDir, prefix: ROUTE_PREFIX, home: resolveHome(),
+        // P2 联动（0.1.40）：宿主 schedule 服务的只读探针——软探测（不在 inject 里声明，
+        // 避免宿主缺该服务时本条目 pending）；catalog() 超时/异常一律降级为不可用。
+        ext: {
+          dshSchedules: async () => {
+            try {
+              const svc = _hostCtx && typeof _hostCtx.get === 'function' ? _hostCtx.get('schedule') : null
+              if (!svc || typeof svc.catalog !== 'function') return { available: false, reason: 'host has no schedule service' }
+              const entries = await Promise.race([
+                Promise.resolve(svc.catalog()),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('catalog timeout')), 4000)),
+              ])
+              return {
+                available: true,
+                items: (entries || []).map((e) => ({
+                  id: String(e.id ?? ''),
+                  title: String(e.title ?? ''),
+                  kind: String(e.kind ?? ''),
+                  sessionId: String(e.sessionId ?? ''),
+                  status: String(e.status ?? 'active'),
+                  scheduledAt: e.scheduledAt ? isoZ(e.scheduledAt) : null,
+                  everySeconds: e.everySeconds ?? null,
+                  afterSeconds: e.afterSeconds ?? null,
+                  time: e.time ?? null,
+                  timeZone: e.timeZone ?? null,
+                  weekdays: e.weekdays ?? null,
+                  expression: e.expression ?? null,
+                  lastDeliveryAt: e.lastDelivery && e.lastDelivery.deliveredAt ? isoZ(e.lastDelivery.deliveredAt) : null,
+                })),
+              }
+            } catch (e) {
+              return { available: false, reason: String((e && e.message) || e).slice(0, 140) }
+            }
+          },
+        },
+      }))
       svc.register({ kind: 'prefix', path: ROUTE_PREFIX, handler })
       sameOriginRegistered = true
       console.info('[dsh-plugin-aipp] webServer route registered: ' + ROUTE_PREFIX + '/* (db: ' + (db ? 'attached' : 'missing') + ')')
@@ -159,6 +196,7 @@ export function apply(ctx) {
 
 let _db = null
 let _home = null
+let _hostCtx = null   // 宿主 cordis 上下文（apply 时赋值；P2 联动用于软探测宿主 schedule 服务）
 // 同源引擎的库定位（0.1.37 起与 mcp.mjs 共用 migrations.js 的 resolvePublisherHome，
 // 杜绝两套逻辑分叉——现场曾因 mcp.mjs 旧候选链不认稳定目录而全量误报「未部署」）：
 // env → marker → 稳定目录指针 → 稳定目录 → 历史部署候选 → .pnpm 兄弟抢救 → 新装落稳定目录

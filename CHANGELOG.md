@@ -2,6 +2,18 @@
 
 ## Unreleased（0.1.40 待发）
 
+- feat(spa+api): **P2 联动落地——定时任务屏「DSH 自动化任务」只读标签页**。
+  标签页切换（本地数据任务 / DSH 自动化任务（宿主））；宿主侧软探测
+  ctx.get('schedule')（不进 inject 声明，缺服务时静默降级），经
+  ext.dshSchedules 透出 GET /api/v1/dsh-schedules（catalog() 4s 超时保护，
+  异常一律降级 available:false+reason）；表格渲染任务名/目标会话/节奏
+  humanize（every/daily/weekly/cron/after/at 全型）/下次触发/状态/最后投递，
+  inactive 行降透明；「跳转会话」经 m10:open-session 桥（client.js 尽力调
+  selectSession 等宿主接口，无接口只切回会话列），非桌面形态禁用并注明。
+  只读语义：无启停/编辑控件，页首标注会话型任务请到 DSH 桌面壳管理。
+  真机验证：m10-web 形态 schedule 服务真实可用（available:true，catalog
+  调通）——优于可行性报告预期（原判仅桌面形态可用）；宿主空列表空态、
+  mock 条目渲染（weekly/every/after humanize 与禁用态）、EN i18n 全过
 - feat(spa+api): **「定时任务」屏——发布产物数据快照刷新的全局集中管理**（发布管理
   下方新增导航项）。全局列表（JOIN 产物标题/类型/数据源名，webapp_id 缺省=全局）；
   状态/类型筛选 chips + 搜索；启停 switch（PUT 即时生效于 60s 调度器）；立即运行

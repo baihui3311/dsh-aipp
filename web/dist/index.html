@@ -2070,19 +2070,58 @@ document.addEventListener('keydown', ev=>{
 });
 
 /* ---------- 定时任务（发布产物数据快照的定时刷新 · 全局集中管理） ---------- */
-let rtState = { q:'', st:'all', wid:null };   // wid：详情抽屉跳转时按产物过滤
+let rtState = { q:'', st:'all', wid:null, tab:'local' };   // wid：详情抽屉跳转时按产物过滤；tab：local=本地数据任务 / dsh=DSH 自动化任务（只读）
 async function vRefreshTasks(){
   head(t('定时任务','Scheduled Tasks'), t('发布产物数据快照的定时刷新 · 到点自动写快照，产物页 30s 内自动呈现','Scheduled data-snapshot refresh; the product page picks it up within 30s'),
-    '<button class="chip" onclick="vRefreshTasks()" title="'+t('重新加载','Reload')+'">⟳</button>' +
-    '<button class="btn sm pri" onclick="rtNew()">'+t('+ 新建定时任务','+ New task')+'</button>');
+    (rtState.tab==='dsh' ? '' : '<button class="chip" onclick="vRefreshTasks()" title="'+t('重新加载','Reload')+'">⟳</button>' +
+    '<button class="btn sm pri" onclick="rtNew()">'+t('+ 新建定时任务','+ New task')+'</button>'));
   const v = document.getElementById('view');
-  v.innerHTML = '<div class="skel" style="height:280px"></div>';
+  const isDsh = rtState.tab === 'dsh';
+  const tabsHtml = `<div class="filters" style="margin-bottom:12px;">
+      <span class="fchip ${!isDsh?'on':''}" onclick="rtState.tab='local';vRefreshTasks()">${t('本地数据任务','Local data tasks')}</span>
+      <span class="fchip ${isDsh?'on':''}" onclick="rtState.tab='dsh';vRefreshTasks()">${t('DSH 自动化任务（宿主）','DSH automations (host)')}</span>
+      <span class="muted" style="font-size:11px;align-self:center;">${isDsh?t('只读 · 会话型任务请在 DSH 桌面壳「自动化任务」管理','read-only · manage session tasks in the DSH desktop panel'):''}</span>
+    </div>`;
+  v.innerHTML = tabsHtml + '<div id="rt-body"><div class="skel" style="height:260px"></div></div>';
+  if (isDsh) {
+    const bodyEl = document.getElementById('rt-body');
+    let dsh = null;
+    try { dsh = await api('/dsh-schedules'); } catch(e) { dsh = { available:false, reason:String(e).slice(0,120) }; }
+    if (!dsh.available) {
+      bodyEl.innerHTML = `<div class="empty" style="padding:40px;text-align:center;">
+        <div class="art">🔗</div><b>${t('当前形态未提供 DSH 自动化任务','DSH automations not available in this form')}</b><br>
+        <span class="muted">${esc(dsh.reason||'')}</span><br>
+        <span class="muted">${t('桌面 DSH 形态下，此处只读展示宿主「自动化任务」（会话投递型定时任务）','In the DSH desktop form this tab lists the host automations read-only')}</span></div>`;
+      return;
+    }
+    const items = dsh.items||[];
+    const hum = (x) => x.kind==='every' ? t('每','every')+' '+Math.max(1,Math.round((x.everySeconds||60)/60))+' '+t('分钟','min')
+      : x.kind==='daily' ? t('每天','daily')+' '+(x.time||'')+' ('+(x.timeZone||'UTC')+')'
+      : x.kind==='weekly' ? t('每周','weekly')+' ['+((x.weekdays||[]).join(',')||'?')+'] '+(x.time||'')+' ('+(x.timeZone||'UTC')+')'
+      : x.kind==='cron' ? 'cron '+(x.expression||'')+' ('+(x.timeZone||'UTC')+')'
+      : x.kind==='after' ? t('延迟','after')+' '+(x.afterSeconds||0)+'s'
+      : x.kind==='at' ? t('一次性','one-shot')+' '+(x.scheduledAt||'').slice(0,16).replace('T',' ')
+      : (x.kind||'');
+    const rows = items.length ? `<table class="tbl"><tr>
+      <th>${t('任务','Task')}</th><th>${t('目标会话','Session')}</th><th>${t('节奏','Cadence')}</th><th>${t('下次触发','Next run')}</th><th>${t('状态','Status')}</th><th>${t('最后投递','Last delivery')}</th><th></th></tr>` +
+      items.map(x=>`<tr ${x.status==='inactive'?'style="opacity:.55;"':''}>
+      <td><span class="tt" title="${esc(x.prompt||'')}">${esc(x.title)}</span></td>
+      <td class="code" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;">${esc((x.sessionId||'').slice(0,18))}…</td>
+      <td>${esc(hum(x))}</td>
+      <td class="code">${x.scheduledAt?esc(fmtDT(x.scheduledAt)):'—'}</td>
+      <td><span class="st ${x.status==='active'?'ok':'nev'}">${x.status==='active'?t('启用中','active'):t('停用','inactive')}</span></td>
+      <td class="code">${x.lastDeliveryAt?esc(fmtDT(x.lastDeliveryAt)):'—'}</td>
+      <td><button class="btn sm ghost" ${IN_DSH?'':'disabled title="'+t('仅桌面 DSH 内可用','desktop only')+'"'} onclick="rtOpenSession('${esc(x.sessionId)}')">${t('跳转会话 ↗','Open session ↗')}</button></td></tr>`).join('') + '</table>'
+      : `<div class="empty" style="padding:36px;text-align:center;"><b>${t('宿主暂无自动化任务','No host automations yet')}</b><br><span class="muted">${t('在 DSH 会话中说「每天早上提醒我…」即可创建','create one from a DSH session')}</span></div>`;
+    bodyEl.innerHTML = rows;
+    return;
+  }
   const widQ = rtState.wid ? ('?webapp_id='+rtState.wid) : '';
   let tasks = [], dss = [];
   try {
     const [tR, dR] = await Promise.all([api('/webapp-refresh-tasks'+widQ), api('/datasources')]);
     tasks = tR.items||[]; dss = dR.items||[];
-  } catch(e) { v.innerHTML = '<div class="empty">'+esc(String(e).slice(0,120))+'</div>'; return; }
+  } catch(e) { document.getElementById('rt-body').innerHTML = '<div class="empty">'+esc(String(e).slice(0,120))+'</div>'; return; }
   const dsName = {}; dss.forEach(d=>dsName[d.id]=d);
   const errCount = tasks.filter(x=>x.last_status==='error').length;
   const counts = {
@@ -2131,7 +2170,7 @@ async function vRefreshTasks(){
         <span class="tagline" onclick="rtNew()" style="cursor:pointer;">＋ ${t('点右上「新建定时任务」','New task (top right)')}</span>
         <span class="tagline">${t('或在发布物详情抽屉点「定时刷新」','Or use the refresh block in a product detail drawer')}</span>
       </div>`;
-  v.innerHTML = `<div class="filters">
+  document.getElementById('rt-body').innerHTML = `<div class="filters">
       <div class="search">🔍 <input id="rt-q" placeholder="${t('搜索产物名 / SQL…','Search product / SQL…')}" value="${esc(rtState.q)}" oninput="rtState.q=this.value;clearTimeout(window._rtq);window._rtq=setTimeout(vRefreshTasks,260)" style="border:0;outline:0;flex:1;background:transparent;font-size:12.5px;"></div>
       ${rtState.wid?`<span class="fchip on" title="${t('来自发布物详情跳转','came from product drawer')}" onclick="rtState.wid=null;vRefreshTasks()">${t('产物过滤','Product filter')} webapp_${rtState.wid} ✕</span>`:''}
       ${fchip('st', t('全部','All')+' · '+counts.all, rtState.st==='all', "rtState.st='all';vRefreshTasks()")}
@@ -2141,6 +2180,10 @@ async function vRefreshTasks(){
       ${kindChips}
     </div>${rows}`;
   const qi = document.getElementById('rt-q'); if (qi) qi.focus();
+}
+function rtOpenSession(sessionId){
+  const sent = dshPost({ type:'m10:open-session', sessionId:sessionId });
+  toast(sent ? t('已请求宿主打开该会话','Asked the host to open this session') : t('宿主桥不可用：请在 DSH 桌面壳「自动化任务」面板查看','Host bridge unavailable — see the DSH desktop automations panel'));
 }
 function rtJump(webappId){
   rtState.wid = webappId; rtState.q = ''; rtState.st = 'all';
