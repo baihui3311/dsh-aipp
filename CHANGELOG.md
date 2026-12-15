@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.45 - 2026-12-15
+
+- fix(spa+api): **0.1.42 评审修复**——发布产物 ↔ DSH 自动化任务关联（绑定）。
+  新表 webapp_dsh_bind（UNIQUE entry_id+dsh_id，覆盖智能体等全类型）+ 端点
+  GET/POST/DELETE /api/v1/dsh-binds；定时任务屏「DSH 自动化任务」标签页改合并
+  视图：宿主任务行内下拉选择关联产物（绑定 pill + 解除），发布物详情抽屉双入口
+  「＋ 新建定时任务」（本地表单，产物预锁）与「⏰ 选择定时任务」（宿主任务下拉 +
+  产物预锁 → 绑定）；发布产物自动关联 watcher（60s 扫描已发布未绑定条目，
+  覆盖智能体等全类型 + 条目删除对称清理）；修复 GET /api/v1/dsh-binds 双层包装
+- fix(spa+api): **0.1.42 评审修复**——rtBindSelect 传参错配（3 实参 vs 4 形参）；
+  createDshBind webapp_id→entry_id 解析修正（webapp 表 ID ≠ app_entry ID）；
+  createDshBind webapp_id null 不再变 0；移除死函数 rtWebappProducts；
+  详情抽屉「选择定时任务」改传 e.id（app_entry 主键）；
+  presetTitle 查找兼容 entry_id 与 webapp_id 双键
+- fix(spa+api): **0.1.43 评审修复**——ext.dshSchedules sessionId 读
+  target.sessionId（宿主实际结构）而非顶层 sessionId（恒空）；rtHum 兼容
+  宿主实际节奏类型（rule/rrule 分支 + scheduledAt 兜底）
+- chore: 移除 listDshBinds 返回对象重复的 datasource_name 键
+
 ## 0.1.44 - 2026-12-15
 
 - fix(spa): presetTitle 查找兼容 entry_id 与 webapp_id 双键——dsh 模式产物名
