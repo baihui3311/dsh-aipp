@@ -593,7 +593,7 @@ export function createDshBind(db, body) {
   if (dup) return err(400, 40002, '该产物已关联此自动化任务')
   const wid = db.prepare('SELECT webapp_id FROM app_entry WHERE tenant_id = 1 AND id = ?').get(entryId)
   db.prepare('INSERT INTO webapp_dsh_bind (tenant_id, entry_id, webapp_id, dsh_id, session_id) VALUES (1, ?, ?, ?, ?)')
-    .run(entryId, wid ? Number(wid.webapp_id) : null, String(body.dsh_id), String(body.session_id))
+    .run(entryId, wid && wid.webapp_id != null ? Number(wid.webapp_id) : null, String(body.dsh_id), String(body.session_id))
   return ok({ id: Number(db.prepare('SELECT id FROM webapp_dsh_bind ORDER BY id DESC LIMIT 1').get().id) })
 }
 export function deleteDshBind(db, id) {

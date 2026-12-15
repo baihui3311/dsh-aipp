@@ -756,7 +756,7 @@ async function showDetail(id){
     </table></div>`:''}
     ${e.kind!=='agent'&&e.webapp_id?`<div style="font-size:12px;font-weight:500;margin:18px 0 6px;">${t("自动刷新（自动化任务）","Auto refresh (scheduled)")}</div>
   <div class="tblcard" id="refresh-tasks"><div class="empty" style="padding:10px;font-size:12px;">加载中…</div></div>
-  <div style="display:flex;gap:8px;margin-top:8px;"><button class="btn sm pri" style="flex:1" onclick="rtDrawer(null, ${e.webapp_id}, 'local')">＋ ${t("新建定时任务","New scheduled task")}</button><button class="btn sm outl" style="flex:1" onclick="rtDrawer(null, ${e.webapp_id}, 'dsh')">⏰ ${t("选择定时任务","Link automation")}</button></div>`:''}
+  <div style="display:flex;gap:8px;margin-top:8px;"><button class="btn sm pri" style="flex:1" onclick="rtDrawer(null, ${e.webapp_id}, 'local')">＋ ${t("新建定时任务","New scheduled task")}</button><button class="btn sm outl" style="flex:1" onclick="rtDrawer(null, ${e.id}, 'dsh')">⏰ ${t("选择定时任务","Link automation")}</button></div>`:''}
   </div>
   <div class="df">${e.kind==='agent'
     ? `<button class="btn info" style="flex:1" onclick="toast('${t("以 preset m10-* 直通打开 DSH 会话","Opens a DSH session via preset m10-*")}')">${t("在 DSH 中打开（预设直通）","Open in DSH (preset direct)")}</button>`
@@ -2267,9 +2267,6 @@ function rtProducts(){
     out.push({ entry_id: x.id, webapp_id: x.webapp_id ?? null, title: x.title, kind: x.kind });
   });
   return out;
-}
-function rtWebappProducts(){
-  return rtProducts().filter(p => p.webapp_id != null);
 }
 function rtNew(){ rtDrawer(null); }
 function rtEdit(id){
