@@ -450,6 +450,7 @@ const NAV = [
   {cap:'发布', capEn:'PUBLISH'},
   {id:'gallery', en:'Gallery', name:'发布画廊', icon:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'},
   {id:'publish', en:'Publishing', name:'发布管理', icon:'<path d="M4 6h16M4 12h16M4 18h10"/>'},
+  {id:'refresh', en:'Scheduled Tasks', name:'定时任务', icon:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2.5"/>'},
   {id:'discover', en:'Discovery', name:'发现', icon:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5 13 13l-4.5 2.5L11 11z"/>'},
   {cap:'数据与配置', capEn:'DATA & CONFIG'},
   {id:'taxonomy', en:'Categories', name:'分类与菜单', icon:'<path d="M4 5h7v5H4zM13 5h7v5h-7zM4 14h7v5H4zM13 14h7v5h-7z"/>'},
@@ -744,7 +745,7 @@ async function showDetail(id){
   </div>
   <div class="df">${e.kind==='agent'
     ? `<button class="btn info" style="flex:1" onclick="toast('${t("以 preset m10-* 直通打开 DSH 会话","Opens a DSH session via preset m10-*")}')">${t("在 DSH 中打开（预设直通）","Open in DSH (preset direct)")}</button>`
-    : `<button class="btn info" style="flex:1" onclick="openEntryPreview('${e.preview_url}', '${(e.display_name||'').replace(/'/g,'')}')">打开网页</button>`}
+    : `<button class="btn info" style="flex:1" onclick="openEntryPreview('${e.preview_url}', '${(e.display_name||'').replace(/'/g,'')}')">打开网页</button><button class="btn outl" style="flex:1" onclick="rtJump(${e.webapp_id})">${t("定时刷新 ↗","Scheduled refresh ↗")}</button>`}
   <button class="btn outl" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove();editEntry(${e.id})">${t("编辑","Edit")}</button></div>`;
   document.body.appendChild(mask); document.body.appendChild(d);
   if (e.kind!=='agent'&&e.webapp_id) loadRefreshTasks(e.webapp_id);
@@ -2068,9 +2069,191 @@ document.addEventListener('keydown', ev=>{
   }
 });
 
+/* ---------- 定时任务（发布产物数据快照的定时刷新 · 全局集中管理） ---------- */
+let rtState = { q:'', st:'all', wid:null };   // wid：详情抽屉跳转时按产物过滤
+async function vRefreshTasks(){
+  head(t('定时任务','Scheduled Tasks'), t('发布产物数据快照的定时刷新 · 到点自动写快照，产物页 30s 内自动呈现','Scheduled data-snapshot refresh; the product page picks it up within 30s'),
+    '<button class="btn sm pri" onclick="rtNew()">'+t('+ 新建定时任务','+ New task')+'</button>');
+  const v = document.getElementById('view');
+  v.innerHTML = '<div class="skel" style="height:280px"></div>';
+  const widQ = rtState.wid ? ('?webapp_id='+rtState.wid) : '';
+  let tasks = [], dss = [];
+  try {
+    const [tR, dR] = await Promise.all([api('/webapp-refresh-tasks'+widQ), api('/datasources')]);
+    tasks = tR.items||[]; dss = dR.items||[];
+  } catch(e) { v.innerHTML = '<div class="empty">'+esc(String(e).slice(0,120))+'</div>'; return; }
+  const dsName = {}; dss.forEach(d=>dsName[d.id]=d);
+  const errCount = tasks.filter(x=>x.last_status==='error').length;
+  const counts = {
+    all: tasks.length,
+    run: tasks.filter(x=>x.enabled).length,
+    off: tasks.filter(x=>!x.enabled).length,
+    err: errCount,
+  };
+  const q = rtState.q.trim().toLowerCase();
+  let items = tasks;
+  if (rtState.st==='run') items = items.filter(x=>x.enabled);
+  if (rtState.st==='off') items = items.filter(x=>!x.enabled);
+  if (rtState.st==='err') items = items.filter(x=>x.last_status==='error');
+  if (rtState.kind) items = items.filter(x=>x.kind===rtState.kind);
+  if (q) items = items.filter(x=>(x.title||'').toLowerCase().includes(q) || (x.sql||'').toLowerCase().includes(q));
+  const fchip = (key, label, on, act) => `<span class="fchip ${on?'on':''}" onclick="${act}">${esc(label)}</span>`;
+  const kindChips = ['webapp','app','board'].filter(k=>tasks.some(x=>x.kind===k)).map(k=>
+    `<span class="fchip ${rtState.kind===k?'on':''}" onclick="rtState.kind=rtState.kind==='${k}'?null:'${k}';vRefreshTasks()">${esc(KIND[k]?KIND[k][1]:k)}</span>`).join('');
+  const stCapsule = (x) => x.last_status==='ok'
+    ? `<span class="st ok"><span class="dot" style="background:var(--ok);margin:0 6px 0 0;"></span>${t('上次成功','Last OK')}</span>`
+    : x.last_status==='error'
+      ? `<span class="st err" title="${esc(x.last_error||'')}">⚠ ${t('上次失败','Last failed')}</span>`
+      : `<span class="st nev">${t('从未运行','Never run')}</span>`;
+  const rows = items.length ? `<table class="tbl"><tr>
+      <th>${t('产物','Product')}</th><th>${t('数据源','Datasource')}</th><th>${t('刷新 SQL','SQL')}</th><th>${t('间隔','Interval')}</th><th>${t('最近运行','Last run')}</th><th>${t('状态','Status')}</th><th style="width:170px;">${t('操作','Actions')}</th></tr>` +
+    items.map(x=>{
+      const k = x.kind && KIND[x.kind] ? x.kind : 'webapp';
+      const kc = KIND[k][0];
+      return `<tr ${x.last_status==='error'?'style="background:var(--err50);"':''}>
+      <td><span class="dot" style="background:${kc};"></span><span class="tt">${esc(x.title||'')}</span><div class="code">webapp_${x.webapp_id} · ${esc(kindLabel(x.kind))}</div></td>
+      <td>${esc(x.datasource_name||(dsName[x.datasource_id]||{}).name||('ds_'+x.datasource_id))}</td>
+      <td><div class="sqlcell" title="${esc(x.sql)}">${esc((x.sql||'').replace(/\s+/g,' ').slice(0,46))}…</div></td>
+      <td>${t('每','every')} ${x.interval_minutes} ${t('分钟','min')}</td>
+      <td class="code">${x.last_run_at?esc(fmtMD(x.last_run_at)+' '+fmtTime(x.last_run_at)):'—'}</td>
+      <td>${stCapsule(x)}</td>
+      <td><div class="ops">
+        <button class="btn sm" onclick="rtRun(${x.id},this)">${x.last_status==='error'?t('▶ 重试','▶ Retry'):t('▶ 运行','▶ Run')}</button>
+        <button class="btn sm ghost" onclick="rtEdit(${x.id})">${t('编辑','Edit')}</button>
+        <button class="btn sm ghost" style="color:var(--err);" onclick="rtDel(${x.id})">${t('删除','Delete')}</button>
+        <span class="switch ${x.enabled?'on':'off-dis'}" title="${t('启用 / 停用','Enable / Disable')}" onclick="rtToggle(${x.id},${!x.enabled})"></span>
+      </div></td></tr>`;
+    }).join('') + '</table>'
+    : `<div class="empty" style="padding:44px;text-align:center;">
+        <div class="art">🛰️</div><b>${t('还没有定时任务','No scheduled tasks yet')}</b><br>
+        ${t('定时任务让发布的小程序 / 应用 / 数据大屏自动刷新数据快照——页面开着也会自动更新。','Scheduled tasks refresh the data snapshots of published mini apps / apps / boards automatically.')}<br>
+        <span class="tagline" onclick="rtNew()" style="cursor:pointer;">＋ ${t('点右上「新建定时任务」','New task (top right)')}</span>
+        <span class="tagline">${t('或在发布物详情抽屉点「定时刷新」','Or use the refresh block in a product detail drawer')}</span>
+      </div>`;
+  v.innerHTML = `<div class="filters">
+      <div class="search">🔍 <input id="rt-q" placeholder="${t('搜索产物名 / SQL…','Search product / SQL…')}" value="${esc(rtState.q)}" oninput="rtState.q=this.value;clearTimeout(window._rtq);window._rtq=setTimeout(vRefreshTasks,260)" style="border:0;outline:0;flex:1;background:transparent;font-size:12.5px;"></div>
+      ${rtState.wid?`<span class="fchip on" title="${t('来自发布物详情跳转','came from product drawer')}" onclick="rtState.wid=null;vRefreshTasks()">${t('产物过滤','Product filter')} webapp_${rtState.wid} ✕</span>`:''}
+      ${fchip('st', t('全部','All')+' · '+counts.all, rtState.st==='all', "rtState.st='all';vRefreshTasks()")}
+      ${fchip('st', t('运行中','Running')+' · '+counts.run, rtState.st==='run', "rtState.st='run';vRefreshTasks()")}
+      ${fchip('st', t('已停用','Disabled')+' · '+counts.off, rtState.st==='off', "rtState.st='off';vRefreshTasks()")}
+      ${fchip('st', t('出错','Errors')+' · '+counts.err, rtState.st==='err', "rtState.st='err';vRefreshTasks()")}
+      ${kindChips}
+    </div>${rows}`;
+  const qi = document.getElementById('rt-q'); if (qi) qi.focus();
+}
+function rtJump(webappId){
+  rtState.wid = webappId; rtState.q = ''; rtState.st = 'all';
+  const d = document.querySelector('.drawer');
+  if (d) { const m = d.previousSibling; if (m && m.remove) m.remove(); d.remove(); }
+  go('refresh');
+}
+function rtClearWid(){ rtState.wid = null; vRefreshTasks(); }
+async function rtRun(id, btn){
+  if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+  try {
+    const r = await api('/webapp-refresh-tasks/'+id+'/run', {method:'POST'});
+    toast(r.ok ? (t('采集成功：','Collected OK: ')+' '+r.rows+' '+t('行','rows')) : (t('采集失败：','Collected failed: ')+(r.error||'').slice(0,60)));
+  } catch(e) { toast(t('运行失败：','Run failed: ')+String(e).slice(0,80)); }
+  vRefreshTasks();
+}
+async function rtToggle(id, enabled){
+  await api('/webapp-refresh-tasks/'+id, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({enabled:enabled})});
+  toast(enabled ? t('已启用，60s 内纳入调度','Enabled — scheduled within 60s') : t('已停用','Disabled'));
+  vRefreshTasks();
+}
+async function rtDel(id){
+  if (!confirm(t('确认删除该定时任务？（不影响产物与已有快照）','Delete this task? (product and snapshots untouched)'))) return;
+  await api('/webapp-refresh-tasks/'+id, {method:'DELETE'});
+  toast(t('已删除','Deleted')); vRefreshTasks();
+}
+function rtProducts(){
+  const seen = {}; const out = [];
+  (G_ITEMS||[]).filter(x=>x.webapp_id).forEach(x=>{
+    if (seen[x.webapp_id]) return; seen[x.webapp_id] = 1;
+    out.push({ webapp_id: x.webapp_id, title: x.title, kind: x.kind });
+  });
+  return out;
+}
+function rtNew(){ rtDrawer(null); }
+function rtEdit(id){
+  api('/webapp-refresh-tasks').then(list => {
+    const task = (list.items||[]).find(x=>x.id===id);
+    if (!task) return toast(t('任务不存在','Task not found'));
+    rtDrawer(task);
+  }).catch(e => toast(String(e).slice(0,80)));
+}
+function rtDrawer(task){
+  const editing = !!task;
+  const products = rtProducts();
+  if (!editing && !products.length) return toast(t('还没有 webapp 类产物（小程序/应用/数据大屏）','No webapp products yet'));
+  const dss = [];   // 渲染后异步填充
+  const mask = document.createElement('div'); mask.className = 'mask';
+  const d = document.createElement('div'); d.className = 'drawer';
+  const intervalOpts = [5,15,30,60,120,240].map(m=>`<option value="${m}" ${task&&task.interval_minutes===m?'selected':''}>${t('每','every')} ${m} ${t('分钟','min')}</option>`).join('');
+  const prodOpts = products.map(p=>`<option value="${p.webapp_id}" data-kind="${p.kind||''}" ${task&&task.webapp_id===p.webapp_id?'selected':''}>${esc(p.title)} · ${esc(kindLabel(p.kind))}</option>`).join('');
+  d.innerHTML = `
+    <div class="dh"><b>${editing?t('编辑定时任务','Edit task'):t('新建定时任务','New scheduled task')}</b><span class="x" style="margin-left:auto;cursor:pointer;color:var(--caption);" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">✕</span></div>
+    <div class="field"><label>${t('产物（小程序 / 应用 / 数据大屏）','Product (mini app / app / board)')}</label>
+      <div class="inp ${editing?'dis':''}">${editing
+        ? esc(task.title||'')
+        : `<select id="rt-wid" style="border:0;outline:0;flex:1;font-size:13px;background:transparent;">${prodOpts}</select>`}</div>
+      <div class="hint">${editing?t('产物不可更改；如需变更请新建任务','Product is fixed while editing'):t('仅列出 webapp 类产物','webapp products only')}</div></div>
+    <div class="field"><label>${t('数据源','Datasource')}</label>
+      <div class="inp"><select id="rt-ds" style="border:0;outline:0;flex:1;font-size:13px;background:transparent;"><option value="">${t('加载中…','Loading…')}</option></select></div>
+      <div class="hint">${t('来自「数据源」屏；连接异常的数据源标红并禁选','From the Data Sources screen; error datasources are marked and disabled')}</div></div>
+    <div class="field"><label>${t('刷新 SQL','Refresh SQL')}</label>
+      <textarea id="rt-sql" placeholder="SELECT …">${task?esc(task.sql):''}</textarea>
+      <div class="err-hint" id="rt-sql-err" style="display:none;"></div>
+      <div class="hint">${t('仅允许 SELECT / WITH 查询（前端与服务端双层校验）；行数受上限约束','SELECT / WITH only (validated client & server side); rows are capped')}</div></div>
+    <div class="frow">
+      <div class="field"><label>${t('刷新间隔','Interval')}</label>
+        <div class="inp"><select id="rt-it" style="border:0;outline:0;flex:1;font-size:13px;background:transparent;">${intervalOpts}</select></div></div>
+      <div class="field"><label>${t('行上限','Row limit')}</label>
+        <div class="inp"><input id="rt-rl" type="number" min="1" max="500" value="${task?task.row_limit:500}" style="border:0;outline:0;flex:1;font-size:13px;background:transparent;"></div>
+        <div class="hint">${t('超出截断，快照标记 truncated','excess rows are truncated and flagged')}</div></div>
+    </div>
+    <div class="field"><label>${t('启用','Enabled')}</label>
+      <span class="switch ${!task||task.enabled?'on':'off-dis'}" id="rt-sw" onclick="this.classList.toggle('on');this.classList.toggle('off-dis');"></span>
+      <span style="font-size:12px;color:var(--label2);margin-left:8px;">${t('保存后立即纳入 60s 调度扫描','included in the 60s scheduler once saved')}</span></div>
+    <div class="mf"><button class="btn ghost" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">${t('取消','Cancel')}</button>
+      <button class="btn pri" id="rt-save">${t('保存','Save')}</button></div>`;
+  document.body.appendChild(mask); document.body.appendChild(d);
+  api('/datasources').then(dr=>{
+    const sel = d.querySelector('#rt-ds');
+    const items = (dr.items||[]);
+    sel.innerHTML = items.map(x=>`<option value="${x.id}" ${task&&task.datasource_id===x.id?'selected':''} ${x.status==='error'?'disabled':''}>${esc(x.name)}${x.status&&x.status!=='connected'&&x.status!=='untested'?'（'+esc(x.status)+'）':''}</option>`).join('') || `<option value="">${t('无数据源','no datasources')}</option>`;
+    if (task) sel.value = task.datasource_id;
+  });
+  d.querySelector('#rt-save').onclick = async () => {
+    const sql = d.querySelector('#rt-sql').value.trim();
+    const errEl = d.querySelector('#rt-sql-err');
+    const okSql = /^\s*(select|with)\b/i.test(sql) && !/;\s*\S/.test(sql.replace(/;\s*$/, ''));
+    if (!okSql) { errEl.style.display = 'block'; errEl.textContent = t('✕ 仅允许 SELECT / WITH 查询','✕ SELECT / WITH queries only'); return; }
+    errEl.style.display = 'none';
+    const body = {
+      datasource_id: parseInt(d.querySelector('#rt-ds').value) || null,
+      sql: sql,
+      interval_minutes: parseInt(d.querySelector('#rt-it').value) || 60,
+      row_limit: parseInt(d.querySelector('#rt-rl').value) || 500,
+      enabled: d.querySelector('#rt-sw').classList.contains('on'),
+    };
+    if (editing) {
+      await api('/webapp-refresh-tasks/'+task.id, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    } else {
+      body.webapp_id = parseInt((d.querySelector('#rt-wid')||{}).value) || null;
+      if (!body.webapp_id) return toast(t('请选择产物','Pick a product'));
+      await api('/webapp-refresh-tasks', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    }
+    mask.remove(); d.remove();
+    toast(t('已保存，60s 内纳入调度','Saved — scheduled within 60s'));
+    if (typeof route !== 'undefined' && route === 'refresh') vRefreshTasks();
+  };
+}
+
 const VIEWS = {
   gallery: vGallery,
   publish: vPublish,
+  refresh: vRefreshTasks,
   discover: vDiscover,
   stats: vStats,
   system: vSystem,

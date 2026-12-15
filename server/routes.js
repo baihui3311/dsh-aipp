@@ -547,14 +547,27 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
     }
     if (method === 'GET' && path === '/api/v1/webapp-refresh-tasks') {
       const wid = qp('webapp_id')
-      if (!wid) { const e = new Error('webapp_id Field required'); e.http = 400; e.code = 40001; throw e }
-      const rows = db.prepare('SELECT * FROM webapp_refresh_task WHERE tenant_id = 1 AND webapp_id = ? ORDER BY id').all(Number(wid))
-      return ok({ items: rows.map((r) => ({
-        id: Number(r.id), webapp_id: Number(r.webapp_id), datasource_id: Number(r.datasource_id),
-        sql: r.sql, interval_minutes: Number(r.interval_minutes), enabled: !!r.enabled,
-        row_limit: Number(r.row_limit), last_run_at: isoZ(r.last_run_at),
-        last_status: r.last_status ?? null, last_error: r.last_error ?? null,
-      })) })
+      // webapp_id 缺省 = 全局列表（定时任务屏）；带 webapp_id = 单产物过滤（详情抽屉）
+      const base = 'SELECT t.*, d.name AS datasource_name FROM webapp_refresh_task t LEFT JOIN datasource d ON d.id = t.datasource_id AND d.tenant_id = 1 WHERE t.tenant_id = 1'
+      const rows = wid
+        ? db.prepare(base + ' AND t.webapp_id = ? ORDER BY t.id').all(Number(wid))
+        : db.prepare(base + ' ORDER BY t.webapp_id, t.id').all()
+      const item = (r) => {
+        const e = db.prepare('SELECT id, kind, display_name, agent_code FROM app_entry WHERE tenant_id = 1 AND webapp_id = ? ORDER BY id DESC LIMIT 1').get(Number(r.webapp_id))
+        let title = null
+        if (e) {
+          title = e.display_name || (e.agent_code ? ((db.prepare('SELECT name FROM agent WHERE tenant_id = 1 AND code = ?').get(e.agent_code) || {}).name ?? null) : null)
+        }
+        if (!title) title = 'webapp_' + r.webapp_id
+        return {
+          id: Number(r.id), webapp_id: Number(r.webapp_id), datasource_id: Number(r.datasource_id),
+          datasource_name: r.datasource_name || null, title, kind: e ? e.kind : null,
+          sql: r.sql, interval_minutes: Number(r.interval_minutes), enabled: !!r.enabled,
+          row_limit: Number(r.row_limit), last_run_at: isoZ(r.last_run_at),
+          last_status: r.last_status ?? null, last_error: r.last_error ?? null,
+        }
+      }
+      return ok({ items: rows.map(item) })
     }
     // ---- SPA 静态兜底（单文件 SPA；真实文件直发，其余回 index.html） ----
     // ---- SPA 静态兜底（单文件 SPA；真实文件直发，其余回 index.html） ----

@@ -523,6 +523,7 @@ export function updateRefreshTask(db, id, body) {
   if (body.sql != null) { if (!sqlGuard(body.sql)) return err(400, 40001, '仅允许 SELECT/WITH 查询'); sets.push('sql = ?'); vals.push(String(body.sql)) }
   if (body.interval_minutes != null) { sets.push('interval_minutes = ?'); vals.push(Math.max(1, Number(body.interval_minutes))) }
   if (body.enabled != null) { sets.push('enabled = ?'); vals.push(body.enabled ? 1 : 0) }
+  if (body.row_limit != null) { sets.push('row_limit = ?'); vals.push(Math.max(1, Math.min(Number(body.row_limit), 500))) }
   if (sets.length) db.prepare(`UPDATE webapp_refresh_task SET ${sets.join(', ')} WHERE id = ?`).run(...vals, t.id)
   return ok({ id: Number(id) })
 }
