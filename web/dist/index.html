@@ -787,7 +787,7 @@ async function loadRefreshTasks(webappId){
 }
 async function runRefreshTask(id, webappId){
   const r = await api('/webapp-refresh-tasks/'+id+'/run', {method:'POST'});
-  toast(r.ok ? `采集成功：${r.rows} 行` : ('采集失败：'+(r.error||'').slice(0,60)));
+  toast(r.ok ? `采集成功：${(r.rows || []).length} 行` : ('采集失败：'+(r.error||'').slice(0,60)));
   loadRefreshTasks(webappId);
 }
 async function toggleRefreshTask(id, enabled, webappId){
@@ -2246,7 +2246,7 @@ async function rtRun(id, btn){
   if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
   try {
     const r = await api('/webapp-refresh-tasks/'+id+'/run', {method:'POST'});
-    toast(r.ok ? (t('采集成功：','Collected OK: ')+' '+r.rows+' '+t('行','rows')) : (t('采集失败：','Collected failed: ')+(r.error||'').slice(0,60)));
+    toast(r.ok ? (t('采集成功：','Collected OK: ')+' '+((r.rows || []).length)+' '+t('行','rows')) : (t('采集失败：','Collected failed: ')+(r.error||'').slice(0,60)));
   } catch(e) { toast(t('运行失败：','Run failed: ')+String(e).slice(0,80)); }
   vRefreshTasks();
 }
