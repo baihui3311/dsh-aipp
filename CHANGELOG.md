@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.44 - 2026-12-15
+
+- fix(spa): presetTitle 查找兼容 entry_id 与 webapp_id 双键——dsh 模式产物名
+  不再显示 webapp_N 占位串（0.1.43 评审 P3）
+
 ## 0.1.43 - 2026-12-15
 
 - fix(spa+api): **0.1.42 评审修复**——createDshBind INSERT 时 webapp_id null
