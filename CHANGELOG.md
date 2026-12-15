@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.43 - 2026-12-15
+
+- fix(spa+api): **0.1.42 评审修复**——createDshBind INSERT 时 webapp_id null
+  不再变 0（wid.webapp_id != null 判定）；移除死函数 rtWebappProducts；
+  详情抽屉「选择定时任务」改传 e.id（app_entry 主键），rtDrawer dsh 分支
+  presetWebappId 语义与参数名一致（entry_id），消除 webapp_id/entry_id 撞号陷阱
+
 ## 0.1.42 - 2026-12-15
 
 - fix(spa+api): **绑定链路一律传 entry_id（智能体不再撞号/漏绑）**。rtProducts
