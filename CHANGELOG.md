@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.41 - 2026-12-15
+
+- fix(spa+api): **0.1.40 评审修复**——rtBindSelect 传参错配（onchange 传 3 实参
+  但函数 4 形参取 el.value → TypeError，行内关联必崩）；孤儿清理 svc.delete
+  失败仍删绑定行的宿主任务泄漏；listDshBinds 补 datasource_name 字段；移除
+  boundEntries 死变量；rtProducts 包含智能体类产物
+
 ## 0.1.40 - 2026-12-15
 
 - feat(spa+api): **发布产物 ↔ DSH 自动化任务 关联（绑定）**。新表 webapp_dsh_bind
