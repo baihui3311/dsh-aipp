@@ -167,6 +167,30 @@ export function apply(ctx) {
               return { available: false, reason: String((e && e.message) || e).slice(0, 140) }
             }
           },
+          dshScheduleDelete: async (body) => {
+            const svc = _hostCtx && typeof _hostCtx.get === 'function' ? _hostCtx.get('schedule') : null
+            if (!svc || typeof svc.delete !== 'function') throw Object.assign(new Error('host has no schedule service'), { http: 400, code: 40001 })
+            if (!body || !body.sessionId || !body.id) throw Object.assign(new Error('sessionId / id required'), { http: 400, code: 40001 })
+            const r = await Promise.race([
+              Promise.resolve(svc.delete({ sessionId: body.sessionId, id: body.id })),
+              new Promise((_, rej) => setTimeout(() => rej(new Error('delete timeout')), 6000)),
+            ])
+            return { available: true, result: r ?? null }
+          },
+          dshScheduleCreate: async (body) => {
+            const svc = _hostCtx && typeof _hostCtx.get === 'function' ? _hostCtx.get('schedule') : null
+            if (!svc || typeof svc.create !== 'function') throw Object.assign(new Error('host has no schedule service'), { http: 400, code: 40001 })
+            if (!body || !body.sessionId || !body.request) throw Object.assign(new Error('sessionId / request required'), { http: 400, code: 40001 })
+            const rec = await Promise.race([
+              Promise.resolve(svc.create(body.sessionId, body.request)),
+              new Promise((_, rej) => setTimeout(() => rej(new Error('create timeout')), 6000)),
+            ])
+            return { available: true, item: {
+              id: String(rec.id ?? ''), title: String(rec.title ?? ''), kind: String(rec.kind ?? ''),
+              sessionId: String(rec.sessionId ?? body.sessionId), status: String(rec.status ?? 'active'),
+              scheduledAt: rec.scheduledAt ? isoZ(rec.scheduledAt) : null,
+            } }
+          },
         },
       }))
       svc.register({ kind: 'prefix', path: ROUTE_PREFIX, handler })

@@ -579,6 +579,23 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
         return await ext.dshSchedules()
       })
     }
+    // ---- DSH 自动化任务创建（P2 扩展）：经 ext 调宿主 schedule.create ----
+    if (method === 'POST' && path === '/api/v1/dsh-schedules') {
+      if (!ext || typeof ext.dshScheduleCreate !== 'function') {
+        return err(400, 40001, 'schedule creation not exposed in this runtime form')
+      }
+      return wtryAsync(() => ext.dshScheduleCreate(jbody()))
+    }
+    // ---- DSH 自动化任务删除（对称能力）：经 ext 调宿主 schedule.delete ----
+    {
+      const m = path.match(/^\/api\/v1\/dsh-schedules\/([^/]+)$/)
+      if (m && method === 'DELETE') {
+        if (!ext || typeof ext.dshScheduleDelete !== 'function') {
+          return err(400, 40001, 'schedule deletion not exposed in this runtime form')
+        }
+        return wtryAsync(() => ext.dshScheduleDelete({ sessionId: qp('sessionId') || '', id: m[1] }))
+      }
+    }
 
     // ---- SPA 静态兜底（单文件 SPA；真实文件直发，其余回 index.html） ----
     if (distDir && method === 'GET' && !path.startsWith('/api/')) {

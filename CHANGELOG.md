@@ -2,6 +2,14 @@
 
 ## Unreleased（0.1.40 待发）
 
+- feat(spa+api): **新建定时任务对话框重设计——双类型 + 创建/删除闭环**。新建先选
+  类型卡片（本地数据任务 / DSH 自动化任务），点卡片切换同弹窗内表单；本地表单
+  全面 .field 化（编辑保留原间隔值）；DSH 创建表单（任务名称/提示词/节奏
+  every·daily·weekly·cron + 参数/目标会话 ID）经 POST /api/v1/dsh-schedules
+  调宿主 schedule.create；DSH 标签页行内删除经 DELETE 同端点调 schedule.delete
+  （创建/删除对称）。真机全链验证：类型选择无叠加、必填校验、SQL 拦截、
+  编辑保留原间隔、DSH 创建→列表→删除全通过。详情抽屉内嵌原始表单移除，
+  统一走新对话框（＋ 新建采集任务按钮）
 - feat(spa+api): **P2 联动落地——定时任务屏「DSH 自动化任务」只读标签页**。
   标签页切换（本地数据任务 / DSH 自动化任务（宿主））；宿主侧软探测
   ctx.get('schedule')（不进 inject 声明，缺服务时静默降级），经
