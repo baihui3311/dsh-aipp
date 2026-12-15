@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isoZ, openDb } from './sqlite.js'
 import { createRoutes, wrapHandler } from './routes.js'
+import * as sa from './store_admin.js'
 import { applySchemaMigrations, resolvePublisherHome } from './migrations.js'
 
 const pkgRoot = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -96,6 +97,7 @@ export function apply(ctx) {
   // webapp-refresh-task 执行（查询数据源→写 {meta,data} 快照）。防重入集合
   // 保证同任务不并发；DSH 关闭即停（调度状态在表内，重启无损续跑）。
   const refreshing = new Set()
+  let autoBindBusy = false
   ctx.effect(() => {
     const timer = setInterval(() => {
       try {
@@ -113,9 +115,49 @@ export function apply(ctx) {
             .finally(() => refreshing.delete(t.id))
         }
       } catch (e) { console.error('[dsh-plugin-aipp] refresh scheduler:', e && e.message) }
+      // 发布产物自动关联 DSH 自动化任务（0.1.40，覆盖智能体/应用/小程序/数据大屏全部类型）：
+      // 已发布且未绑定的条目 → 宿主 schedule.create（每天 08:00 投递查看提示词进最近会话）；
+      // 条目已删除 → 同步删除宿主自动化与绑定。无会话/无服务时静默跳过，下轮重试。
+      if (!autoBindBusy) {
+        autoBindBusy = true
+        Promise.resolve().then(async () => {
+          try {
+            const svc = _hostCtx && typeof _hostCtx.get === 'function' ? _hostCtx.get('schedule') : null
+            const sessSvc = _hostCtx && typeof _hostCtx.get === 'function' ? _hostCtx.get('sessions') : null
+            const adb = openDbIfExists()
+            if (!svc || typeof svc.create !== 'function' || typeof svc.delete !== 'function' || !sessSvc || typeof sessSvc.list !== 'function' || !adb) return
+            const tz2 = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC'
+            const sArr = (typeof sessSvc.list === 'function' ? sessSvc.list() : null) || []
+            const lastSess = sArr.length ? sArr[sArr.length - 1] : null
+            const sid = lastSess ? String(lastSess.id ?? lastSess.sessionId ?? '') : ''
+            if (!sid) { console.error('[m10-auto] no host session for automation binding'); return }
+            const binds = sa.listDshBinds(adb, null)
+            const boundEntries = new Set((((binds.json || {}).data || {}).items || []).map(x => x.entry_id))
+            const pending = adb.prepare("SELECT e.id, e.webapp_id, COALESCE(e.display_name, (SELECT a.name FROM agent a WHERE a.tenant_id = 1 AND a.code = e.agent_code), 'webapp_' || e.id) AS title FROM app_entry e WHERE e.tenant_id = 1 AND e.publish_status = 'published' AND NOT EXISTS (SELECT 1 FROM webapp_dsh_bind b WHERE b.entry_id = e.id)").all()
+            for (const p of pending) {
+              try {
+                const rec = await Promise.race([
+                  Promise.resolve(svc.create(sid, { title: String((p.title + ' · 每日查看').slice(0, 120)), prompt: '查看发布产物「' + p.title + '」的最新内容与数据，简要汇总关键信息与变化。', daily: { time: '08:00:00.000', time_zone: tz2 } })),
+                  new Promise((_, rej) => setTimeout(() => rej(new Error('create timeout')), 6000)),
+                ])
+                adb.prepare('INSERT INTO webapp_dsh_bind (tenant_id, entry_id, webapp_id, dsh_id, session_id) VALUES (1, ?, ?, ?, ?)').run(p.id, p.webapp_id != null ? Number(p.webapp_id) : null, String(rec.id), sid)
+                console.error('[m10-auto] automation created for entry ' + p.id + ' (' + String(p.title).slice(0, 30) + ')')
+              } catch (e2) { console.error('[m10-auto] create failed for entry ' + p.id + ': ' + String(e2 && e2.message || e2).slice(0, 100)) }
+            }
+            const orphans = adb.prepare('SELECT b.id, b.entry_id, b.dsh_id, b.session_id FROM webapp_dsh_bind b WHERE b.tenant_id = 1 AND NOT EXISTS (SELECT 1 FROM app_entry e WHERE e.id = b.entry_id)').all()
+            for (const b of orphans) {
+              try { await Promise.race([Promise.resolve(svc.delete({ sessionId: b.session_id, id: b.dsh_id })), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))]) } catch (e3) { console.error('[m10-auto] orphan delete failed: ' + String(e3 && e3.message || e3).slice(0, 80)) }
+              adb.prepare('DELETE FROM webapp_dsh_bind WHERE id = ?').run(b.id)
+              console.error('[m10-auto] orphan automation cleaned for entry ' + b.entry_id)
+            }
+          } catch (e) { console.error('[m10-auto] watcher: ' + String(e && e.message || e).slice(0, 120)) }
+          finally { autoBindBusy = false }
+        })
+      }
     }, 60000)
     return () => clearInterval(timer)
   }, 'dsh-plugin-aipp: refresh-task scheduler')
+
 
   // 同源路由（阶段 1 架构改造）：宿主 webServer 挂 /m10/* 发布域只读面 + 产物页 + SPA。
   // webServer 可能晚于本插件就绪（erp 同款）：ctx.inject 在可用时回调；缺失时仅降级

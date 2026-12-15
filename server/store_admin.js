@@ -540,25 +540,38 @@ export function deleteRefreshTask(db, id) {
 // 在 DSH 侧管理，这里只维护「哪个产物用哪个自动化任务」的对应关系。
 function ensureDshBindTable(db) {
   const t = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name))
-  if (!t.has('webapp_dsh_bind')) db.exec(`CREATE TABLE IF NOT EXISTS webapp_dsh_bind (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER NOT NULL DEFAULT 1,
-    webapp_id INTEGER NOT NULL, dsh_id TEXT NOT NULL, session_id TEXT NOT NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT UQ_dsh_bind UNIQUE (webapp_id, dsh_id))`)
+  if (!t.has('webapp_dsh_bind')) {
+    db.exec(`CREATE TABLE IF NOT EXISTS webapp_dsh_bind (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER NOT NULL DEFAULT 1,
+      entry_id INTEGER NOT NULL, webapp_id INTEGER,
+      dsh_id TEXT NOT NULL, session_id TEXT NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT UQ_dsh_bind UNIQUE (entry_id, dsh_id))`)
+    return
+  }
+  // 0.1.40 迁移：webapp_id 键 → entry_id 键（覆盖智能体等无 webapp 类型）；旧表为测试期数据，直接重建
+  const cols = new Set(db.prepare('PRAGMA table_info(webapp_dsh_bind)').all().map((c) => c.name))
+  if (!cols.has('entry_id')) {
+    db.exec('DROP TABLE webapp_dsh_bind')
+    db.exec(`CREATE TABLE IF NOT EXISTS webapp_dsh_bind (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER NOT NULL DEFAULT 1,
+      entry_id INTEGER NOT NULL, webapp_id INTEGER,
+      dsh_id TEXT NOT NULL, session_id TEXT NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT UQ_dsh_bind UNIQUE (entry_id, dsh_id))`)
+  }
 }
 export function listDshBinds(db, webappId) {
   ensureDshBindTable(db)
-  const base = 'SELECT b.*, d.name AS datasource_name FROM webapp_dsh_bind b LEFT JOIN webapp_refresh_task t ON t.webapp_id = b.webapp_id LEFT JOIN datasource d ON d.id = t.datasource_id WHERE b.tenant_id = 1'
+  const base = 'SELECT b.*, e.kind AS entry_kind, e.display_name AS entry_name, a.name AS agent_name, e.webapp_id AS entry_webapp_id FROM webapp_dsh_bind b JOIN app_entry e ON e.id = b.entry_id LEFT JOIN agent a ON a.tenant_id = 1 AND a.code = e.agent_code LEFT JOIN datasource d ON d.id = (SELECT t.datasource_id FROM webapp_refresh_task t WHERE t.webapp_id = b.webapp_id LIMIT 1) WHERE b.tenant_id = 1'
   const rows = webappId
     ? db.prepare(base + ' AND b.webapp_id = ? ORDER BY b.id DESC').all(Number(webappId))
-    : db.prepare(base + ' ORDER BY b.id DESC').all()
+    : db.prepare(base + ' ORDER BY b.entry_id, b.id').all()
   const items = rows.map((r) => {
-    const e = db.prepare('SELECT id, kind, display_name, agent_code FROM app_entry WHERE tenant_id = 1 AND webapp_id = ? ORDER BY id DESC LIMIT 1').get(Number(r.webapp_id))
-    let title = null
-    if (e) title = e.display_name || (e.agent_code ? ((db.prepare('SELECT name FROM agent WHERE tenant_id = 1 AND code = ?').get(e.agent_code) || {}).name ?? null) : null)
-    if (!title) title = 'webapp_' + r.webapp_id
+    const title = r.entry_name || r.agent_name || ('webapp_' + r.entry_webapp_id)
     return {
-      id: Number(r.id), webapp_id: Number(r.webapp_id), title, kind: e ? e.kind : null,
+      id: Number(r.id), entry_id: Number(r.entry_id), webapp_id: r.entry_webapp_id != null ? Number(r.entry_webapp_id) : null,
+      title, kind: r.entry_kind ?? null, datasource_name: r.datasource_name || null,
       dsh_id: r.dsh_id, session_id: r.session_id, created_at: isoZ(r.created_at),
     }
   })
@@ -566,12 +579,14 @@ export function listDshBinds(db, webappId) {
 }
 export function createDshBind(db, body) {
   ensureDshBindTable(db)
-  if (!body.webapp_id || !db.prepare('SELECT id FROM webapp WHERE tenant_id = 1 AND id = ?').get(Number(body.webapp_id))) return err(400, 40001, 'webapp_id 不存在')
+  const entryId = Number(body.entry_id || body.webapp_id || 0)
+  if (!entryId || !db.prepare('SELECT id FROM app_entry WHERE tenant_id = 1 AND id = ?').get(entryId)) return err(400, 40001, 'entry_id 不存在')
   if (!body.dsh_id || !body.session_id) return err(400, 40001, 'dsh_id / session_id 必填')
-  const dup = db.prepare('SELECT id FROM webapp_dsh_bind WHERE tenant_id = 1 AND webapp_id = ? AND dsh_id = ?').get(Number(body.webapp_id), String(body.dsh_id))
+  const dup = db.prepare('SELECT id FROM webapp_dsh_bind WHERE tenant_id = 1 AND entry_id = ? AND dsh_id = ?').get(entryId, String(body.dsh_id))
   if (dup) return err(400, 40002, '该产物已关联此自动化任务')
-  db.prepare('INSERT INTO webapp_dsh_bind (tenant_id, webapp_id, dsh_id, session_id) VALUES (1, ?, ?, ?)')
-    .run(Number(body.webapp_id), String(body.dsh_id), String(body.session_id))
+  const wid = db.prepare('SELECT webapp_id FROM app_entry WHERE tenant_id = 1 AND id = ?').get(entryId)
+  db.prepare('INSERT INTO webapp_dsh_bind (tenant_id, entry_id, webapp_id, dsh_id, session_id) VALUES (1, ?, ?, ?, ?)')
+    .run(entryId, wid ? Number(wid.webapp_id) : null, String(body.dsh_id), String(body.session_id))
   return ok({ id: Number(db.prepare('SELECT id FROM webapp_dsh_bind ORDER BY id DESC LIMIT 1').get().id) })
 }
 export function deleteDshBind(db, id) {
