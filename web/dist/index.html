@@ -2284,7 +2284,7 @@ async function rtDrawer(task, presetWebappId, type){
   const mode = editing ? 'local' : (type || 'choose');
   await rtEnsureProducts();
   const products = rtProducts();
-  const presetTitle = presetWebappId ? ((products.find(p=>p.webapp_id===presetWebappId)||{}).title || ('webapp_'+presetWebappId)) : null;
+  const presetTitle = presetWebappId ? ((products.find(p=>p.entry_id===presetWebappId||p.webapp_id===presetWebappId)||{}).title || ('webapp_'+presetWebappId)) : null;
   if (mode==='local' && !editing && !presetWebappId && !products.length) return toast(t('还没有 webapp 类产物（小程序/应用/数据大屏）','No webapp products yet'));
   const std = [5,15,30,60,120,240];
   const cur = task ? task.interval_minutes : null;
