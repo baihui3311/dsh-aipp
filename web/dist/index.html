@@ -2229,8 +2229,8 @@ async function rtUnbind(bindId){
   try { await api('/dsh-binds/' + bindId, {method:'DELETE'}); toast(t('已解除关联','Unlinked')); } catch (e) { toast(String(e).slice(0, 80)); }
   vRefreshTasks();
 }
-function rtBindSelect(webappId, dshId, sessionId, el){
-  const wid = parseInt(el.value) || null;
+function rtBindSelect(webappId, dshId, sessionId){
+  const wid = parseInt(webappId) || null;
   if (!wid) return;
   rtBind(wid, dshId, sessionId);
 }
@@ -2262,9 +2262,9 @@ async function rtDel(id){
 }
 function rtProducts(){
   const seen = {}; const out = [];
-  (G_ITEMS||[]).filter(x=>x.webapp_id).forEach(x=>{
+  (G_ITEMS||[]).filter(x=>x.webapp_id || x.kind==='agent').forEach(x=>{
     if (seen[x.webapp_id]) return; seen[x.webapp_id] = 1;
-    out.push({ webapp_id: x.webapp_id, title: x.title, kind: x.kind });
+    out.push({ webapp_id: x.webapp_id || x.id, title: x.title, kind: x.kind });
   });
   return out;
 }

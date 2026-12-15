@@ -563,7 +563,7 @@ function ensureDshBindTable(db) {
 }
 export function listDshBinds(db, webappId) {
   ensureDshBindTable(db)
-  const base = 'SELECT b.*, e.kind AS entry_kind, e.display_name AS entry_name, a.name AS agent_name, e.webapp_id AS entry_webapp_id FROM webapp_dsh_bind b JOIN app_entry e ON e.id = b.entry_id LEFT JOIN agent a ON a.tenant_id = 1 AND a.code = e.agent_code LEFT JOIN datasource d ON d.id = (SELECT t.datasource_id FROM webapp_refresh_task t WHERE t.webapp_id = b.webapp_id LIMIT 1) WHERE b.tenant_id = 1'
+  const base = 'SELECT b.*, e.kind AS entry_kind, e.display_name AS entry_name, a.name AS agent_name, e.webapp_id AS entry_webapp_id, d.name AS datasource_name FROM webapp_dsh_bind b JOIN app_entry e ON e.id = b.entry_id LEFT JOIN agent a ON a.tenant_id = 1 AND a.code = e.agent_code LEFT JOIN datasource d ON d.id = (SELECT t.datasource_id FROM webapp_refresh_task t WHERE t.webapp_id = b.webapp_id LIMIT 1) WHERE b.tenant_id = 1'
   const rows = webappId
     ? db.prepare(base + ' AND b.webapp_id = ? ORDER BY b.id DESC').all(Number(webappId))
     : db.prepare(base + ' ORDER BY b.entry_id, b.id').all()
@@ -572,7 +572,7 @@ export function listDshBinds(db, webappId) {
     return {
       id: Number(r.id), entry_id: Number(r.entry_id), webapp_id: r.entry_webapp_id != null ? Number(r.entry_webapp_id) : null,
       title, kind: r.entry_kind ?? null, datasource_name: r.datasource_name || null,
-      dsh_id: r.dsh_id, session_id: r.session_id, created_at: isoZ(r.created_at),
+      datasource_name: r.datasource_name || null, dsh_id: r.dsh_id, session_id: r.session_id, created_at: isoZ(r.created_at),
     }
   })
   return ok({ items })

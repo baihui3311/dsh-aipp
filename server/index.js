@@ -132,7 +132,6 @@ export function apply(ctx) {
             const sid = lastSess ? String(lastSess.id ?? lastSess.sessionId ?? '') : ''
             if (!sid) { console.error('[m10-auto] no host session for automation binding'); return }
             const binds = sa.listDshBinds(adb, null)
-            const boundEntries = new Set((((binds.json || {}).data || {}).items || []).map(x => x.entry_id))
             const pending = adb.prepare("SELECT e.id, e.webapp_id, COALESCE(e.display_name, (SELECT a.name FROM agent a WHERE a.tenant_id = 1 AND a.code = e.agent_code), 'webapp_' || e.id) AS title FROM app_entry e WHERE e.tenant_id = 1 AND e.publish_status = 'published' AND NOT EXISTS (SELECT 1 FROM webapp_dsh_bind b WHERE b.entry_id = e.id)").all()
             for (const p of pending) {
               try {
@@ -146,9 +145,11 @@ export function apply(ctx) {
             }
             const orphans = adb.prepare('SELECT b.id, b.entry_id, b.dsh_id, b.session_id FROM webapp_dsh_bind b WHERE b.tenant_id = 1 AND NOT EXISTS (SELECT 1 FROM app_entry e WHERE e.id = b.entry_id)').all()
             for (const b of orphans) {
-              try { await Promise.race([Promise.resolve(svc.delete({ sessionId: b.session_id, id: b.dsh_id })), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))]) } catch (e3) { console.error('[m10-auto] orphan delete failed: ' + String(e3 && e3.message || e3).slice(0, 80)) }
-              adb.prepare('DELETE FROM webapp_dsh_bind WHERE id = ?').run(b.id)
-              console.error('[m10-auto] orphan automation cleaned for entry ' + b.entry_id)
+              try {
+                await Promise.race([Promise.resolve(svc.delete({ sessionId: b.session_id, id: b.dsh_id })), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))])
+                adb.prepare('DELETE FROM webapp_dsh_bind WHERE id = ?').run(b.id)
+                console.error('[m10-auto] orphan automation cleaned for entry ' + b.entry_id)
+              } catch (e3) { console.error('[m10-auto] orphan delete skipped (host delete failed): entry ' + b.entry_id + ' — will retry next cycle') }
             }
           } catch (e) { console.error('[m10-auto] watcher: ' + String(e && e.message || e).slice(0, 120)) }
           finally { autoBindBusy = false }
