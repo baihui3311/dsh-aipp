@@ -2073,6 +2073,7 @@ document.addEventListener('keydown', ev=>{
 let rtState = { q:'', st:'all', wid:null };   // wid：详情抽屉跳转时按产物过滤
 async function vRefreshTasks(){
   head(t('定时任务','Scheduled Tasks'), t('发布产物数据快照的定时刷新 · 到点自动写快照，产物页 30s 内自动呈现','Scheduled data-snapshot refresh; the product page picks it up within 30s'),
+    '<button class="chip" onclick="vRefreshTasks()" title="'+t('重新加载','Reload')+'">⟳</button>' +
     '<button class="btn sm pri" onclick="rtNew()">'+t('+ 新建定时任务','+ New task')+'</button>');
   const v = document.getElementById('view');
   v.innerHTML = '<div class="skel" style="height:280px"></div>';
