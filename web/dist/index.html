@@ -751,7 +751,7 @@ async function showDetail(id){
     </table></div>`:''}
     ${e.kind!=='agent'&&e.webapp_id?`<div style="font-size:12px;font-weight:500;margin:18px 0 6px;">${t("自动刷新（自动化任务）","Auto refresh (scheduled)")}</div>
   <div class="tblcard" id="refresh-tasks"><div class="empty" style="padding:10px;font-size:12px;">加载中…</div></div>
-  <button class="btn sm pri" style="margin-top:8px;" onclick="rtDrawer(null, ${e.webapp_id})">＋ ${t("新建采集任务","New collector")}</button>`:''}
+  <div style="display:flex;gap:8px;margin-top:8px;"><button class="btn sm pri" style="flex:1" onclick="rtDrawer(null, ${e.webapp_id}, 'local')">＋ ${t("新建定时任务","New scheduled task")}</button><button class="btn sm outl" style="flex:1" onclick="rtDrawer(null, ${e.webapp_id}, 'dsh')">⏰ ${t("选择定时任务","Link automation")}</button></div>`:''}
   </div>
   <div class="df">${e.kind==='agent'
     ? `<button class="btn info" style="flex:1" onclick="toast('${t("以 preset m10-* 直通打开 DSH 会话","Opens a DSH session via preset m10-*")}')">${t("在 DSH 中打开（预设直通）","Open in DSH (preset direct)")}</button>`
@@ -2085,39 +2085,44 @@ async function vRefreshTasks(){
       <span class="muted" style="font-size:11px;align-self:center;">${isDsh?t('只读 · 会话型任务请在 DSH 桌面壳「自动化任务」管理','read-only · manage session tasks in the DSH desktop panel'):''}</span>
     </div>`;
   v.innerHTML = tabsHtml + '<div id="rt-body"><div class="skel" style="height:260px"></div></div>';
-  if (isDsh) {
+    if (isDsh) {
     const bodyEl = document.getElementById('rt-body');
-    let dsh = null;
-    try { dsh = await api('/dsh-schedules'); } catch(e) { dsh = { available:false, reason:String(e).slice(0,120) }; }
+    let dsh = null, binds = [];
+    try {
+      const [dR, bR] = await Promise.all([api('/dsh-schedules'), api('/dsh-binds' + (rtState.wid ? '?webapp_id=' + rtState.wid : ''))]);
+      dsh = dR; binds = bR.items || [];
+    } catch (e) { dsh = { available: false, reason: String(e).slice(0, 120) }; }
+    await rtEnsureProducts();
     if (!dsh.available) {
       bodyEl.innerHTML = `<div class="empty" style="padding:40px;text-align:center;">
         <div class="art">🔗</div><b>${t('当前形态未提供 DSH 自动化任务','DSH automations not available in this form')}</b><br>
-        <span class="muted">${esc(dsh.reason||'')}</span><br>
+        <span class="muted">${esc(dsh.reason || '')}</span><br>
         <span class="muted">${t('桌面 DSH 形态下，此处只读展示宿主「自动化任务」（会话投递型定时任务）','In the DSH desktop form this tab lists the host automations read-only')}</span></div>`;
       return;
     }
-    const items = dsh.items||[];
-    const hum = (x) => x.kind==='every' ? t('每','every')+' '+Math.max(1,Math.round((x.everySeconds||60)/60))+' '+t('分钟','min')
-      : x.kind==='daily' ? t('每天','daily')+' '+(x.time||'')+' ('+(x.timeZone||'UTC')+')'
-      : x.kind==='weekly' ? t('每周','weekly')+' ['+((x.weekdays||[]).join(',')||'?')+'] '+(x.time||'')+' ('+(x.timeZone||'UTC')+')'
-      : x.kind==='cron' ? 'cron '+(x.expression||'')+' ('+(x.timeZone||'UTC')+')'
-      : x.kind==='after' ? t('延迟','after')+' '+(x.afterSeconds||0)+'s'
-      : x.kind==='at' ? t('一次性','one-shot')+' '+(x.scheduledAt||'').slice(0,16).replace('T',' ')
-      : (x.kind||'');
+    const items = dsh.items || [];
+    const bindMap = {}; binds.forEach(b => { bindMap[b.dsh_id] = b; });
     const rows = items.length ? `<table class="tbl"><tr>
-      <th>${t('任务','Task')}</th><th>${t('目标会话','Session')}</th><th>${t('节奏','Cadence')}</th><th>${t('下次触发','Next run')}</th><th>${t('状态','Status')}</th><th>${t('最后投递','Last delivery')}</th><th></th></tr>` +
-      items.map(x=>`<tr ${x.status==='inactive'?'style="opacity:.55;"':''}>
-      <td><span class="tt" title="${esc(x.prompt||'')}">${esc(x.title)}</span></td>
-      <td class="code" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;">${esc((x.sessionId||'').slice(0,18))}…</td>
-      <td>${esc(hum(x))}</td>
-      <td class="code">${x.scheduledAt?esc(fmtDT(x.scheduledAt)):'—'}</td>
-      <td><span class="st ${x.status==='active'?'ok':'nev'}">${x.status==='active'?t('启用中','active'):t('停用','inactive')}</span></td>
-      <td class="code">${x.lastDeliveryAt?esc(fmtDT(x.lastDeliveryAt)):'—'}</td>
-      <td><button class="btn sm ghost" ${IN_DSH?'':'disabled title="'+t('仅桌面 DSH 内可用','desktop only')+'"'} onclick="rtOpenSession('${esc(x.sessionId)}')">${t('跳转会话 ↗','Open session ↗')}</button><button class="btn sm ghost" style="color:var(--err);" onclick="rtDelDsh('${esc(x.sessionId)}','${esc(x.id)}')">${t('删除','Delete')}</button></td></tr>`).join('') + '</table>'
-      : `<div class="empty" style="padding:36px;text-align:center;"><b>${t('宿主暂无自动化任务','No host automations yet')}</b><br><span class="muted">${t('在 DSH 会话中说「每天早上提醒我…」即可创建','create one from a DSH session')}</span></div>`;
+      <th>${t('任务','Task')}</th><th>${t('目标会话','Session')}</th><th>${t('节奏','Cadence')}</th><th>${t('下次触发','Next run')}</th><th>${t('状态','Status')}</th><th style="width:230px;">${t('关联发布产物','Linked product')}</th><th></th></tr>` +
+      items.map(x => {
+        const b = bindMap[x.id];
+        const linkCell = b
+          ? `<span class="pill v">${esc(b.title || '')}</span> <a href="javascript:void(0)" class="code" style="color:var(--err);" onclick="rtUnbind(${b.id})">✕ ${t('解除','unlink')}</a>`
+          : `<select class="sp" style="max-width:210px;height:28px;font-size:12px;" onchange="rtBindSelect(parseInt(this.value), '${esc(x.id)}', '${esc(x.sessionId)}')"><option value="">${t('— 选择关联产物','— pick a product')}</option>${rtProducts().map(p => `<option value="${p.webapp_id}">${esc(p.title)} · ${esc(kindLabel(p.kind))}</option>`).join('')}</select>`;
+        return `<tr ${x.status === 'inactive' ? 'style="opacity:.55;"' : ''}>
+      <td><span class="tt" title="${esc(x.prompt || '')}">${esc(x.title)}</span></td>
+      <td class="code" style="max-width:120px;overflow:hidden;text-overflow:ellipsis;" title="${esc(x.sessionId)}">${esc((x.sessionId || '').slice(0, 14))}…</td>
+      <td>${esc(rtHum(x))}</td>
+      <td class="code">${x.scheduledAt ? esc(fmtDT(x.scheduledAt)) : '—'}</td>
+      <td><span class="st ${x.status === 'active' ? 'ok' : 'nev'}">${x.status === 'active' ? t('启用中','active') : t('停用','inactive')}</span></td>
+      <td>${linkCell}</td>
+      <td><button class="btn sm ghost" style="color:var(--err);" onclick="rtDelDsh('${esc(x.sessionId)}','${esc(x.id)}')">${t('删除','Delete')}</button></td></tr>`;
+      }).join('') + '</table>'
+      : `<div class="empty" style="padding:36px;text-align:center;"><b>${t('宿主暂无自动化任务','No host automations yet')}</b><br><span class="muted">${t('在 DSH 会话中说「每天早上提醒我…」即可创建；桌面壳「自动化任务」面板也可管理','create from a DSH session or manage in the desktop automations panel')}</span></div>`;
     bodyEl.innerHTML = rows;
     return;
   }
+
   const widQ = rtState.wid ? ('?webapp_id='+rtState.wid) : '';
   let tasks = [], dss = [];
   try {
@@ -2195,6 +2200,36 @@ function rtOpenSession(sessionId){
   const sent = dshPost({ type:'m10:open-session', sessionId:sessionId });
   toast(sent ? t('已请求宿主打开该会话','Asked the host to open this session') : t('宿主桥不可用：请在 DSH 桌面壳「自动化任务」面板查看','Host bridge unavailable — see the DSH desktop automations panel'));
 }
+async function rtEnsureProducts(){
+  try { if (!(G_ITEMS || []).length) { const g = await api('/gallery?category=all&kind=all&q='); G_ITEMS = g.items || []; } } catch (e) {}
+}
+function rtHum(x){
+  return x.kind === 'every' ? t('每','every') + ' ' + Math.max(1, Math.round((x.everySeconds || 60) / 60)) + ' ' + t('分钟','min')
+    : x.kind === 'daily' ? t('每天','daily') + ' ' + (x.time || '') + ' (' + (x.timeZone || 'UTC') + ')'
+    : x.kind === 'weekly' ? t('每周','weekly') + ' [' + ((x.weekdays || []).join(',') || '?') + '] ' + (x.time || '') + ' (' + (x.timeZone || 'UTC') + ')'
+    : x.kind === 'cron' ? 'cron ' + (x.expression || '') + ' (' + (x.timeZone || 'UTC') + ')'
+    : x.kind === 'after' ? t('延迟','after') + ' ' + (x.afterSeconds || 0) + 's'
+    : x.kind === 'at' ? t('一次性','one-shot') + ' ' + (x.scheduledAt || '').slice(0, 16).replace('T', ' ')
+    : (x.kind || '');
+}
+async function rtBind(webappId, dshId, sessionId){
+  try {
+    await api('/dsh-binds', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({webapp_id:webappId, dsh_id:dshId, session_id:sessionId})});
+    toast(t('已关联，此自动化任务将定时服务该产物','Linked — the automation now serves this product'));
+  } catch (e) { toast(t('关联失败：','Link failed: ') + String(e).slice(0, 80)); }
+  vRefreshTasks();
+}
+async function rtUnbind(bindId){
+  if (!confirm(t('确认解除该产物与此自动化任务的关联？','Unlink this product from the automation?'))) return;
+  try { await api('/dsh-binds/' + bindId, {method:'DELETE'}); toast(t('已解除关联','Unlinked')); } catch (e) { toast(String(e).slice(0, 80)); }
+  vRefreshTasks();
+}
+function rtBindSelect(webappId, dshId, sessionId, el){
+  const wid = parseInt(el.value) || null;
+  if (!wid) return;
+  rtBind(wid, dshId, sessionId);
+}
+
 function rtJump(webappId){
   rtState.wid = webappId; rtState.q = ''; rtState.st = 'all';
   const d = document.querySelector('.drawer');
@@ -2236,12 +2271,13 @@ function rtEdit(id){
     rtDrawer(task);
   }).catch(e => toast(String(e).slice(0,80)));
 }
-function rtDrawer(task, presetWebappId, type){
-  /* DSH 式对话框：新建时先选类型（本地数据任务 / DSH 自动化任务），编辑态固定本地表单 */
+async function rtDrawer(task, presetWebappId, type){
+  /* DSH 式对话框：新建先选类型（本地数据任务 / 关联 DSH 自动化任务），编辑态固定本地表单 */
   const old = document.querySelector('.drawer');
   if (old) { const om = old.previousSibling; if (om && om.remove) om.remove(); old.remove(); }
   const editing = !!task;
   const mode = editing ? 'local' : (type || 'choose');
+  await rtEnsureProducts();
   const products = rtProducts();
   const presetTitle = presetWebappId ? ((products.find(p=>p.webapp_id===presetWebappId)||{}).title || ('webapp_'+presetWebappId)) : null;
   if (mode==='local' && !editing && !presetWebappId && !products.length) return toast(t('还没有 webapp 类产物（小程序/应用/数据大屏）','No webapp products yet'));
@@ -2253,14 +2289,14 @@ function rtDrawer(task, presetWebappId, type){
   const d = document.createElement('div'); d.className = 'drawer rt-dlg';
   const chooser = mode==='choose' ? `
     <div class="field"><label>${t('任务类型','Task type')}</label>
-      <div style="display:flex;gap:10px;">
+      <div style="display:flex;gap:14px;">
         <div class="typecard on" onclick="rtDrawer(null,null,'local')">
-          <b style="font-size:13.5px;">${t('本地数据任务','Local data task')}</b>
-          <div class="hint" style="margin-top:6px;">${t('选产物 + 数据源 + SELECT SQL，到点刷新数据快照。确定性 · 零 token','product + datasource + SELECT SQL; deterministic, zero tokens')}</div>
+          <b>${t('本地数据任务','Local data task')}</b>
+          <div class="hint" style="margin-top:8px;">${t('选产物 + 数据源 + SELECT SQL，到点刷新数据快照。确定性 · 零 token','product + datasource + SELECT SQL; deterministic, zero tokens')}</div>
         </div>
         <div class="typecard" onclick="rtDrawer(null,null,'dsh')">
-          <b style="font-size:13.5px;">${t('DSH 自动化任务','DSH automation task')}</b>
-          <div class="hint" style="margin-top:6px;">${t('调宿主 schedule：到点把提示词投递进指定会话，由 LLM 执行','host schedule: delivers a prompt into a session for LLM execution')}</div>
+          <b>${t('关联 DSH 自动化任务','Link a DSH automation')}</b>
+          <div class="hint" style="margin-top:8px;">${t('从宿主「自动化任务」列表直接选择并关联到发布产物，无需在此输入参数','pick from the host automations and link to a product — nothing to type here')}</div>
         </div>
       </div></div>` : '';
   let form = '';
@@ -2274,7 +2310,7 @@ function rtDrawer(task, presetWebappId, type){
     <div class="field"><label>${t('数据源','Datasource')}</label>
       <select id="rt-ds"><option value="">${t('加载中…','Loading…')}</option></select></div>
     <div class="field"><label>${t('刷新 SQL','Refresh SQL')}</label>
-      <textarea id="rt-sql" rows="3">${task?esc(task.sql):''}</textarea>
+      <textarea id="rt-sql" rows="4">${task?esc(task.sql):''}</textarea>
       <div class="err-hint" id="rt-sql-err" style="display:none;"></div>
       <div class="hint">${t('仅允许 SELECT / WITH 查询（前端与服务端双层校验）','SELECT / WITH only (client & server validated)')}</div></div>
     <div class="frow">
@@ -2287,27 +2323,18 @@ function rtDrawer(task, presetWebappId, type){
       <span class="switch ${!task||task.enabled?'on':'off-dis'}" id="rt-sw" onclick="this.classList.toggle('on');this.classList.toggle('off-dis');"></span>
       <span class="hint" style="display:inline;margin-left:8px;">${t('保存后立即纳入 60s 调度扫描','in the 60s scheduler once saved')}</span></div>`;
   } else if (mode==='dsh') {
+    const prodOpts = products.map(p=>`<option value="${p.webapp_id}" ${presetWebappId&&presetWebappId===p.webapp_id?'selected':''}>${esc(p.title)} · ${esc(kindLabel(p.kind))}</option>`).join('');
     form = `
-    <div class="field"><label>${t('任务名称','Task title')}</label>
-      <input id="dsh-title" maxlength="120" placeholder="${t('例：每周一早上发送库存周报摘要','e.g. weekly inventory digest every Monday')}"></div>
-    <div class="field"><label>${t('提示词（到点投递进会话，由 LLM 执行）','Prompt (delivered to the session on schedule)')}</label>
-      <textarea id="dsh-prompt" rows="3" placeholder="${t('例：读取库存大屏最新数据，汇总缺料 TOP5 并给出建议','e.g. read the latest board data and summarize TOP5 shortages')}"></textarea></div>
-    <div class="field"><label>${t('节奏','Cadence')}</label>
-      <select id="dsh-kind" onchange="rtDshKindSwitch(this.value)">
-        <option value="every">${t('每 N 分钟','every N minutes')}</option>
-        <option value="daily">${t('每天','daily')}</option>
-        <option value="weekly">${t('每周','weekly')}</option>
-        <option value="cron">cron</option>
-      </select></div>
-    <div id="dsh-kind-params"></div>
-    <div class="field"><label>${t('目标会话 ID','Target session ID')}</label>
-      <input id="dsh-sid" placeholder="${t('DSH 会话的 sessionId（会话内可查）','the DSH session id (see inside the session)')}">
-      <div class="hint">${t('到点后提示词投递进该会话；必填','the prompt is delivered into this session; required')}</div></div>
+    <div class="field"><label>${t('DSH 自动化任务（宿主）','Host automation')}</label>
+      <select id="rt-dsh-id"><option value="">${t('加载中…','Loading…')}</option></select>
+      <div class="hint">${t('从宿主「自动化任务」列表直接选择；任务本体在 DSH 侧管理，无需在此输入参数','pick from the host automations; managed on the DSH side — nothing to type here')}</div></div>
+    <div class="field"><label>${t('关联发布产物','Linked product')}</label>
+      ${editing ? `<input value="${esc(task.title || '')}" disabled>` : presetWebappId ? `<input value="${esc(presetTitle)}" disabled><input type="hidden" id="rt-wid" value="${presetWebappId}">` : `<select id="rt-wid">${prodOpts}</select>`}</div>
     <div class="err-hint" id="dsh-err" style="display:none;"></div>`;
   }
   d.innerHTML = `
-    <div class="dh"><b>${editing?t('编辑定时任务','Edit task'):(mode==='dsh'?t('新建 DSH 自动化任务','New DSH automation'):mode==='local'?t('新建本地数据任务','New local data task'):t('新建定时任务','New scheduled task'))}</b><span class="x" style="margin-left:auto;cursor:pointer;color:var(--caption);" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">✕</span></div>
-    <div class="rt-form-wrap">${chooser}<div id="rt-form">${form}</div></div>
+    <div class="dh"><b>${editing?t('编辑定时任务','Edit task'):(mode==='dsh'?t('关联 DSH 自动化任务','Link a DSH automation'):mode==='local'?t('新建本地数据任务','New local data task'):t('新建定时任务','New scheduled task'))}</b><span class="x" style="margin-left:auto;cursor:pointer;color:var(--caption);" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">✕</span></div>
+    ${chooser}<div class="rt-form-wrap"><div id="rt-form">${form}</div></div>
     <div class="mf"><button class="btn ghost" onclick="this.closest('.drawer').previousSibling.remove();this.closest('.drawer').remove()">${t('取消','Cancel')}</button>
       ${mode!=='choose'?`<button class="btn pri" id="rt-save">${t('保存','Save')}</button>`:''}</div>`;
   document.body.appendChild(mask); document.body.appendChild(d);
@@ -2346,43 +2373,34 @@ function rtDrawer(task, presetWebappId, type){
       if (typeof route !== 'undefined' && route === 'refresh') vRefreshTasks();
     };
   } else if (mode==='dsh') {
-    rtDshKindSwitch('every');
+    api('/dsh-schedules').then(dr => {
+      const sel = d.querySelector('#rt-dsh-id');
+      const items = (dr.items || []);
+      sel.innerHTML = items.length ? items.map(x => `<option value="${esc(x.id)}" data-sid="${esc(x.sessionId)}">${esc(x.title)} · ${esc(rtHum(x))}</option>`).join('') : `<option value="">${t('宿主暂无自动化任务','no host automations')}</option>`;
+    }).catch(() => { d.querySelector('#rt-dsh-id').innerHTML = `<option value="">${t('加载失败','load failed')}</option>`; });
     d.querySelector('#rt-save').onclick = async () => {
       const errEl = d.querySelector('#dsh-err');
-      const fail = (zh, en) => { errEl.style.display='block'; errEl.textContent = t(zh, en); };
-      const title = d.querySelector('#dsh-title').value.trim();
-      const prompt = d.querySelector('#dsh-prompt').value.trim();
-      const sessionId = d.querySelector('#dsh-sid').value.trim();
-      const kind = d.querySelector('#dsh-kind').value;
-      if (!title) return fail('任务名称必填','Title required');
-      if (!prompt) return fail('提示词必填','Prompt required');
-      if (!sessionId) return fail('目标会话 ID 必填','Session id required');
-      const request = { title: title, prompt: prompt };
-      const tz2 = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
-      if (kind==='every') {
-        const m = parseInt(d.querySelector('#dsh-every-min').value) || 30;
-        request.every_seconds = Math.max(60, m*60);
-      } else if (kind==='daily') {
-        const tm = d.querySelector('#dsh-time').value || '08:00';
-        request.daily = { time: tm + ':00.000', time_zone: tz2 };
-      } else if (kind==='weekly') {
-        const wds = [...d.querySelectorAll('#dsh-wd:checked')].map(x=>parseInt(x.value));
-        if (!wds.length) return fail('请至少选择一个星期','pick at least one weekday');
-        const tm = d.querySelector('#dsh-time').value || '08:00';
-        request.weekly = { weekdays: wds, time: tm + ':00.000', time_zone: tz2 };
-      } else if (kind==='cron') {
-        request.cron = { expression: d.querySelector('#dsh-cron').value.trim(), time_zone: tz2 };
-      }
+      const fail = (zh, en) => { errEl.style.display = 'block'; errEl.textContent = t(zh, en); };
+      const sel = d.querySelector('#rt-dsh-id');
+      const dshId = sel.value;
+      if (!dshId) return fail('请选择 DSH 自动化任务','Pick an automation');
+      const opt = sel.options[sel.selectedIndex];
+      const sessionId = opt.getAttribute('data-sid') || '';
+      if (!sessionId) return fail('该任务缺少会话绑定','missing session binding');
+      const widEl = d.querySelector('#rt-wid');
+      const webapp_id = presetWebappId || (widEl ? parseInt(widEl.value) : null) || null;
+      if (!webapp_id) return fail('请选择关联产物','Pick a product');
       try {
-        await api('/dsh-schedules', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sessionId:sessionId, request:request})});
-      } catch(e) { errEl.style.display='block'; errEl.textContent = String(e).slice(0,160); return; }
+        await api('/dsh-binds', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({webapp_id:webapp_id, dsh_id:dshId, session_id:sessionId})});
+      } catch(e) { errEl.style.display = 'block'; errEl.textContent = String(e).slice(0, 160); return; }
       mask.remove(); d.remove();
-      toast(t('已创建 DSH 自动化任务','DSH automation created'));
-      if (typeof route !== 'undefined' && route === 'refresh') { rtState.tab='dsh'; vRefreshTasks(); }
+      toast(t('已关联，自动化任务将定时服务该产物','Linked — the automation now serves this product'));
+      if (typeof route !== 'undefined' && route === 'refresh') { rtState.tab = 'dsh'; vRefreshTasks(); }
     };
   }
 }
 function rtDshKindSwitch(kind){
+  /* 兼容保留：DSH 创建表单已移除（改为直接选择宿主任务）；预留给 P3 创建型联动 */
   const box = document.getElementById('dsh-kind-params'); if (!box) return;
   const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
   if (kind==='every') box.innerHTML = `<div class="frow"><div class="field"><label>${t('间隔（分钟，≥1）','Interval (minutes, >=1)')}</label><input id="dsh-every-min" type="number" min="1" value="30"></div></div>`;
@@ -2391,6 +2409,7 @@ function rtDshKindSwitch(kind){
     <div class="frow"><div class="field"><label>${t('时间','Time')}</label><input id="dsh-time" type="time" value="08:00"></div><div class="field"><label>${t('时区','Time zone')}</label><input value="${esc(tz)}" disabled></div></div>`;
   else if (kind==='cron') box.innerHTML = `<div class="frow"><div class="field"><label>cron</label><input id="dsh-cron" placeholder="0 8 * * 1"></div><div class="field"><label>${t('时区','Time zone')}</label><input value="${esc(tz)}" disabled></div></div>`;
 }
+
 const VIEWS = {
   gallery: vGallery,
   publish: vPublish,

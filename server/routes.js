@@ -586,6 +586,13 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       }
       return wtryAsync(() => ext.dshScheduleCreate(jbody()))
     }
+    // ---- 发布产物 ↔ DSH 自动化任务 绑定（0.1.40） ----
+    if (method === 'GET' && path === '/api/v1/dsh-binds') return sa.listDshBinds(db, qp('webapp_id') ? Number(qp('webapp_id')) : null)
+    if (method === 'POST' && path === '/api/v1/dsh-binds') return sa.createDshBind(db, jbody())
+    {
+      const m = path.match(/^\/api\/v1\/dsh-binds\/(\d+)$/)
+      if (m && method === 'DELETE') return sa.deleteDshBind(db, Number(m[1]))
+    }
     // ---- DSH 自动化任务删除（对称能力）：经 ext 调宿主 schedule.delete ----
     {
       const m = path.match(/^\/api\/v1\/dsh-schedules\/([^/]+)$/)

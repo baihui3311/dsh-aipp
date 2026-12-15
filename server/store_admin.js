@@ -535,6 +535,53 @@ export function deleteRefreshTask(db, id) {
   return ok({ id: Number(id), deleted: true })
 }
 
+// ---- webapp-dsh-binds（0.1.40：发布产物 ↔ DSH 自动化任务 绑定）----
+// 绑定存本地库（dsh_id+session_id 指向宿主 schedule 服务的任务）；宿主任务本体
+// 在 DSH 侧管理，这里只维护「哪个产物用哪个自动化任务」的对应关系。
+function ensureDshBindTable(db) {
+  const t = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name))
+  if (!t.has('webapp_dsh_bind')) db.exec(`CREATE TABLE IF NOT EXISTS webapp_dsh_bind (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER NOT NULL DEFAULT 1,
+    webapp_id INTEGER NOT NULL, dsh_id TEXT NOT NULL, session_id TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT UQ_dsh_bind UNIQUE (webapp_id, dsh_id))`)
+}
+export function listDshBinds(db, webappId) {
+  ensureDshBindTable(db)
+  const base = 'SELECT b.*, d.name AS datasource_name FROM webapp_dsh_bind b LEFT JOIN webapp_refresh_task t ON t.webapp_id = b.webapp_id LEFT JOIN datasource d ON d.id = t.datasource_id WHERE b.tenant_id = 1'
+  const rows = webappId
+    ? db.prepare(base + ' AND b.webapp_id = ? ORDER BY b.id DESC').all(Number(webappId))
+    : db.prepare(base + ' ORDER BY b.id DESC').all()
+  const items = rows.map((r) => {
+    const e = db.prepare('SELECT id, kind, display_name, agent_code FROM app_entry WHERE tenant_id = 1 AND webapp_id = ? ORDER BY id DESC LIMIT 1').get(Number(r.webapp_id))
+    let title = null
+    if (e) title = e.display_name || (e.agent_code ? ((db.prepare('SELECT name FROM agent WHERE tenant_id = 1 AND code = ?').get(e.agent_code) || {}).name ?? null) : null)
+    if (!title) title = 'webapp_' + r.webapp_id
+    return {
+      id: Number(r.id), webapp_id: Number(r.webapp_id), title, kind: e ? e.kind : null,
+      dsh_id: r.dsh_id, session_id: r.session_id, created_at: isoZ(r.created_at),
+    }
+  })
+  return ok({ items })
+}
+export function createDshBind(db, body) {
+  ensureDshBindTable(db)
+  if (!body.webapp_id || !db.prepare('SELECT id FROM webapp WHERE tenant_id = 1 AND id = ?').get(Number(body.webapp_id))) return err(400, 40001, 'webapp_id 不存在')
+  if (!body.dsh_id || !body.session_id) return err(400, 40001, 'dsh_id / session_id 必填')
+  const dup = db.prepare('SELECT id FROM webapp_dsh_bind WHERE tenant_id = 1 AND webapp_id = ? AND dsh_id = ?').get(Number(body.webapp_id), String(body.dsh_id))
+  if (dup) return err(400, 40002, '该产物已关联此自动化任务')
+  db.prepare('INSERT INTO webapp_dsh_bind (tenant_id, webapp_id, dsh_id, session_id) VALUES (1, ?, ?, ?)')
+    .run(Number(body.webapp_id), String(body.dsh_id), String(body.session_id))
+  return ok({ id: Number(db.prepare('SELECT id FROM webapp_dsh_bind ORDER BY id DESC LIMIT 1').get().id) })
+}
+export function deleteDshBind(db, id) {
+  ensureDshBindTable(db)
+  const t = db.prepare('SELECT * FROM webapp_dsh_bind WHERE tenant_id = 1 AND id = ?').get(Number(id))
+  if (!t) return err(404, 40401, '绑定不存在')
+  db.prepare('DELETE FROM webapp_dsh_bind WHERE id = ?').run(t.id)
+  return ok({ id: Number(id), deleted: true })
+}
+
 // ---- 批量导入（xlsx multipart；表头/逐行语义对齐 category_admin_service/i18n_service）----
 async function xlsxRows(bytes) {
   const XLSX = await import('xlsx')
