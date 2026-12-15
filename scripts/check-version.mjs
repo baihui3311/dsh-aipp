@@ -49,6 +49,18 @@ if (cl[1] !== pkgVersion) {
   )
 }
 
+// 4) SPA 版本常量必须与 package.json 一致（0.1.46 前后端版本一致性检测：
+//    常量漂移会让每次升级后警示条永久误报失配）
+const spaSrc = readFileSync(join(root, 'web', 'dist', 'index.html'), 'utf8')
+const sm = spaSrc.match(/const\s+SPA_VERSION\s*=\s*['"]([^'"]+)['"]/)
+if (!sm) fail('web/dist/index.html 未找到 `const SPA_VERSION = \'...\'` 版本常量')
+if (sm[1] !== pkgVersion) {
+  fail(
+    `SPA 版本常量漂移：web/dist/index.html SPA_VERSION = ${sm[1]}，package.json = ${pkgVersion}\n` +
+      `  修复：把 web/dist/index.html 的 const SPA_VERSION 改为 '${pkgVersion}'`
+  )
+}
+
 console.log(
-  `✓ 版本一致性通过：package.json = ${pkgVersion} / server/index.js = ${echoVersion} / CHANGELOG = ${cl[1]}`
+  `✓ 版本一致性通过：package.json = ${pkgVersion} / server/index.js = ${echoVersion} / CHANGELOG = ${cl[1]} / SPA = ${sm[1]}`
 )

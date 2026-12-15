@@ -79,7 +79,7 @@ function parseMultipart(req) {
 // query: URLSearchParams 或普通对象；path: 去掉前缀后的路径（如 "/gallery"）
 const STARTED_AT = Date.now()
 
-export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedAt = STARTED_AT, pythonOrigin = 'http://127.0.0.1:8010', ext = null }) {
+export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedAt = STARTED_AT, pythonOrigin = 'http://127.0.0.1:8010', ext = null, pluginVersion = '' }) {
   return async function handler(req) {
     const path = (req.path || '').replace(new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '') || '/'
     const method = (req.method || 'GET').toUpperCase()
@@ -103,6 +103,8 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       const whPath = home ? join(home, 'data', 'm10warehouse.db') : 'data/m10warehouse.db'
       return ok({
         status: 'ok', db: 'up', version: '2.1.77-node-stage1',
+        // 0.1.46 前后端版本一致性检测：SPA 用自身版本与此字段比对，不一致时提示重启 DSH
+        plugin_version: pluginVersion,
         pid: process.pid, uptime_s: Math.round((Date.now() - startedAt) / 1000),
         db_path: home ? join(home, 'data', 'm10agent.db') : 'data/m10agent.db',
         warehouse: whPath,

@@ -2530,6 +2530,38 @@ async function discLoad(url, note){
     const el = document.getElementById('foot-info');
     if(el && s && s.app && s.app.value) el.textContent = s.app.value + ' · SQLite WAL';
   }).catch(()=>{});
+  // 0.1.46 前后端版本一致性检测：SPA 每次从磁盘读取（热生效），服务端代码进程启动时载入（需重启）——
+  // 插件市场升级后两者可能不一致，失配时顶部警示条提示重启 DSH（数据在稳定目录，不受影响）。
+  // 旧后端（<0.1.46）healthx 无 plugin_version 字段，字段缺失本身即失配信号。
+  const SPA_VERSION = '0.1.46';
+  const verCmp = (a, b) => { const pa = a.split('.'), pb = b.split('.'); for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const x = parseInt(pa[i] || '0', 10) || 0, y = parseInt(pb[i] || '0', 10) || 0; if (x !== y) return x - y; } return 0; };
+  api('/healthx').then(h=>{
+    const raw = h ? h.plugin_version : undefined;
+    if(raw != null && String(raw) === SPA_VERSION) return; // 一致 → 静默
+    const sv = raw != null ? String(raw) : '';
+    const newer = !!sv && verCmp(sv, SPA_VERSION) > 0;
+    const bar = document.createElement('div');
+    bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#B45309;color:#fff;padding:8px 16px;font-size:12.5px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;box-shadow:0 2px 8px rgba(0,0,0,.18)';
+    const msg = document.createElement('span');
+    msg.textContent = newer
+      ? t(`前端是旧版 ${SPA_VERSION}，后端已是 ${sv} —— 请刷新本页加载新前端`, `Frontend ${SPA_VERSION} is stale, backend is ${sv} — refresh this page`)
+      : t(`前端已是 ${SPA_VERSION}，后端仍是${sv ? ' ' + sv : ' 旧版（<0.1.46）'}（旧代码驻留内存）—— 新功能未完全生效，请重启 DSH 后刷新本页；数据在稳定目录，不受影响`, `Frontend is ${SPA_VERSION} but backend still runs ${sv || 'a pre-0.1.46 version'} (old code in memory) — restart DSH and refresh; data is safe in the stable directory`);
+    const btn = document.createElement('button');
+    btn.textContent = t('重检', 'Re-check');
+    btn.style.cssText = 'margin-left:auto;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.45);color:#fff;border-radius:6px;padding:3px 12px;cursor:pointer;font-size:12px';
+    btn.onclick = ()=>{
+      btn.textContent = '…';
+      api('/healthx').then(h2=>{
+        const raw2 = h2 ? h2.plugin_version : undefined;
+        const v2 = raw2 != null ? String(raw2) : '';
+        if(v2 === SPA_VERSION){ bar.remove(); location.reload(); }
+        else if(newer || (raw2 != null && verCmp(v2, SPA_VERSION) > 0)){ bar.remove(); location.reload(); }
+        else { btn.textContent = t('仍不一致，请重启 DSH', 'Still mismatched — restart DSH'); }
+      }).catch(()=>{ btn.textContent = t('检测失败', 'Check failed'); });
+    };
+    bar.appendChild(msg); bar.appendChild(btn);
+    document.body.appendChild(bar);
+  }).catch(()=>{});
 })();
 </script>
 </body>

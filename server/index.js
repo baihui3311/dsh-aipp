@@ -11,7 +11,7 @@ const ROUTE_PREFIX = '/m10'   // 宿主 webServer 同源路由前缀（阶段 1 
 
 export const name = 'dsh-plugin-aipp'
 
-export const version = '0.1.45'
+export const version = '0.1.46'
 export const kind = 'publisher-companion'
 // 注入 agentPresets 服务：预设注册由声明式 bundle patch（presets/aipp-dsh-inventoryagent.patch.yml，
 // 0.1.11 及以前）迁移到这里的编程注册 —— 该声明式行的 name 字段是 @deepseek-ai/dsh-agent-preset，
@@ -177,6 +177,7 @@ export function apply(ctx) {
       const distDir = join(pkgRoot, 'web', 'dist')
       const handler = wrapHandler(createRoutes({
         db, distDir, prefix: ROUTE_PREFIX, home: resolveHome(),
+        pluginVersion: version,
         // P2 联动（0.1.40）：宿主 schedule 服务的只读探针——软探测（不在 inject 里声明，
         // 避免宿主缺该服务时本条目 pending）；catalog() 超时/异常一律降级为不可用。
         ext: {
