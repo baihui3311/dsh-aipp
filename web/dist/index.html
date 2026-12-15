@@ -2113,7 +2113,7 @@ async function vRefreshTasks(){
         const b = bindMap[x.id];
         const linkCell = b
           ? `<span class="pill v">${esc(b.title || '')}</span> <a href="javascript:void(0)" class="code" style="color:var(--err);" onclick="rtUnbind(${b.id})">✕ ${t('解除','unlink')}</a>`
-          : `<select class="sp" style="max-width:210px;height:28px;font-size:12px;" onchange="rtBindSelect(parseInt(this.value), '${esc(x.id)}', '${esc(x.sessionId)}')"><option value="">${t('— 选择关联产物','— pick a product')}</option>${rtProducts().map(p => `<option value="${p.webapp_id}">${esc(p.title)} · ${esc(kindLabel(p.kind))}</option>`).join('')}</select>`;
+          : `<select class="sp" style="max-width:210px;height:28px;font-size:12px;" onchange="rtBindSelect(parseInt(this.value), '${esc(x.id)}', '${esc(x.sessionId)}')"><option value="">${t('— 选择关联产物','— pick a product')}</option>${rtProducts().map(p => `<option value="${p.entry_id}">${esc(p.title)} · ${esc(kindLabel(p.kind))}</option>`).join('')}</select>`;
         return `<tr ${x.status === 'inactive' ? 'style="opacity:.55;"' : ''}>
       <td><span class="tt" title="${esc(x.prompt || '')}">${esc(x.title)}</span></td>
       <td class="code" style="max-width:120px;overflow:hidden;text-overflow:ellipsis;" title="${esc(x.sessionId)}">${esc((x.sessionId || '').slice(0, 14))}…</td>
@@ -2217,9 +2217,9 @@ function rtHum(x){
     : x.kind === 'at' ? t('一次性','one-shot') + ' ' + (x.scheduledAt || '').slice(0, 16).replace('T', ' ')
     : (x.kind || '');
 }
-async function rtBind(webappId, dshId, sessionId){
+async function rtBind(entryId, dshId, sessionId){
   try {
-    await api('/dsh-binds', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({webapp_id:webappId, dsh_id:dshId, session_id:sessionId})});
+    await api('/dsh-binds', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({entry_id:entryId, dsh_id:dshId, session_id:sessionId})});
     toast(t('已关联，此自动化任务将定时服务该产物','Linked — the automation now serves this product'));
   } catch (e) { toast(t('关联失败：','Link failed: ') + String(e).slice(0, 80)); }
   vRefreshTasks();
@@ -2229,10 +2229,10 @@ async function rtUnbind(bindId){
   try { await api('/dsh-binds/' + bindId, {method:'DELETE'}); toast(t('已解除关联','Unlinked')); } catch (e) { toast(String(e).slice(0, 80)); }
   vRefreshTasks();
 }
-function rtBindSelect(webappId, dshId, sessionId){
-  const wid = parseInt(webappId) || null;
-  if (!wid) return;
-  rtBind(wid, dshId, sessionId);
+function rtBindSelect(entryId, dshId, sessionId){
+  const eid = parseInt(entryId) || null;
+  if (!eid) return;
+  rtBind(eid, dshId, sessionId);
 }
 
 function rtJump(webappId){
@@ -2262,11 +2262,14 @@ async function rtDel(id){
 }
 function rtProducts(){
   const seen = {}; const out = [];
-  (G_ITEMS||[]).filter(x=>x.webapp_id || x.kind==='agent').forEach(x=>{
-    if (seen[x.webapp_id]) return; seen[x.webapp_id] = 1;
-    out.push({ webapp_id: x.webapp_id || x.id, title: x.title, kind: x.kind });
+  (G_ITEMS||[]).forEach(x=>{
+    if (seen[x.id]) return; seen[x.id] = 1;
+    out.push({ entry_id: x.id, webapp_id: x.webapp_id ?? null, title: x.title, kind: x.kind });
   });
   return out;
+}
+function rtWebappProducts(){
+  return rtProducts().filter(p => p.webapp_id != null);
 }
 function rtNew(){ rtDrawer(null); }
 function rtEdit(id){
@@ -2295,7 +2298,7 @@ async function rtDrawer(task, presetWebappId, type){
 
   let form = '';
   if (mode==='local') {
-    const prodOpts = products.map(p=>`<option value="${p.webapp_id}" ${(task&&task.webapp_id===p.webapp_id)||(presetWebappId&&presetWebappId===p.webapp_id)?'selected':''}>${esc(p.title)} · ${esc(kindLabel(p.kind))}</option>`).join('');
+    const prodOpts = products.filter(p=>p.webapp_id != null).map(p=>`<option value="${p.webapp_id}" ${(task&&task.webapp_id===p.webapp_id)||(presetWebappId&&presetWebappId===p.webapp_id)?'selected':''}>${esc(p.title)} · ${esc(kindLabel(p.kind))}</option>`).join('');
     form = `
     <div class="field"><label>${t('产物（小程序 / 应用 / 数据大屏）','Product (mini app / app / board)')}</label>
       ${editing ? `<input value="${esc(task.title||'')}" disabled>`
@@ -2317,7 +2320,7 @@ async function rtDrawer(task, presetWebappId, type){
       <span class="switch ${!task||task.enabled?'on':'off-dis'}" id="rt-sw" onclick="this.classList.toggle('on');this.classList.toggle('off-dis');"></span>
       <span class="hint" style="display:inline;margin-left:8px;">${t('保存后立即纳入 60s 调度扫描','in the 60s scheduler once saved')}</span></div>`;
   } else if (mode==='dsh') {
-    const prodOpts = products.map(p=>`<option value="${p.webapp_id}" ${presetWebappId&&presetWebappId===p.webapp_id?'selected':''}>${esc(p.title)} · ${esc(kindLabel(p.kind))}</option>`).join('');
+    const prodOpts = products.map(p=>`<option value="${p.entry_id}" ${presetWebappId&&presetWebappId===p.entry_id?'selected':''}>${esc(p.title)} · ${esc(kindLabel(p.kind))}</option>`).join('');
     form = `
     <div class="field"><label>${t('DSH 自动化任务（宿主）','Host automation')}</label>
       <select id="rt-dsh-id"><option value="">${t('加载中…','Loading…')}</option></select>
@@ -2400,10 +2403,10 @@ async function rtDrawer(task, presetWebappId, type){
       const sessionId = opt.getAttribute('data-sid') || '';
       if (!sessionId) return fail('该任务缺少会话绑定','missing session binding');
       const widEl = d.querySelector('#rt-wid');
-      const webapp_id = presetWebappId || (widEl ? parseInt(widEl.value) : null) || null;
-      if (!webapp_id) return fail('请选择关联产物','Pick a product');
+      const entryId = presetWebappId || (widEl ? parseInt(widEl.value) : null) || null;
+      if (!entryId) return fail('请选择关联产物','Pick a product');
       try {
-        await api('/dsh-binds', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({webapp_id:webapp_id, dsh_id:dshId, session_id:sessionId})});
+        await api('/dsh-binds', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({entry_id:entryId, dsh_id:dshId, session_id:sessionId})});
       } catch(e) { errEl.style.display = 'block'; errEl.textContent = String(e).slice(0, 160); return; }
       mask.remove(); d.remove();
       toast(t('已关联，自动化任务将定时服务该产物','Linked — the automation now serves this product'));

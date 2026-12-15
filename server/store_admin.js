@@ -572,7 +572,7 @@ export function listDshBinds(db, webappId) {
     return {
       id: Number(r.id), entry_id: Number(r.entry_id), webapp_id: r.entry_webapp_id != null ? Number(r.entry_webapp_id) : null,
       title, kind: r.entry_kind ?? null, datasource_name: r.datasource_name || null,
-      datasource_name: r.datasource_name || null, dsh_id: r.dsh_id, session_id: r.session_id, created_at: isoZ(r.created_at),
+      dsh_id: r.dsh_id, session_id: r.session_id, created_at: isoZ(r.created_at),
     }
   })
   return ok({ items })
