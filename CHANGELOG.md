@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.42 - 2026-12-15
+
+- fix(spa+api): **绑定链路一律传 entry_id（智能体不再撞号/漏绑）**。rtProducts
+  拆双字段（entry_id=app_entry 主键 / webapp_id=webapp 表主键），去重按 x.id；
+  rtBind/rtBindSelect/DSH 标签页下拉/rtDrawer dsh 表单全部改传 entry_id；
+  本地数据任务表单只列有 webapp_id 的产物（排除智能体）
+- fix(api): 移除 listDshBinds 返回对象里重复的 datasource_name 键
+- docs: CHANGELOG 0.1.40 第 2 条更正为实际实现（DSH 创建表单已移除）
+
 ## 0.1.41 - 2026-12-15
 
 - fix(spa+api): **0.1.40 评审修复**——rtBindSelect 传参错配（onchange 传 3 实参
