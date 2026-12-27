@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.52 - 2026-12-27
+
+- feat(api+spa): **知识库语义检索 v2——索引时 LLM Wiki 编译**（语义检索设计
+  说明 v2 20261227，用户确认 B 方向：大模型移到索引时，查询零 LLM）——
+  ① schema 065：kb_folder_fts 重建（+wiki 编译元数据列、+wiki_status/
+  wiki_meta），裸正文检索全程不受损；② 新增 llm-gateway.js：Key 解析
+  （sys_config llm.api_key DPAPI 加密 → 环境变量）+ Wiki 批量编译提示词 +
+  JSON 容错解析 + hash 编译缓存；③ folderSyncIndex 写入优先（裸文本立即
+  入索引）+ 变更文件后台编译队列（批量 8 文件、编译失败标 failed 可重试、
+  无 Key 队列清空）；④ 检索相关度加别名命中×7，卡片「别名命中」徽章 +
+  Wiki 摘要行（正文无原词时），编译状态徽章四态（已编译/编译中自刷/
+  失败重试/未启用配置 Key 抽屉）；⑤ 新端点 POST /kb/folders/:id/recompile、
+  GET /kb/llm-status、POST /kb/llm-key
+- 实测：mock LLM 全链路（编译队列回填 wiki 列→搜别名命中正文无原词文档）、
+  无 Key 降级、存量库迁移安全
+
 ## 0.1.51 - 2026-12-27
 
 - fix(spa): **误报修复报告遗留项落地**（报告 20261227，核心缺陷已于 0.1.50 修复）——

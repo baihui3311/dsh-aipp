@@ -1720,7 +1720,6 @@ async function vKb(){
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <select id="kb-base" class="search" style="min-width:170px;color:var(--label);" onchange="kbBaseChanged()">${items.map(x=>`<option value="${x.id}" ${x.id===kbSel?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
         <input class="search" style="flex:1;min-width:140px;color:var(--label);" id="kb-q" placeholder="${t('输入检索词…（Enter 检索，多词=全部命中）','Query… (Enter to search, multi-term = match all)')}" onkeydown="if(event.key==='Enter')kbSearchBtn()" value="">
-        <div style="display:flex;background:#F0F2F6;border-radius:10px;padding:3px;gap:2px;" title="${t('语义检索为后续版本预留','Semantic mode reserved for a future version')}"><span style="border-radius:8px;padding:4px 12px;font-size:11.5px;background:#fff;color:var(--ds);font-weight:600;">${t('精确','Exact')}</span><span style="border-radius:8px;padding:4px 12px;font-size:11.5px;color:var(--ink3);opacity:.6;">${t('语义','Semantic')}</span></div>
         <button class="btn info" id="kb-search-btn" onclick="kbSearchBtn()">${t('检索','Search')}</button>
       </div>
       <div style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;">
@@ -1820,12 +1819,15 @@ function kbCardHtml(x, i, q, baseId){
       <span style="width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:700;color:#fff;flex-shrink:0;background:${color};">${esc((x.ext||'').toUpperCase().slice(0,4))}</span>
       <span class="mono" style="font-size:12px;color:var(--label);font-weight:600;">${dir?`<span style="color:var(--ink3);font-weight:400;">${esc(dir)}/</span>`:''}${esc(name)}</span>
       <span style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-shrink:0;">
+        ${x.alias_hit ? `<span style="background:#F3F0FF;color:var(--purple);border-radius:999px;padding:1px 8px;font-size:10.5px;font-weight:600;">${t('别名命中','alias')}</span>` : ''}
         <span style="background:var(--ds-50);color:var(--ds);border-radius:999px;padding:1px 10px;font-size:11px;font-weight:600;">${x.hits} ${t('处','hits')}</span>
         <span class="small" style="color:var(--ink3);" title="${t('构成','parts')}: ${t('路径','path')}×${(x.score_parts||{}).path||0} · ${t('文件名','name')}×${(x.score_parts||{}).name||0} · ${t('正文','body')}×${(x.score_parts||{}).body||0}">${t('相关度','Relevance')} <b style="color:var(--label);">${x.score}</b> · ${kbScoreParts(x)}</span>
         <span class="kbc-caret" style="color:var(--ink3);font-size:11px;display:inline-block;transition:transform .15s;">▶</span>
       </span>
     </div>
-    <div style="padding:0 14px 10px 49px;font-size:12.5px;color:var(--label-2);">${t('最佳命中','Best hit')} · <span class="code">L${x.best ? x.best.line_no : '-'}</span>：${kbHiMulti(x.best ? x.best.line : '', q)}</div>
+    <div style="padding:0 14px 10px 49px;font-size:12.5px;color:var(--label-2);">${x.best && x.best.wiki
+      ? `<span style="background:#F3F0FF;color:var(--purple);border-radius:999px;padding:0 8px;font-size:10.5px;font-weight:600;margin-right:6px;">${t('别名命中','alias')}</span>${t('Wiki 摘要','Wiki summary')}：${kbHiMulti(x.best.line, q)}`
+      : `${t('最佳命中','Best hit')} · <span class="code">L${x.best ? x.best.line_no : '-'}</span>：${kbHiMulti(x.best ? x.best.line : '', q)}`}</div>
     <div style="border-top:0.5px dashed var(--line-2);margin:0 14px;padding:8px 0 12px 35px;display:none;" data-lines>
       ${vis.map(l=>`<div style="display:flex;gap:10px;padding:3.5px 0;font-size:12px;color:var(--label-2);align-items:baseline;"><span class="mono" style="color:var(--ink3);font-size:11px;width:34px;flex-shrink:0;text-align:right;">${l.line_no}</span><span>${kbHiMulti(l.line, q)}</span></div>`).join('')}
       ${rest.length ? `<div style="display:none;" data-rest>${rest.map(l=>`<div style="display:flex;gap:10px;padding:3.5px 0;font-size:12px;color:var(--label-2);align-items:baseline;"><span class="mono" style="color:var(--ink3);font-size:11px;width:34px;flex-shrink:0;text-align:right;">${l.line_no}</span><span>${kbHiMulti(l.line, q)}</span></div>`).join('')}</div><div style="color:var(--ds);font-size:11.5px;cursor:pointer;padding-top:4px;" onclick="kbStop(event);const r=this.parentNode.querySelector('[data-rest]');r.style.display=r.style.display==='none'?'block':'none';this.textContent=this.textContent.includes('展开')?'↑ 收起其余命中':'↓ 展开其余 ' + ${rest.length} + ' 处命中';">↓ ${t('展开其余','Expand remaining')} ${rest.length} ${t('处命中','hits')}</div>` : ''}
@@ -1874,25 +1876,86 @@ function kbRender(r, baseId){
   const stEl = document.getElementById('kb-stats');
   // 统计条
   const eng = r.engine === 'fts5' ? 'FTS5' : 'SCAN';
+  const aliasFiles = (r.stats && r.stats.alias_files) || 0;
   stEl.innerHTML = `<div style="display:flex;align-items:center;gap:14px;background:var(--platform);border:0.5px solid var(--line-2);border-radius:10px;padding:6px 14px;margin-top:10px;font-size:11.5px;color:var(--label-2);flex-wrap:wrap;">
     <span>${t('共','Total')} <b style="color:var(--label);">${r.stats ? r.stats.hits : 0}</b> ${t('处命中','hits')}</span><span>·</span>
     <span><b style="color:var(--label);">${(r.items||[]).length}</b> ${t('个文件','files')}</span><span>·</span>
+    ${aliasFiles ? `<span style="color:var(--purple);">${t('别名命中','alias hits')} <b>${aliasFiles}</b> ${t('个文件','files')}</span><span>·</span>` : ''}
     <span>${t('扫描','scanned')} ${r.stats ? r.stats.scanned : '-'} ${t('个文件','files')}</span><span>·</span>
     <span>${t('耗时','took')} <b style="color:var(--label);">${r.took_ms}</b> ms</span><span>·</span>
     <span>${t('引擎','engine')} <span style="background:var(--ds-50);color:var(--ds);border-radius:6px;padding:0 7px;font-weight:600;font-size:10.5px;">${eng}</span></span>
     ${r.degraded ? `<span style="color:var(--warn);">${t('索引未建，已用扫描模式','No index, scan mode')}</span>` : ''}
   </div>`;
   stEl.style.display = 'block';
-  // 索引徽章
-  const idx = document.getElementById('kb-idx');
-  if(idx){
-    idx.style.display = 'inline-flex';
-    idx.style.alignItems = 'center'; idx.style.gap = '7px';
-    idx.style.background = 'rgba(13,148,136,.12)';
-    idx.style.borderRadius = '999px'; idx.style.padding = '3px 12px'; idx.style.fontSize = '11px';
-    idx.style.color = 'var(--ok)'; idx.style.fontWeight = '600';
-    idx.innerHTML = `✓ ${t('已索引','Indexed')} ${r.index && r.index.files ? r.index.files : '-'} ${t('文件','files')} <span style="color:var(--ink3);font-weight:400;cursor:pointer;" onclick="kbStop(event);kbReindex(${baseId})">⟳ ${t('重建索引','Rebuild')}</span>`;
+  kbWikiBadge(r, baseId);
+  kbRenderResults(r, q, baseId);
+}
+// 编译状态徽章（v2 设计稿 §四）：四态 + Key 配置入口 + 编译中 10s 自刷
+function kbWikiBadge(r, baseId){
+  const idx = document.getElementById('kb-idx'); if(!idx) return;
+  const w = r.index && r.index.wiki || null;
+  const llm = r.index && r.index.llm || null;
+  const mk = (bg, color, html) => { idx.style.display='inline-flex'; idx.style.alignItems='center'; idx.style.gap='6px'; idx.style.background=bg; idx.style.borderRadius='999px'; idx.style.padding='3px 12px'; idx.style.fontSize='11px'; idx.style.color=color; idx.style.fontWeight='600'; idx.innerHTML=html; };
+  const filesTxt = `${t('索引','Indexed')} ${r.index && r.index.files ? r.index.files : '-'} ${t('文件','files')}`;
+  if(!llm || !llm.available){
+    mk('rgba(180,83,9,.12)', 'var(--warn)', `<span style="cursor:pointer;" onclick="kbKeyDrawer()">⚙ ${t('语义编译未启用 · 配置 Key','Wiki compile off · set key')}</span> <span style="font-weight:400;">(${filesTxt})</span>`);
+    return;
   }
+  if(w && w.compiling > 0){
+    mk('rgba(65,118,230,.12)', 'var(--ds)', `⚙ ${t('编译中','Compiling')} ${w.compiling} <span style="font-weight:400;">(${filesTxt} · 10s ${t('自刷','auto refresh')})</span>`);
+    clearTimeout(kbWikiBadge._t);
+    kbWikiBadge._t = setTimeout(()=>{ const qel = document.getElementById('kb-q'); if(qel && qel.value.trim()) kbSearch(baseId); }, 10000);
+    return;
+  }
+  if(w && w.failed > 0){
+    mk('rgba(180,83,9,.12)', 'var(--warn)', `⚠ ${t('编译失败','Compile failed')} ${w.failed} <span style="cursor:pointer;text-decoration:underline;" onclick="kbStop(event);kbRecompile(${baseId})">⟳ ${t('重试','Retry')}</span> <span style="font-weight:400;">(${filesTxt})</span>`);
+    return;
+  }
+  mk('rgba(13,148,136,.12)', 'var(--ok)', `✓ ${t('Wiki 别名已编译','Wiki compiled')} ${w ? w.ok : 0} ${t('文件','files')} <span style="font-weight:400;cursor:pointer;" onclick="kbStop(event);kbRecompile(${baseId})">⟳ ${t('重新编译','Recompile')}</span>`);
+}
+async function kbRecompile(baseId){
+  try{
+    toast(t('重新编译中…','Recompiling…'));
+    const r = await api('/kb/folders/'+baseId+'/recompile', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    toast(t(`已入编译队列：${r.queued} 文件`,`Queued for compile: ${r.queued} files`));
+    setTimeout(()=>kbSearch(baseId), 1500);
+  }catch(e){ toast(t('重编译失败：','Recompile failed: ') + e.message); }
+}
+// Key 配置抽屉（DPAPI 落 sys_config，不回显明文）
+function kbKeyDrawer(){
+  const old = document.getElementById('kb-key-mask'); if(old) old.remove();
+  const mask = document.createElement('div');
+  mask.id = 'kb-key-mask';
+  mask.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;';
+  mask.innerHTML = `<div style="background:var(--platform);border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.25);width:420px;max-width:92vw;padding:20px 22px;" onclick="event.stopPropagation()">
+    <div style="font-size:13.5px;font-weight:700;color:var(--label);margin-bottom:4px;">${t('语义编译 · 模型 Key 配置','Wiki compile · model key')}</div>
+    <div class="small" style="color:var(--ink3);margin-bottom:12px;">${t('Key 经 Windows DPAPI（当前用户）加密落库，不回显明文；默认模型 deepseek-flash，可覆盖 base_url / model。','Key is DPAPI-encrypted at rest; default model deepseek-flash; base_url/model overridable.')}</div>
+    <input id="kb-key-input" class="search" style="width:100%;color:var(--label);" placeholder="${t('API Key（必填）','API Key (required)')}">
+    <input id="kb-key-url" class="search" style="width:100%;margin-top:8px;color:var(--label);" placeholder="${t('Base URL（可选，默认 https://api.deepseek.com）','Base URL (optional)')}">
+    <input id="kb-key-model" class="search" style="width:100%;margin-top:8px;color:var(--label);" placeholder="${t('模型（可选，默认 deepseek-flash）','Model (optional)')}">
+    <div style="display:flex;gap:8px;margin-top:14px;justify-content:flex-end;">
+      <button class="btn sm ghost" onclick="this.closest('#kb-key-mask').remove()">${t('取消','Cancel')}</button>
+      <button class="btn sm info" id="kb-key-save">${t('保存','Save')}</button>
+    </div></div>`;
+  mask.addEventListener('click', (e)=>{ if(e.target === mask) mask.remove(); });
+  document.body.appendChild(mask);
+  mask.querySelector('#kb-key-save').onclick = async () => {
+    const api_key = document.getElementById('kb-key-input').value.trim();
+    if(!api_key){ toast(t('请输入 Key','Enter a key')); return; }
+    const body = { api_key };
+    const u = document.getElementById('kb-key-url').value.trim(); if(u) body.base_url = u;
+    const m = document.getElementById('kb-key-model').value.trim(); if(m) body.model = m;
+    const btn = mask.querySelector('#kb-key-save'); btn.disabled = true; btn.textContent = t('保存中…','Saving…');
+    try{
+      await api('/kb/llm-key', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+      mask.remove();
+      toast(t('Key 已保存（DPAPI 加密），编译队列将自动开跑','Key saved (DPAPI); compile queue starting'));
+      if(KB_ST.lastBase) setTimeout(()=>kbSearch(KB_ST.lastBase), 600);
+    }catch(e){ btn.disabled = false; btn.textContent = t('保存','Save'); toast(t('保存失败：','Save failed: ') + e.message); }
+  };
+}
+function kbRenderResults(r, q, baseId){
+  const res = document.getElementById('kb-results');
   // 结果 / 空态
   const items = (r.items || []).slice();
   KB_ST.rendered = items;
@@ -1908,7 +1971,7 @@ function kbRender(r, baseId){
   const noiseDirs = (r.noise && r.noise.dirs) || [];
   res.innerHTML = items.map((x,i)=>kbCardHtml(x, i, q, baseId)).join('')
     + (r.noise && r.noise.on && noiseDirs.length ? `<details style="margin-top:10px;background:rgba(180,83,9,.08);border-radius:10px;padding:7px 14px;font-size:11.5px;color:var(--warn);">
-        <summary style="cursor:pointer;">⚙ ${t('噪音过滤','Noise filter')} — ${t('已排除','excluded')} <b>${noiseDirs.length}</b> ${t('个噪音目录','noise dirs')}${noiseDirs.some(x=>x.dir==='生产排程')?'':''}</summary>
+        <summary style="cursor:pointer;">⚙ ${t('噪音过滤','Noise filter')} — ${t('已排除','excluded')} <b>${noiseDirs.length}</b> ${t('个噪音目录','noise dirs')}</summary>
         <div style="margin-top:6px;font-family:Consolas,monospace;font-size:11px;color:var(--label-2);">${noiseDirs.map(x=>esc(x.dir) + ' — ' + x.files + ' ' + t('项','items')).join('<br>')}</div>
       </details>` : '');
 }
@@ -2741,7 +2804,7 @@ async function discLoad(url, note){
   // 0.1.46 前后端版本一致性检测：SPA 每次从磁盘读取（热生效），服务端代码进程启动时载入（需重启）——
   // 插件市场升级后两者可能不一致，失配时顶部警示条提示重启 DSH（数据在稳定目录，不受影响）。
   // 旧后端（<0.1.46）healthx 无 plugin_version 字段，字段缺失本身即失配信号。
-  const SPA_VERSION = '0.1.51';
+  const SPA_VERSION = '0.1.52';
   const verCmp = (a, b) => { const pa = a.split('.'), pb = b.split('.'); for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const x = parseInt(pa[i] || '0', 10) || 0, y = parseInt(pb[i] || '0', 10) || 0; if (x !== y) return x - y; } return 0; };
   api('/healthx').then(h=>{
     const raw = h ? h.plugin_version : undefined;

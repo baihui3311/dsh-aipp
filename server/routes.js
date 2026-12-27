@@ -449,11 +449,14 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       if (method === 'GET' && path === '/api/v1/kb/folders/drives') return sar.listDrives()
       if (method === 'GET' && path === '/api/v1/kb/folders/browse') return sar.browseFolders(qp('path'))
       {
-        const m = path.match(/^\/api\/v1\/kb\/folders\/(\d+)\/(files|search|reindex)$/)
+        const m = path.match(/^\/api\/v1\/kb\/folders\/(\d+)\/(files|search|reindex|recompile)$/)
         if (m && method === 'GET' && m[2] === 'files') return sar.folderFiles(db, Number(m[1]))
         if (m && method === 'POST' && m[2] === 'search') return await sar.folderSearch(db, Number(m[1]), jbody())
         if (m && method === 'POST' && m[2] === 'reindex') return await sar.folderReindex(db, Number(m[1]), jbody())
+        if (m && method === 'POST' && m[2] === 'recompile') return wtry(() => sar.folderRecompile(db, Number(m[1])))
       }
+      if (method === 'GET' && path === '/api/v1/kb/llm-status') return sar.llmConfigStatus(db)
+      if (method === 'POST' && path === '/api/v1/kb/llm-key') return wtry(() => sar.setLlmConfig(db, dpapiMod, jbody()))
       if (method === 'GET' && path === '/api/v1/orgs/tree') return sar.orgsTree(db)
       if (method === 'GET' && path === '/api/v1/orgs/options') return sar.orgsOptions(db)
       const ou = path.match(/^\/api\/v1\/orgs\/(\d+)\/users$/)

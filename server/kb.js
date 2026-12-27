@@ -68,8 +68,8 @@ export function countOccurrences(text, term) {
   while ((idx = hay.indexOf(needle, idx)) !== -1) { n++; idx += needle.length }
   return n
 }
-export function folderHitScore({ pathHits, nameHits, bodyHits, ext }) {
-  return pathHits * 8 + nameHits * 6 + bodyHits + folderExtWeight(ext)
+export function folderHitScore({ pathHits, nameHits, bodyHits, wikiHits = 0, ext }) {
+  return pathHits * 8 + nameHits * 6 + bodyHits + (wikiHits || 0) * 7 + folderExtWeight(ext)
 }
 
 export function chunkText(text, maxChars = CHUNK_CHARS, overlapChars = OVERLAP_CHARS) {

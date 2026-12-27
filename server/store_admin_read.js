@@ -9,6 +9,7 @@ import { Worker } from 'node:worker_threads'
 import { promises as fsp } from 'node:fs'
 import { isoZ } from './sqlite.js'
 import { bigramText, ftsPhrase, folderHitScore, countOccurrences } from './kb.js'
+import { getLlmConfig, compileWikiBatch, llmStatus as gatewayLlmStatus } from './llm-gateway.js'
 
 function ok(data) { return { status: 200, json: { code: 0, message: 'ok', data } } }
 function err(status, code, message, data = null) { return { status, json: { code, message, data } } }
@@ -539,6 +540,55 @@ function beginRetry(db) {
   db.exec('BEGIN')
 }
 
+// ---- Wiki 编译队列（0.1.52 语义检索 v2）：裸文本先行入索引（立即可搜），变更
+//      文件后台批量送 LLM 编译 Wiki 元数据回填索引。查询路径永不触碰 LLM。
+const KB_WIKI = { queue: [], db: null, running: false }
+const KB_WIKI_BATCH = 8
+
+function kbEnqueueWiki(db, items) {
+  KB_WIKI.db = db
+  for (const it of items) KB_WIKI.queue.push(it)
+  drainKbWiki().catch(() => { /* 后台尽力 */ })
+}
+
+async function drainKbWiki() {
+  if (KB_WIKI.running) return
+  KB_WIKI.running = true
+  const db = KB_WIKI.db
+  try {
+    while (KB_WIKI.queue.length && db) {
+      const gw = getLlmConfig(db)
+      if (!gw.available) { KB_WIKI.queue.length = 0; break } // 无 Key：编译停用（裸正文照常检索）
+      const batch = KB_WIKI.queue.splice(0, KB_WIKI_BATCH)
+      const stCompiling = db.prepare("UPDATE kb_folder_fts SET wiki_status = 'compiling' WHERE folder_id = ? AND file_rel = ?")
+      const updOk = db.prepare('UPDATE kb_folder_fts SET wiki = ?, wiki_status = ?, wiki_meta = ? WHERE folder_id = ? AND file_rel = ?')
+      const updFailed = db.prepare("UPDATE kb_folder_fts SET wiki_status = 'failed' WHERE folder_id = ? AND file_rel = ?")
+      db.exec('BEGIN'); try { for (const it of batch) stCompiling.run(it.folderId, it.rel); db.exec('COMMIT') } catch (e2) { try { db.exec('ROLLBACK') } catch { /* 已回滚 */ } }
+      let res
+      try {
+        const docs = []
+        for (const it of batch) {
+          let body = ''
+          try { body = await fsp.readFile(join(it.folderPath, it.rel), 'utf8') } catch { /* 文件已消失 */ }
+          docs.push({ rel: it.rel, name: it.name, body })
+        }
+        res = await compileWikiBatch(db, docs)
+      } catch (e2) {
+        db.exec('BEGIN'); try { for (const it of batch) updFailed.run(it.folderId, it.rel); db.exec('COMMIT') } catch (e3) { try { db.exec('ROLLBACK') } catch { /* 已回滚 */ } }
+        continue
+      }
+      db.exec('BEGIN'); try {
+        for (const it of batch) {
+          const c = res.ok ? res.compiled.get(it.rel) : null
+          if (!c) { updFailed.run(it.folderId, it.rel); continue }
+          updOk.run(bigramText(c.wikiText || ''), 'ok', JSON.stringify({ title: c.title, aliases: c.aliases, summary: c.summary, topics: c.topics, compiled_at: new Date().toISOString() }), it.folderId, it.rel)
+        }
+        db.exec('COMMIT')
+      } catch (e2) { try { db.exec('ROLLBACK') } catch { /* 已回滚 */ } }
+    }
+  } finally { KB_WIKI.running = false }
+}
+
 // 增量索引同步（主线程）：轻遍历比对 mtime/size → 变更文件读内容 upsert、缺失删除
 // 返回 null=FTS 不可用（降级扫描路）；否则 { indexed } 索引文件数
 function folderSyncIndex(db, f, cfg, exts, subdir) {
@@ -550,7 +600,7 @@ function folderSyncIndex(db, f, cfg, exts, subdir) {
   const indexed = new Map(rows.map((r) => [r.file_rel, r]))
   const wanted = new Map(out.map((o) => [o.rel, o]))
   const del = db.prepare('DELETE FROM kb_folder_fts WHERE folder_id = ? AND file_rel = ?')
-  const ins = db.prepare('INSERT INTO kb_folder_fts (path, body, file_rel, folder_id, mtime, size) VALUES (?, ?, ?, ?, ?, ?)')
+  const ins = db.prepare("INSERT INTO kb_folder_fts (path, wiki, body, file_rel, folder_id, mtime, size, wiki_status, wiki_meta) VALUES (?, '', ?, ?, ?, ?, ?, 'none', NULL)")
   let changed = 0
   for (const rel of indexed.keys()) if (!wanted.has(rel)) { del.run(Number(f.id), rel); changed++ }
   const upserts = []
@@ -559,6 +609,7 @@ function folderSyncIndex(db, f, cfg, exts, subdir) {
     if (prev && Number(prev.mtime) === Math.round(o.mtimeMs) && Number(prev.size) === o.size) continue
     upserts.push(o)
   }
+  const queued = []
   if (upserts.length) {
     beginRetry(db)
     try {
@@ -567,11 +618,13 @@ function folderSyncIndex(db, f, cfg, exts, subdir) {
         try { text = readFileSync(o.full, 'utf8') } catch { continue }
         del.run(Number(f.id), o.rel)
         ins.run(bigramText(o.rel), bigramText(text.slice(0, KB_MAX_FILE_BYTES)), o.rel, Number(f.id), String(Math.round(o.mtimeMs)), String(o.size))
+        queued.push({ folderId: Number(f.id), folderPath: f.path, rel: o.rel, name: o.rel.split('/').pop() })
         changed++
       }
       db.exec('COMMIT')
     } catch (e2) { try { db.exec('ROLLBACK') } catch { /* 已回滚 */ } throw e2 }
   }
+  if (queued.length) kbEnqueueWiki(db, queued)
   return { indexed: db.prepare('SELECT count(*) AS n FROM kb_folder_fts WHERE folder_id = ?').get(Number(f.id)).n }
 }
 
@@ -596,11 +649,13 @@ export async function folderSearch(db, id, body) {
   if (syncRes !== null && !phr.hasSingleCjk) {
     try {
       const matchExpr = phr.expr
-      const rows = db.prepare(`SELECT file_rel, path, mtime, size, bm25(kb_folder_fts) AS rank
+      const rows = db.prepare(`SELECT file_rel, path, wiki, wiki_meta, mtime, size, bm25(kb_folder_fts) AS rank
         FROM kb_folder_fts WHERE kb_folder_fts MATCH ? AND folder_id = ? ORDER BY rank LIMIT 300`)
         .all(matchExpr, Number(f.id))
+      const wikiNeedles = termsLower.map((t) => bigramText(t)) // wiki 列是 bigram 预切分文本，needle 同口径
       const items = []
       let totalHits = 0
+      let aliasFiles = 0
       for (const row of rows) {
         if (items.length >= limit) break
         const rel = row.file_rel
@@ -609,24 +664,39 @@ export async function folderSearch(db, id, body) {
         let text = ''
         try { text = await fsp.readFile(join(f.path, rel), 'utf8') } catch { continue }
         const lines = hitLines(text, termsLower, maxLines)
-        if (!lines.length) continue // FTS 命中但逐行匹配失败（如词组跨行）：不计入
+        const wikiHits = matchAll(row.wiki || '', wikiNeedles)
+        if (!lines.length && !wikiHits) continue // FTS 命中但正文/别名均无原词（词组跨行等）：不计入
         const hits = lines.reduce((a, l) => a + matchAll(l.line, termsLower), 0)
         const pathHits = matchAll(rel, termsLower)
         const nameHits = matchAll(name, termsLower)
-        const score = folderHitScore({ pathHits, nameHits, bodyHits: hits, ext })
+        const score = folderHitScore({ pathHits, nameHits, bodyHits: hits, wikiHits, ext })
         totalHits += hits
+        const meta = safeParse(row.wiki_meta || '') || null
+        const aliasOnly = !lines.length && wikiHits > 0 // 别名命中但正文无原词
+        const best = aliasOnly
+          ? { line_no: 0, line: 'Wiki · ' + [meta && meta.title, meta && meta.summary].filter(Boolean).join('：'), wiki: true }
+          : { ...lines[0], wiki: false }
         items.push({
           file: rel, ext, size: Number(row.size), mtime: Number(row.mtime) || null,
-          hits, score, score_parts: { path: pathHits * 8, name: nameHits * 6, body: hits, ext: folderHitScore({ pathHits: 0, nameHits: 0, bodyHits: 0, ext }) },
-          best: lines[0], lines,
+          hits, score,
+          score_parts: { path: pathHits * 8, name: nameHits * 6, body: hits, wiki: wikiHits * 7, ext: folderHitScore({ pathHits: 0, nameHits: 0, bodyHits: 0, ext }) },
+          best, lines, alias_hit: wikiHits > 0,
+          wiki_meta: meta ? { title: meta.title, aliases: meta.aliases, summary: meta.summary, topics: meta.topics } : null,
         })
+        if (wikiHits > 0) aliasFiles++
       }
       items.sort((a, b) => b.score - a.score || b.hits - a.hits)
+      const wikiStats = {}
+      for (const w of db.prepare('SELECT wiki_status AS s, COUNT(*) AS n FROM kb_folder_fts WHERE folder_id = ? GROUP BY wiki_status').all(Number(f.id))) wikiStats[w.s || 'none'] = Number(w.n)
       return ok({
         query, engine: 'fts5', items, total: items.length, took_ms: Date.now() - started,
-        stats: { hits: totalHits, files: items.length, scanned: syncRes.indexed, exts: [...exts], subdir: subdir || null },
+        stats: { hits: totalHits, files: items.length, scanned: syncRes.indexed, alias_files: aliasFiles, exts: [...exts], subdir: subdir || null },
         noise: cfg.noiseFilterOn ? { on: true, dirs: syncNoiseDirs(f, cfg, exts, subdir) } : { on: false },
-        index: { files: syncRes.indexed },
+        index: {
+          files: syncRes.indexed,
+          wiki: { ok: wikiStats.ok || 0, failed: wikiStats.failed || 0, none: wikiStats.none || 0, compiling: wikiStats.compiling || 0, queue: KB_WIKI.queue.length },
+          llm: gatewayLlmStatus(db),
+        },
         degraded: false,
       })
     } catch { /* FTS 异常 → 落到扫描降级路 */ }
@@ -653,6 +723,38 @@ export async function folderSearch(db, id, body) {
     index: null, degraded: true,
   })
 }
+
+// 强制重编译（0.1.52）：全部索引行 wiki 置空入队，LLM 重新编译（LLM 不可用则队列停走，状态 none）
+export function folderRecompile(db, id) {
+  const [f, e] = folderOrErr(db, id)
+  if (e) return e
+  const rows = db.prepare('SELECT file_rel FROM kb_folder_fts WHERE folder_id = ?').all(Number(f.id))
+  const queue = []
+  db.exec('BEGIN'); try {
+    const reset = db.prepare("UPDATE kb_folder_fts SET wiki = '', wiki_status = 'none', wiki_meta = NULL WHERE folder_id = ? AND file_rel = ?")
+    for (const r of rows) { reset.run(Number(f.id), r.file_rel); queue.push({ folderId: Number(f.id), folderPath: f.path, rel: r.file_rel, name: r.file_rel.split('/').pop() }) }
+    db.exec('COMMIT')
+  } catch (e2) { try { db.exec('ROLLBACK') } catch { /* 已回滚 */ } throw e2 }
+  kbEnqueueWiki(db, queue)
+  return ok({ id: Number(f.id), queued: queue.length })
+}
+
+// LLM 配置（0.1.52）：Key 以 DPAPI 加密存 sys_config(llm.api_key)，不解密回显
+function llmCfgSet(db, key, value) {
+  const ex = db.prepare("SELECT id FROM sys_config WHERE tenant_id = 1 AND group_code = 'llm' AND cfg_key = ?").get(key)
+  if (ex) db.prepare('UPDATE sys_config SET cfg_value = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(value, ex.id)
+  else db.prepare("INSERT INTO sys_config (tenant_id, group_code, cfg_key, cfg_value, value_type, description, updated_by, updated_at) VALUES (1, 'llm', ?, ?, 'string', '知识库语义编译 LLM 配置', 1, CURRENT_TIMESTAMP)").run(key, value)
+}
+export function setLlmConfig(db, dpapi, body) {
+  const apiKey = String((body && body.api_key) || '').trim()
+  if (!apiKey) return err(400, 40001, 'api_key 不能为空')
+  llmCfgSet(db, 'api_key', dpapi.protect(Buffer.from(apiKey, 'utf8')).toString('base64'))
+  if (body.base_url) llmCfgSet(db, 'base_url', String(body.base_url).trim())
+  if (body.model) llmCfgSet(db, 'model', String(body.model).trim())
+  try { db.prepare('INSERT INTO audit_log (tenant_id, user_id, action, target, detail_json) VALUES (1, 1, ?, ?, ?)').run('kb.llm_config', 'kb:llm', JSON.stringify({ base_url: !!body.base_url, model: !!body.model, key_set: true })) } catch { /* audit lag */ }
+  return ok(gatewayLlmStatus(db))
+}
+export function llmConfigStatus(db) { return ok(gatewayLlmStatus(db)) }
 
 // 噪音目录统计（轻遍历，只 readdir/stat）
 function syncNoiseDirs(f, cfg, exts, subdir) {
