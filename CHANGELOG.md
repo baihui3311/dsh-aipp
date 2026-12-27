@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.51 - 2026-12-27
+
+- fix(spa): **误报修复报告遗留项落地**（报告 20261227，核心缺陷已于 0.1.50 修复）——
+  ① api 数据源卡片不再显示 database_name 占位符（orders），改显示首个同步
+  作业的 code+path（多作业折叠计数）；② 卡片新增「⟳ 立即同步」按钮直达
+  POST /jobs/:id/run（api_sync 真实拉取，结果 toast 行数/HTTP 状态/截断标记，
+  失败如实显示原因）；jobs 列表按 datasource_id 分组，不可用时卡片静默回退
+- 实测：真机浏览器 E2E——api 卡片「作业 sales_order_node /orders」替代占位符、
+  立即同步按钮出现、不可达目标点击后如实提示「同步失败：网络不可达」
+
+## 0.1.50 - 2026-12-27
+
+- fix(api): **API 连接同步三修复上游化**（同步修复报告 20261227，桌面机热补丁转正）——
+  ① bootstrap 程序化重建 datasource：旧表 CK_ds_auth 仅 sql/windows、
+  CK_ds_ro 强制 readonly=1 → api 类型连接任何配置都无法入库（全新库复现
+  后重建验证）；动态列去 CHECK 留 PK，重建前 VACUUM INTO 备份、索引重建；
+  ② apiSync/dryRun 的 insecure 标记生效（新 apifetch.js：connInsecure 任何
+  认证类型可读 + withTlsBypass 置 NODE_TLS_REJECT_UNAUTHORIZED=0 finally
+  恢复）；连带修复 store_apiops fetchRows 未调 DPAPI unprotect 直接
+  JSON.parse 密文的隐藏 bug（dry-run Authorization 头从未设置过）；
+  ③ datasourceTestWrite 的 api 分支真实化：真实 HTTP 可达性测试（8s 超时、
+  redirect follow、insecure 生效），任何 HTTP 响应=connected（reason 记
+  状态码）、网络层失败=error+分类原因，结果落库——修复「测试连接停留
+  untested」；本机实测 insecure 单元三态、CHECK 重建前后 api 入库对比
+- 实测：旧 CHECK 复现→重建→api 入库 PASS；withTlsBypass 窗口置 0/恢复 PASS
+
 ## 0.1.49 - 2026-12-27
 
 - fix(api): **0.1.48 发布评审修复**（核验报告 20261227）——

@@ -11,7 +11,7 @@ const ROUTE_PREFIX = '/m10'   // 宿主 webServer 同源路由前缀（阶段 1 
 
 export const name = 'dsh-plugin-aipp'
 
-export const version = '0.1.49'
+export const version = '0.1.51'
 export const kind = 'publisher-companion'
 // 注入 agentPresets 服务：预设注册由声明式 bundle patch（presets/aipp-dsh-inventoryagent.patch.yml，
 // 0.1.11 及以前）迁移到这里的编程注册 —— 该声明式行的 name 字段是 @deepseek-ai/dsh-agent-preset，
@@ -319,11 +319,42 @@ export function bootstrapDb() {
     db.exec("ALTER TABLE webapp_file ADD COLUMN provenance NVARCHAR(20) NOT NULL DEFAULT 'sample'")
     console.info('[dsh-plugin-aipp] bootstrap: webapp_file ADD provenance')
   }
-  // ---- datasource CK 放宽（P0-5）：不重建表（CTAS 会丢主键/类型）。warehouse
-  //      兜底源已改 auth_type='sql'（CK 允许集内），CK 不再构成阻碍；仅提示留痕。
-  const dsSql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='datasource'").get() || {}).sql || ''
-  if (hasTable('datasource') && dsSql.includes('CK_ds_auth')) {
-    console.info('[dsh-plugin-aipp] bootstrap: CK_ds_auth present — warehouse fallback uses auth_type=sql (allowed by CK)')
+  // ---- datasource 规范化重建（0.1.50，API 连接同步修复报告 20261227）：两类
+  //      畸形都重建为规范表：① 旧 CHECK（CK_ds_auth 仅 sql/windows、CK_ds_ro
+  //      强制 readonly=1）→ api 类型连接任何配置都无法入库；② 裸表无主键
+  //      （id INT 无 PK → 新建行 id=NULL，后续按 id 的操作永远查不到）。
+  //      重建=规范列集去 CHECK 留 PK 自增，重建前 VACUUM INTO 备份，FK 已关。
+  if (hasTable('datasource')) {
+    const dsCkSql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='datasource'").get() || {}).sql || ''
+    const dsInfo = db.prepare('PRAGMA table_info(datasource)').all()
+    const dsPkOk = dsInfo.some((c) => c.name === 'id' && c.pk === 1)
+    const legacyCk = dsCkSql.includes('CK_ds_auth') && !dsCkSql.includes('bearer')
+    if (legacyCk || !dsPkOk) {
+      const NEW_DS_COLS = new Map([
+        ['id', 'INTEGER PRIMARY KEY AUTOINCREMENT'],
+        ['tenant_id', 'INT DEFAULT 1'], ['code', 'NVARCHAR(60)'], ['name', 'NVARCHAR(100)'],
+        ['type', 'NVARCHAR(20)'], ['host', 'NVARCHAR(260)'], ['port', 'INT'],
+        ['database_name', 'NVARCHAR(100)'], ['auth_type', "NVARCHAR(20) DEFAULT 'sql'"],
+        ['username', 'NVARCHAR(100)'], ['password', 'NVARCHAR(200)'], ['conn_json_encrypted', 'TEXT'],
+        ['remark', 'NVARCHAR(200)'], ['readonly', 'INTEGER DEFAULT 1'],
+        ['status', "NVARCHAR(20) DEFAULT 'untested'"], ['last_test_at', 'DATETIME2(3)'],
+        ['last_test_reason', 'NVARCHAR(200)'],
+        ['created_at', 'DATETIME2(3) DEFAULT CURRENT_TIMESTAMP'],
+        ['updated_at', 'DATETIME2(3) DEFAULT CURRENT_TIMESTAMP'],
+      ])
+      const backupPath = join(home, 'data', 'datasource-backup-before-dsck-' + new Date().toISOString().slice(0, 19).replace(/[:T-]/g, '') + '.db')
+      try { db.exec("VACUUM INTO '" + backupPath.replace(/'/g, "''") + "'"); console.info('[dsh-plugin-aipp] bootstrap: datasource backup → ' + backupPath) } catch (be) { console.info('[dsh-plugin-aipp] bootstrap: backup skip: ' + String((be && be.message) || be).slice(0, 80)) }
+      const defs = [...NEW_DS_COLS].map(([n, ddl]) => q0ident(n) + ' ' + ddl)
+      db.exec('CREATE TABLE datasource_v50 (' + defs.join(', ') + ');')
+      const common = dsInfo.filter((c) => NEW_DS_COLS.has(c.name)).map((c) => q0ident(c.name))
+      if (common.length) db.exec('INSERT OR IGNORE INTO datasource_v50 (' + common.join(', ') + ') SELECT ' + common.join(', ') + ' FROM datasource;')
+      db.exec('DROP TABLE datasource;')
+      db.exec('ALTER TABLE datasource_v50 RENAME TO datasource;')
+      for (const ix of db.prepare("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='datasource' AND sql IS NOT NULL").all()) {
+        try { db.exec(ix.sql) } catch { /* 索引重建尽力 */ }
+      }
+      console.info('[dsh-plugin-aipp] bootstrap: datasource rebuilt (legacyCk=' + legacyCk + ', pkFixed=' + !dsPkOk + ', cols=' + NEW_DS_COLS.size + ', copied=' + common.length + ')')
+    }
   }
   // ---- kb_doc 重建（0.1.49，发布评审 20261227 P2 连带）：007 建表的
   //      CK_kb_doc_ext 仅允许 pdf/docx/xlsx，kbIngest/ingestDoc 写 md/txt 会被

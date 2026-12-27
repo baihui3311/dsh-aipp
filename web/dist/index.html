@@ -1001,19 +1001,30 @@ async function vDatasources(){
   const v = document.getElementById('view');
   if(!RERENDER) v.innerHTML = '<div id="ds-body">'+Array.from({length:3},()=>'<div class="skel" style="height:76px;margin-bottom:10px"></div>').join('')+'</div>';
   const data = await api('/datasources');
+  let jobsByDs = {};
+  try{ const jd = await api('/api-connections/jobs'); (jd.items||jd||[]).forEach(j=>{ if(j.datasource_id!=null){ (jobsByDs[j.datasource_id] = jobsByDs[j.datasource_id] || []).push(j); } }); }catch{ /* 作业列表不可用不影响卡片 */ }
   const cards = (data.items||[]).map(i=>{
     const st = i.last_test_reason==='ok'||i.status==='connected' ? '<span class="pill st-ok"><span class="dot" style="background:var(--ok)"></span>'+t('已连接','Connected')+'</span>'
       : i.status==='error' ? '<span class="pill st-err"><span class="dot" style="background:var(--err)"></span>'+t('失败','Failed')+'</span>'
       : `<span class="pill st-off">${esc(i.status||t('未测试','Untested'))}</span>`;
+    const jobs = jobsByDs[i.id] || [];
+    const isApi = i.type==='api';
+    // 0.1.51（误报修复报告遗留#3）：api 卡片不再显示 database_name 占位符（orders），
+    // 改显示首个同步作业的 path；#4 卡片直达「立即同步」
+    const line2 = isApi && jobs.length
+      ? `${esc(i.type)} · ${esc(i.host)} · ${t('作业','job')} ${esc(jobs[0].code)} <span class="code">${esc(jobs[0].path)}</span>${jobs.length > 1 ? ' · ' + (jobs.length - 1) + ' ' + t('个其他作业','other jobs') : ''}`
+      : `${esc(i.type)} · ${esc(i.host)}:${esc(i.port)} / ${esc(i.database)}`;
+    const syncBtn = isApi && jobs.length ? `<button class="btn sm ok" onclick="dsSync(${jobs[0].id},this)">${t('⟳ 立即同步','⟳ Sync now')}</button>` : '';
     return `<div class="dscard">
       <div class="dsico">${esc((i.type||'db').slice(0,4).toUpperCase())}</div>
       <div style="flex:1;min-width:0;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><b style="color:var(--label);font-weight:600;font-size:13px;">${esc(i.name)}</b>${st}<span class="tag">🔒 DPAPI</span></div>
-        <div class="code" style="color:var(--caption);margin-top:3px;">${esc(i.type)} · ${esc(i.host)}:${esc(i.port)} / ${esc(i.database)}</div>
+        <div class="code" style="color:var(--caption);margin-top:3px;">${line2}</div>
         <div style="font-size:11px;color:var(--caption);margin-top:3px;" title="${esc(i.last_test_at||'')}">${t('最近测试','Last test')} ${esc(i.last_test_at?fmtDT(i.last_test_at):'—')}</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px;">
         <button class="btn sm info" onclick="dsTest(${i.id},this)">${t('测试连接','Test connection')}</button>
+        ${syncBtn}
         <button class="btn sm ghost" onclick="dsEdit(${i.id})">${t("编辑","Edit")}</button>
         <button class="btn sm ghost danger" onclick="dsDel(${i.id})">${t("删除","Delete")}</button>
       </div></div>`;}).join('');
@@ -1026,6 +1037,18 @@ async function dsTest(id, el){
     el.textContent = t('测试连接','Test connection'); el.disabled=false;
     if(r.success) toast(t('连通 · ','Connected · ') + (r.latency_ms!=null? r.latency_ms+'ms':'')); else toast(t('失败 · ','Failed · ') + (r.reason_code||t('未知原因','unknown'))); vDatasources();
   }catch(e){ el.textContent=t('测试连接','Test connection'); el.disabled=false; toast(t('失败：','Failed: ')+e.message); }
+}
+// 0.1.51（误报修复报告遗留#4）：卡片直达按需同步
+async function dsSync(jobId, el){
+  const old = el.textContent; el.textContent = t('同步中…','Syncing…'); el.disabled = true;
+  try{
+    const r = await api('/api-connections/jobs/'+jobId+'/run', {method:'POST'});
+    el.textContent = old; el.disabled = false;
+    const d = r || {};
+    if(d.ok || d.rows_written != null) toast(t('同步完成 · ','Synced · ') + (d.rows_written != null ? d.rows_written + ' ' + t('行','rows') : '') + (d.http_status != null ? ' · HTTP ' + d.http_status : '') + (d.truncated ? ' · ' + t('截断','truncated') : ''));
+    else toast(t('同步已触发','Sync triggered'));
+    vDatasources();
+  }catch(e){ el.textContent = old; el.disabled = false; toast(t('同步失败：','Sync failed: ') + e.message); }
 }
 async function dsDel(id){ if(!confirm(t('确认删除该数据源？（其下视图行同事务删除）','Delete this datasource? (its view rows go with it)')))return; await api('/datasources/'+id,{method:'DELETE'}); toast('已删除'); vDatasources(); }
 async function dsEdit(id){
@@ -2718,7 +2741,7 @@ async function discLoad(url, note){
   // 0.1.46 前后端版本一致性检测：SPA 每次从磁盘读取（热生效），服务端代码进程启动时载入（需重启）——
   // 插件市场升级后两者可能不一致，失配时顶部警示条提示重启 DSH（数据在稳定目录，不受影响）。
   // 旧后端（<0.1.46）healthx 无 plugin_version 字段，字段缺失本身即失配信号。
-  const SPA_VERSION = '0.1.49';
+  const SPA_VERSION = '0.1.51';
   const verCmp = (a, b) => { const pa = a.split('.'), pb = b.split('.'); for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const x = parseInt(pa[i] || '0', 10) || 0, y = parseInt(pb[i] || '0', 10) || 0; if (x !== y) return x - y; } return 0; };
   api('/healthx').then(h=>{
     const raw = h ? h.plugin_version : undefined;

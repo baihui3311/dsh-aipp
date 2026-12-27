@@ -3,6 +3,8 @@
 // 只拉不落；snapshot 拉 warehouse 目标表落 webapp_file[data]（provenance=api）。
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { unprotect } from './dpapi.js'
+import { connInsecure, withTlsBypass } from './apifetch.js'
 
 function ok(data) { return { status: 200, json: { code: 0, message: 'ok', data } } }
 function err(status, code, message, data = null) { return { status, json: { code, message, data } } }
@@ -29,12 +31,16 @@ export function ensureWarehouse(db) {
 async function fetchRows(ds, jobLike, maxRows) {
   const base = String(ds.host || '').replace(/\/$/, '')
   const headers = {}
+  let insecureFlag = false
   if (ds.auth_type === 'bearer' || ds.auth_type === 'basic') {
-    try {
-      const conn = JSON.parse(Buffer.from(ds.conn_json_encrypted, 'base64').toString('utf8'))
-      if (ds.auth_type === 'bearer') { const tk = String(conn.password || ''); if (tk) headers.Authorization = 'Bearer ' + tk }
-      else headers.Authorization = 'Basic ' + Buffer.from((conn.username || '') + ':' + (conn.password || '')).toString('base64')
-    } catch { /* decrypt fail */ }
+    // 0.1.50：密文须先 DPAPI unprotect 再 JSON.parse（原实现直接 parse 密文必失败，
+    // 被静默吞掉 → Authorization 头从未设置）
+    const conn = JSON.parse(unprotect(String(ds.conn_json_encrypted)).toString('utf8'))
+    if (ds.auth_type === 'bearer') { const tk = String(conn.password || ''); if (tk) headers.Authorization = 'Bearer ' + tk }
+    else headers.Authorization = 'Basic ' + Buffer.from((conn.username || '') + ':' + (conn.password || '')).toString('base64')
+    insecureFlag = !!conn.insecure
+  } else {
+    insecureFlag = connInsecure(ds)
   }
   const pageParam = safeParse(jobLike.page_param_json ?? jobLike.page_param) || {}
   const query = safeParse(jobLike.query_json ?? jobLike.query) || {}
@@ -45,6 +51,7 @@ async function fetchRows(ds, jobLike, maxRows) {
   const pageSize = Number(pageParam.size || 500)
   const rows = []
   let pages = 0, httpStatus = null, truncated = false, envelopeKeys = []
+  const pull = async () => {
   while (true) {
     pages += 1
     const page = pages
@@ -75,6 +82,8 @@ async function fetchRows(ds, jobLike, maxRows) {
     if (!batch.length || (mode !== 'none' && batch.length < pageSize)) break
     if (mode === 'none') break
   }
+  }
+  await withTlsBypass(insecureFlag, pull)
   return { rows, pages, httpStatus, truncated, envelopeKeys }
 }
 

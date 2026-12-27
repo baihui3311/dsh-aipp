@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { unprotect, protect } from './dpapi.js'
+import { connInsecure, withTlsBypass } from './apifetch.js'
 import { DatabaseSync } from 'node:sqlite'
 import { isoZ } from './sqlite.js'
 function safeParse(json) { try { return json ? JSON.parse(json) : null } catch { return null } }
@@ -169,8 +170,33 @@ export async function datasourceTestWrite(db, dsId, dpapi) {
     return { success: okFlag, latency_ms: 1, reason_code: okFlag ? null : 'db_denied' }
   }
   if (ds.type === 'api') {
-    const hasEnc = !!ds.conn_json_encrypted
-    return { success: hasEnc && ds.status === 'connected', latency_ms: 0, reason_code: ds.last_test_reason || (hasEnc ? null : 'not-configured') }
+    // 0.1.50（API 连接同步修复报告 20261227 遗留③）：真实 HTTP 可达性测试——
+    // 原实现只回填历史状态，测试按钮状态永远停留 untested。任何 HTTP 响应
+    // （含 4xx）都证明网络/TLS/服务可达 → connected，reason 记状态码；
+    // 超时/DNS/TLS 拒绝 → error + 分类原因。insecure 标记生效。
+    const base = String(ds.host || '').trim()
+    if (!base) {
+      db.prepare('UPDATE datasource SET status = ?, last_test_at = CURRENT_TIMESTAMP, last_test_reason = ? WHERE id = ?')
+        .run('error', 'no-base-url', ds.id)
+      return { success: false, latency_ms: 0, reason_code: 'no-base-url' }
+    }
+    const started = Date.now()
+    let httpStatus = null
+    let reason = ''
+    let okFlag = false
+    try {
+      const resp = await withTlsBypass(connInsecure(ds), async () => fetch(base, { signal: AbortSignal.timeout(8000), redirect: 'follow' }))
+      httpStatus = resp.status
+      reason = 'http-' + httpStatus
+      okFlag = true
+    } catch (e2) {
+      reason = '网络不可达：' + String((e2 && e2.message) || e2).slice(0, 120)
+    }
+    const latency = Date.now() - started
+    db.prepare('UPDATE datasource SET status = ?, last_test_at = CURRENT_TIMESTAMP, last_test_reason = ? WHERE id = ?')
+      .run(okFlag ? 'connected' : 'error', reason.slice(0, 160), ds.id)
+    writeAudit(db, 'datasource.test', `datasource:${ds.code}`, { ds_id: ds.id, ok: okFlag, latency_ms: latency, reason })
+    return { success: okFlag, latency_ms: latency, reason_code: okFlag ? null : reason.slice(0, 160), http_status: httpStatus }
   }
   // mssql / mysql / postgresql：Worker 线程真实连库（0.1.47，ERP 修复报告 2026-12-27
   // 第 3/4 层）——占位失败 pending-node-dialect 改为真测 SELECT 1；宿主主线程加载器

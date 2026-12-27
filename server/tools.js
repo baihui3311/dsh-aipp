@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { unprotect } from './dpapi.js'
+import { connInsecure, withTlsBypass } from './apifetch.js'
 import * as kbjs from './kb.js'
 
 // 宿主挂载前缀（P0-1 现场修复收进仓库，2026-12-12 报告）：preview_url 带前缀
@@ -525,11 +526,15 @@ export function implement(db, fsMod, opts = {}) {
     const started = Date.now()
     const base = String(ds.host || '').replace(/\/$/, '')
     const headers = {}
+    let insecureFlag = false
     if (ds.auth_type === 'bearer' || ds.auth_type === 'basic') {
       const plain = unprotect(Buffer.from(ds.conn_json_encrypted, 'base64')).toString('utf8')
       const conn = JSON.parse(plain)
       if (ds.auth_type === 'bearer') { const tk = String(conn.password || ''); if (tk) headers.Authorization = 'Bearer ' + tk }
       else { const cred = Buffer.from((conn.username || '') + ':' + (conn.password || '')).toString('base64'); headers.Authorization = 'Basic ' + cred }
+      insecureFlag = !!conn.insecure
+    } else if (ds.conn_json_encrypted) {
+      insecureFlag = connInsecure(ds) // none 认证也可勾选自签证书不校验（0.1.50）
     }
 
     const capRows = Math.max(1, Math.min(Number(job.max_rows || 50000), 50000))
@@ -543,6 +548,7 @@ export function implement(db, fsMod, opts = {}) {
     const pageSize = Number(pageParam.size || 500)
     const rows = []
     let pages = 0, httpStatus = null, truncated = false
+    const pullRows = async () => {
     while (true) {
       pages += 1
       const page = pages
@@ -581,6 +587,8 @@ export function implement(db, fsMod, opts = {}) {
       if (!batch.length || (mode !== 'none' && batch.length < pageSize)) break
       if (mode === 'none') break
     }
+    }
+    await withTlsBypass(insecureFlag, pullRows)
 
     // 落库：warehouse REPLACE + 列推断 + _m10_ 三列（对齐 landing 语义）
     const whPath = join(home, 'data', 'm10warehouse.db')
