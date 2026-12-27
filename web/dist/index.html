@@ -1693,12 +1693,24 @@ async function vKb(){
     </table></div>
     <div id="kb-files" style="margin-top:12px;"></div>
     <div style="margin-top:14px;background:var(--bg);border-radius:16px;box-shadow:0 0 0 0.5px var(--line-2);padding:12px 14px;">
-      <div style="font-size:12.5px;font-weight:600;color:var(--label);margin-bottom:8px;">${t('检索测试（文件夹内 .md/.txt/.csv/.json/.log 全文匹配）','Retrieval test (full-text in .md/.txt/.csv/.json/.log)')}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <select id="kb-base" class="search" style="min-width:170px;color:var(--label);">${items.map(x=>`<option value="${x.id}" ${x.id===kbSel?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
-        <input class="search" style="flex:1;min-width:140px;color:var(--label);" id="kb-q" placeholder="${t('输入检索词…','Query…')}" value="">
+      <div style="font-size:12.5px;font-weight:600;color:var(--label);margin-bottom:8px;display:flex;align-items:center;gap:8px;">${t('知识库检索','Knowledge search')}<span style="font-size:10.5px;color:var(--ds);background:var(--ds-50);border-radius:999px;padding:1px 8px;font-weight:600;">FTS5 + BM25</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="kb-base" class="search" style="min-width:170px;color:var(--label);" onchange="kbBaseChanged()">${items.map(x=>`<option value="${x.id}" ${x.id===kbSel?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+        <input class="search" style="flex:1;min-width:140px;color:var(--label);" id="kb-q" placeholder="${t('输入检索词…（Enter 检索，多词=全部命中）','Query… (Enter to search, multi-term = match all)')}" onkeydown="if(event.key==='Enter')kbSearchBtn()" value="">
+        <div style="display:flex;background:#F0F2F6;border-radius:10px;padding:3px;gap:2px;" title="${t('语义检索为后续版本预留','Semantic mode reserved for a future version')}"><span style="border-radius:8px;padding:4px 12px;font-size:11.5px;background:#fff;color:var(--ds);font-weight:600;">${t('精确','Exact')}</span><span style="border-radius:8px;padding:4px 12px;font-size:11.5px;color:var(--ink3);opacity:.6;">${t('语义','Semantic')}</span></div>
         <button class="btn info" id="kb-search-btn" onclick="kbSearchBtn()">${t('检索','Search')}</button>
       </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;">
+        <span class="small" style="color:var(--ink3);">${t('扩展名','Exts')}</span>
+        <span class="chip on" data-ext="" onclick="kbExtChip(this)">${t('全部','All')}</span>
+        ${['md','txt','csv','json','log'].map(x=>`<span class="chip" data-ext="${x}" onclick="kbExtChip(this)">.${x}</span>`).join('')}
+        <span class="small" style="color:var(--ink3);margin-left:6px;">${t('子目录','Subdir')}</span>
+        <select id="kb-dir" class="search" style="min-width:120px;padding:4px 10px;font-size:11.5px;color:var(--label);"><option value="">${t('全部目录','All dirs')}</option></select>
+        <span class="small" style="color:var(--ink3);margin-left:6px;">${t('排序','Sort')}</span>
+        <select id="kb-sort" class="search" style="min-width:96px;padding:4px 10px;font-size:11.5px;color:var(--label);" onchange="kbResort()"><option value="relevance">${t('相关度','Relevance')}</option><option value="mtime">${t('修改时间','Modified')}</option><option value="hits">${t('命中数','Hits')}</option></select>
+        <span id="kb-idx" style="margin-left:auto;display:none;"></span>
+      </div>
+      <div id="kb-stats" style="display:none;"></div>
       <div id="kb-results" style="margin-top:8px;"></div>
     </div>
     <div class="small" style="margin-top:12px;">${t('知识库 = 本地电脑文件夹链接（只读检索，不改动文件夹内容）· 失效后文件浏览与检索暂停 · 删除只移除链接行。','A knowledge base is a link to a local folder (read-only retrieval; folder contents untouched) · Disabled pauses browse/search · Delete removes the link only.')}</div>`;
@@ -1715,18 +1727,191 @@ async function kbFiles(id){
       </table></div>`;
   }catch(e){ panel.innerHTML = `<div class="small" style="color:var(--err)">${esc(e.message)}</div>`; }
 }
-function kbSearchBtn(){ const sel = document.getElementById('kb-base'); kbSearch(parseInt(sel.value)||0); }
+function kbSearchBtn(){
+  const sel = document.getElementById('kb-base'); const baseId = parseInt(sel.value)||0;
+  kbFillDirs();
+  kbSearch(baseId);
+}
+// 0.1.48 知识库检索（FTS5 + BM25 文件分组结果）：chips/subdir/sort/统计条/噪音条/空态
+var KB_ST = { exts: [], subdir: '', sort: 'relevance', last: null, lastBase: 0 };
+var KB_EXT_COLORS = { md:'#4176E6', txt:'#DD8629', csv:'#0D9488', json:'#7C3AED', log:'#8A9099' };
+function kbExtChip(el){
+  const ext = el.dataset.ext || '';
+  if(!ext){ [...el.parentNode.querySelectorAll('.chip')].forEach(x=>{ if(x.dataset.ext) x.classList.remove('on'); }); el.classList.add('on'); KB_ST.exts = []; }
+  else { el.classList.toggle('on'); KB_ST.exts = [...el.parentNode.querySelectorAll('.chip.on')].map(x=>x.dataset.ext).filter(Boolean); const all = el.parentNode.querySelector('.chip[data-ext=""]'); if(all) all.classList.toggle('on', !KB_ST.exts.length); }
+  if(KB_ST.lastBase) kbSearch(KB_ST.lastBase);
+}
+function kbBaseChanged(){
+  KB_ST.lastBase = 0; KB_ST.last = null; KB_ST.subdir = '';
+  const st = document.getElementById('kb-stats'); if(st) st.style.display = 'none';
+  const res = document.getElementById('kb-results'); if(res) res.innerHTML = '';
+  kbFillDirs();
+}
+async function kbFillDirs(){
+  const sel = document.getElementById('kb-dir'); if(!sel) return;
+  const baseSel = document.getElementById('kb-base'); const id = parseInt(baseSel && baseSel.value) || 0;
+  if(!id){ sel.innerHTML = `<option value="">${t('全部目录','All dirs')}</option>`; return; }
+  try{
+    const d = await api(`/kb/folders/${id}/files`);
+    const dirs = [...new Set((d.items||[]).map(x=>{ const i = x.file.indexOf('/'); return i>0 ? x.file.slice(0,i) : null; }).filter(Boolean))].sort().slice(0, 60);
+    sel.innerHTML = `<option value="">${t('全部目录','All dirs')}</option>` + dirs.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+    sel.value = KB_ST.subdir || '';
+  }catch{ sel.innerHTML = `<option value="">${t('全部目录','All dirs')}</option>`; }
+}
+function kbHiMulti(text, query){
+  const s = String(text||'');
+  const terms = (String(query||'').match(/[A-Za-z0-9]+|[\u4e00-\u9fff\u3400-\u4dbf]+/g)||[]).filter(Boolean);
+  if(!terms.length) return esc(s);
+  const rx = new RegExp('(' + terms.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|') + ')','gi');
+  let out = '', last = 0, m;
+  rx.lastIndex = 0;
+  while((m = rx.exec(s)) !== null){
+    out += esc(s.slice(last, m.index)) + '<mark style="background:#FFE58F;color:inherit;border-radius:3px;padding:0 1px;">' + esc(m[0]) + '</mark>';
+    last = m.index + m[0].length;
+    if(m[0].length === 0) rx.lastIndex++;
+  }
+  return out + esc(s.slice(last));
+}
+function kbScoreParts(x){
+  const p = x.score_parts || {};
+  if((p.name||0) > 0 && (p.body||0) > 0) return t('文件名+正文','Name+body');
+  if((p.path||0) > 0) return t('路径','Path');
+  if((p.name||0) > 0) return t('文件名','Name');
+  return t('正文','Body');
+}
+function kbCopyText(txt, tip){
+  const done = () => toast(tip || t('已复制','Copied'));
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(()=>{ fallbackCopy(txt); done(); });
+  else { fallbackCopy(txt); done(); }
+  function fallbackCopy(s){ const ta = document.createElement('textarea'); ta.value = s; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); }catch{ /* 剪贴板不可用 */ } ta.remove(); }
+}
+function kbCardHtml(x, i, q, baseId){
+  const segs = x.file.split('/'); const name = segs.pop();
+  const dir = segs.join('/');
+  const color = KB_EXT_COLORS[x.ext] || '#8A9099';
+  const lines = x.lines || [];
+  const vis = lines.slice(0, 5);
+  const rest = lines.slice(5);
+  return `<div class="kbc" style="background:var(--platform);border:0.5px solid var(--line-2);border-radius:14px;margin-top:8px;overflow:hidden;" onclick="kbCardToggle(event,this)">
+    <div style="display:flex;align-items:center;gap:9px;padding:10px 14px;cursor:pointer;">
+      <span style="width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:700;color:#fff;flex-shrink:0;background:${color};">${esc((x.ext||'').toUpperCase().slice(0,4))}</span>
+      <span class="mono" style="font-size:12px;color:var(--label);font-weight:600;">${dir?`<span style="color:var(--ink3);font-weight:400;">${esc(dir)}/</span>`:''}${esc(name)}</span>
+      <span style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-shrink:0;">
+        <span style="background:var(--ds-50);color:var(--ds);border-radius:999px;padding:1px 10px;font-size:11px;font-weight:600;">${x.hits} ${t('处','hits')}</span>
+        <span class="small" style="color:var(--ink3);" title="${t('构成','parts')}: ${t('路径','path')}×${(x.score_parts||{}).path||0} · ${t('文件名','name')}×${(x.score_parts||{}).name||0} · ${t('正文','body')}×${(x.score_parts||{}).body||0}">${t('相关度','Relevance')} <b style="color:var(--label);">${x.score}</b> · ${kbScoreParts(x)}</span>
+        <span class="kbc-caret" style="color:var(--ink3);font-size:11px;display:inline-block;transition:transform .15s;">▶</span>
+      </span>
+    </div>
+    <div style="padding:0 14px 10px 49px;font-size:12.5px;color:var(--label-2);">${t('最佳命中','Best hit')} · <span class="code">L${x.best ? x.best.line_no : '-'}</span>：${kbHiMulti(x.best ? x.best.line : '', q)}</div>
+    <div style="border-top:0.5px dashed var(--line-2);margin:0 14px;padding:8px 0 12px 35px;display:none;" data-lines>
+      ${vis.map(l=>`<div style="display:flex;gap:10px;padding:3.5px 0;font-size:12px;color:var(--label-2);align-items:baseline;"><span class="mono" style="color:var(--ink3);font-size:11px;width:34px;flex-shrink:0;text-align:right;">${l.line_no}</span><span>${kbHiMulti(l.line, q)}</span></div>`).join('')}
+      ${rest.length ? `<div style="display:none;" data-rest>${rest.map(l=>`<div style="display:flex;gap:10px;padding:3.5px 0;font-size:12px;color:var(--label-2);align-items:baseline;"><span class="mono" style="color:var(--ink3);font-size:11px;width:34px;flex-shrink:0;text-align:right;">${l.line_no}</span><span>${kbHiMulti(l.line, q)}</span></div>`).join('')}</div><div style="color:var(--ds);font-size:11.5px;cursor:pointer;padding-top:4px;" onclick="kbStop(event);const r=this.parentNode.querySelector('[data-rest]');r.style.display=r.style.display==='none'?'block':'none';this.textContent=this.textContent.includes('展开')?'↑ 收起其余命中':'↓ 展开其余 ' + ${rest.length} + ' 处命中';">↓ ${t('展开其余','Expand remaining')} ${rest.length} ${t('处命中','hits')}</div>` : ''}
+    </div>
+    <div style="display:flex;gap:14px;padding:0 14px 11px 49px;font-size:11px;color:var(--label-2);">
+      <span style="cursor:pointer;" onclick="kbStop(event);kbCopyIdx(${i},'path')">⧉ ${t('复制路径','Copy path')}</span>
+      <span style="cursor:pointer;" onclick="kbStop(event);kbCopyIdx(${i},'hits')">⊞ ${t('复制命中内容','Copy hits')}</span>
+      <span style="cursor:pointer;" onclick="kbStop(event);kbFiles(${baseId});">⇱ ${t('在文件浏览中查看','View in file list')}</span>
+    </div>
+  </div>`;
+}
+function kbCardToggle(ev, card){
+  if(ev.target.closest('span[onclick]') || ev.target.closest('[data-lines]')) return;
+  const box = card.querySelector('[data-lines]');
+  if(!box) return;
+  const open = box.style.display !== 'none';
+  box.style.display = open ? 'none' : 'block';
+  const caret = card.querySelector('.kbc-caret');
+  if(caret) caret.style.transform = open ? '' : 'rotate(90deg)';
+}
+function kbStop(ev){ ev.stopPropagation(); }
 async function kbSearch(baseId){
   const q = document.getElementById('kb-q').value.trim();
-  if(!q) return;
+  if(!q){ toast(t('请输入检索词','Enter a query')); return; }
+  KB_ST.lastBase = baseId;
+  const dirSel = document.getElementById('kb-dir'); KB_ST.subdir = dirSel ? dirSel.value : '';
   const res = document.getElementById('kb-results');
-  res.innerHTML = '<span class="small"><span class="spinner"></span> ' + t('检索中…','Searching…') + '</span>';
+  const stEl = document.getElementById('kb-stats');
+  res.innerHTML = '<div class="skel" style="height:64px;margin-top:8px;"></div><div class="skel" style="height:64px;margin-top:8px;"></div><div class="skel" style="height:64px;margin-top:8px;"></div>';
   try{
     const r = await api('/kb/folders/'+baseId+'/search', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({query:q})});
-    const items = (r.items||[]).map((x,i)=>`<div style="background:${i===0?'var(--ds-50)':'var(--platform)'};border-radius:12px;padding:8px 12px;font-size:12px;color:var(--label-2);margin-bottom:6px;"><b style="color:var(--label);font-weight:600;">top${i+1}</b> · ${esc(x.file)}:<span class="code">${x.line_no}</span> —— ${hi(x.line, q)}</div>`);
-    res.innerHTML = items.join('') || `<span class="small">${t('无命中','No hits')}</span>`;
-  }catch(e){ res.innerHTML = `<span class="small" style="color:var(--err)">${esc(e.message)}</span>`; }
+      body: JSON.stringify({ query:q, exts: KB_ST.exts.length ? KB_ST.exts : undefined, subdir: KB_ST.subdir || undefined })});
+    r.query = q; KB_ST.last = r;
+    kbRender(r, baseId);
+  }catch(e){ res.innerHTML = `<div style="background:var(--err);opacity:.08;border-radius:12px;padding:10px 14px;margin-top:8px;"><span class="small" style="color:var(--err);">${esc(e.message)}</span></div>`; }
+}
+function kbCopyIdx(i, kind){
+  const arr = KB_ST.rendered || [];
+  const x = arr[i]; if(!x) return;
+  if(kind === 'path') kbCopyText(x.file, t('路径已复制','Path copied'));
+  else kbCopyText((x.lines||[]).map(l=>'L'+l.line_no+': '+l.line).join('\n'), t('命中内容已复制','Hits copied'));
+}
+function kbRender(r, baseId){
+  const q = r.query || '';
+  const res = document.getElementById('kb-results');
+  const stEl = document.getElementById('kb-stats');
+  // 统计条
+  const eng = r.engine === 'fts5' ? 'FTS5' : 'SCAN';
+  stEl.innerHTML = `<div style="display:flex;align-items:center;gap:14px;background:var(--platform);border:0.5px solid var(--line-2);border-radius:10px;padding:6px 14px;margin-top:10px;font-size:11.5px;color:var(--label-2);flex-wrap:wrap;">
+    <span>${t('共','Total')} <b style="color:var(--label);">${r.stats ? r.stats.hits : 0}</b> ${t('处命中','hits')}</span><span>·</span>
+    <span><b style="color:var(--label);">${(r.items||[]).length}</b> ${t('个文件','files')}</span><span>·</span>
+    <span>${t('扫描','scanned')} ${r.stats ? r.stats.scanned : '-'} ${t('个文件','files')}</span><span>·</span>
+    <span>${t('耗时','took')} <b style="color:var(--label);">${r.took_ms}</b> ms</span><span>·</span>
+    <span>${t('引擎','engine')} <span style="background:var(--ds-50);color:var(--ds);border-radius:6px;padding:0 7px;font-weight:600;font-size:10.5px;">${eng}</span></span>
+    ${r.degraded ? `<span style="color:var(--warn);">${t('索引未建，已用扫描模式','No index, scan mode')}</span>` : ''}
+  </div>`;
+  stEl.style.display = 'block';
+  // 索引徽章
+  const idx = document.getElementById('kb-idx');
+  if(idx){
+    idx.style.display = 'inline-flex';
+    idx.style.alignItems = 'center'; idx.style.gap = '7px';
+    idx.style.background = 'rgba(13,148,136,.12)';
+    idx.style.borderRadius = '999px'; idx.style.padding = '3px 12px'; idx.style.fontSize = '11px';
+    idx.style.color = 'var(--ok)'; idx.style.fontWeight = '600';
+    idx.innerHTML = `✓ ${t('已索引','Indexed')} ${r.index && r.index.files ? r.index.files : '-'} ${t('文件','files')} <span style="color:var(--ink3);font-weight:400;cursor:pointer;" onclick="kbStop(event);kbReindex(${baseId})">⟳ ${t('重建索引','Rebuild')}</span>`;
+  }
+  // 结果 / 空态
+  const items = (r.items || []).slice();
+  KB_ST.rendered = items;
+  if(!items.length){
+    res.innerHTML = `<div style="background:var(--platform);border:0.5px solid var(--line-2);border-radius:14px;margin-top:8px;padding:22px;text-align:center;">
+      <div style="font-size:24px;margin-bottom:4px;">🔍</div>
+      <b style="font-size:12.5px;color:var(--label);">${t('无命中','No hits')}</b>
+      <div class="small" style="color:var(--ink3);margin:4px 0 10px;">${t('试试更短关键词，或清除扩展名/目录过滤','Try shorter keywords, or clear ext/dir filters')}</div>
+      <span style="display:inline-block;border-radius:9px;border:0.5px solid var(--line-2);padding:4px 14px;font-size:11.5px;color:var(--ds);font-weight:600;cursor:pointer;" onclick="kbClearFilters(${baseId})">${t('清除过滤器','Clear filters')}</span>
+    </div>`;
+    return;
+  }
+  const noiseDirs = (r.noise && r.noise.dirs) || [];
+  res.innerHTML = items.map((x,i)=>kbCardHtml(x, i, q, baseId)).join('')
+    + (r.noise && r.noise.on && noiseDirs.length ? `<details style="margin-top:10px;background:rgba(180,83,9,.08);border-radius:10px;padding:7px 14px;font-size:11.5px;color:var(--warn);">
+        <summary style="cursor:pointer;">⚙ ${t('噪音过滤','Noise filter')} — ${t('已排除','excluded')} <b>${noiseDirs.length}</b> ${t('个噪音目录','noise dirs')}${noiseDirs.some(x=>x.dir==='生产排程')?'':''}</summary>
+        <div style="margin-top:6px;font-family:Consolas,monospace;font-size:11px;color:var(--label-2);">${noiseDirs.map(x=>esc(x.dir) + ' — ' + x.files + ' ' + t('项','items')).join('<br>')}</div>
+      </details>` : '');
+}
+function kbResort(){
+  const r = KB_ST.last; if(!r) return;
+  const sort = document.getElementById('kb-sort').value;
+  KB_ST.sort = sort;
+  const items = (r.items||[]).slice();
+  if(sort === 'mtime') items.sort((a,b)=>(b.mtime||0)-(a.mtime||0));
+  else if(sort === 'hits') items.sort((a,b)=>(b.hits||0)-(a.hits||0));
+  else items.sort((a,b)=>(b.score||0)-(a.score||0) || (b.hits||0)-(a.hits||0));
+  kbRender({...r, items}, KB_ST.lastBase);
+}
+function kbClearFilters(baseId){
+  KB_ST.exts = []; KB_ST.subdir = '';
+  document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on', !(c.dataset.ext)));
+  const dirSel = document.getElementById('kb-dir'); if(dirSel) dirSel.value = '';
+  kbSearch(baseId);
+}
+async function kbReindex(baseId){
+  try{
+    toast(t('重建索引中…','Rebuilding index…'));
+    const r = await api('/kb/folders/'+baseId+'/reindex', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    toast(t(`索引已重建：${r.files} 文件 / ${r.total_ms}ms`,`Index rebuilt: ${r.files} files / ${r.total_ms}ms`));
+    kbSearch(baseId);
+  }catch(e){ toast(t('重建失败：','Rebuild failed: ') + e.message); }
 }
 function kbEdit(id){ kbEditRaw(id); }
 function kbEditRaw(id){
@@ -2533,7 +2718,7 @@ async function discLoad(url, note){
   // 0.1.46 前后端版本一致性检测：SPA 每次从磁盘读取（热生效），服务端代码进程启动时载入（需重启）——
   // 插件市场升级后两者可能不一致，失配时顶部警示条提示重启 DSH（数据在稳定目录，不受影响）。
   // 旧后端（<0.1.46）healthx 无 plugin_version 字段，字段缺失本身即失配信号。
-  const SPA_VERSION = '0.1.47';
+  const SPA_VERSION = '0.1.48';
   const verCmp = (a, b) => { const pa = a.split('.'), pb = b.split('.'); for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const x = parseInt(pa[i] || '0', 10) || 0, y = parseInt(pb[i] || '0', 10) || 0; if (x !== y) return x - y; } return 0; };
   api('/healthx').then(h=>{
     const raw = h ? h.plugin_version : undefined;

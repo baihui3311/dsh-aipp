@@ -23,6 +23,55 @@ function terms(query) {
   return out
 }
 
+// ---- 0.1.48 知识库文件夹检索（FTS5 + 应用层 bigram，优化报告 20261227）----
+// 写入与查询必须共用同一套切分（写入侧 bigramText 预切分入库，查询侧 ftsPhrase
+// 生成短语匹配）；ASCII 整词小写、CJK 拆 2 字组——2 字中文词稳定命中。
+export function bigramTokens(text) {
+  const segs = String(text || '').match(/[A-Za-z0-9]+|[\u4e00-\u9fff\u3400-\u4dbf]+/g) || []
+  const out = []
+  for (const seg of segs) {
+    if (/^[A-Za-z0-9]+$/.test(seg)) { out.push(seg.toLowerCase()); continue }
+    if (seg.length === 1) { out.push(seg); continue }
+    for (let i = 0; i + 2 <= seg.length; i++) out.push(seg.slice(i, i + 2))
+  }
+  return out
+}
+export function bigramText(text) { return bigramTokens(text).join(' ') }
+
+// FTS5 MATCH 表达式：CJK 词组生成带引号的 bigram 短语；ASCII 词生成前缀查询
+// （"wms*" 可命中 wms14——FTS5 token 是全等匹配，不带 * 会漏 ASCII 子词）。
+// 词组间 AND（多词 = 全部命中才算命中）。FTS5 语法内双引号折成两个。
+// 返回 { expr, hasSingleCjk }：单字 CJK 词组无法用 bigram 索引表达（token 全等），
+// 调用方应转扫描路。
+export function ftsPhrase(query) {
+  const segs = String(query || '').match(/[A-Za-z0-9]+|[\u4e00-\u9fff\u3400-\u4dbf]+/g) || []
+  const groups = []
+  let hasSingleCjk = false
+  for (const seg of segs) {
+    if (/^[A-Za-z0-9]+$/.test(seg)) { groups.push(`"${seg.toLowerCase().replace(/"/g, '""')}"*`); continue }
+    if (seg.length === 1) { hasSingleCjk = true; groups.push(`"${seg.replace(/"/g, '""')}"`); continue }
+    const toks = Array.from({ length: seg.length - 1 }, (_, i) => seg.slice(i, i + 2))
+    groups.push(`"${toks.map((t) => t.replace(/"/g, '""')).join(' ')}"`)
+  }
+  return { expr: groups.join(' AND '), hasSingleCjk }
+}
+
+// 文件夹命中相关度（优化报告 §3 P0 公式）：路径×8 + 文件名×6 + 正文词频 + 类型权重
+const FOLDER_EXT_WEIGHT = { md: 3, csv: 3, json: 3, txt: 2, log: 1 }
+export function folderExtWeight(ext) { return FOLDER_EXT_WEIGHT[String(ext || '').toLowerCase()] || 1 }
+export function countOccurrences(text, term) {
+  if (!term) return 0
+  const hay = String(text || '').toLowerCase()
+  const needle = String(term).toLowerCase()
+  if (!needle) return 0
+  let idx = 0, n = 0
+  while ((idx = hay.indexOf(needle, idx)) !== -1) { n++; idx += needle.length }
+  return n
+}
+export function folderHitScore({ pathHits, nameHits, bodyHits, ext }) {
+  return pathHits * 8 + nameHits * 6 + bodyHits + folderExtWeight(ext)
+}
+
 export function chunkText(text, maxChars = CHUNK_CHARS, overlapChars = OVERLAP_CHARS) {
   const chunks = []
   let start = 0

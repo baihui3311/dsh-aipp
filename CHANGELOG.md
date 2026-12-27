@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.48 - 2026-12-27
+
+- feat(api+spa): **知识库检索重写**（优化报告/界面设计稿 20261227，P0+P1）——
+  ① 新增 schema 063：kb_folder_fts FTS5 虚拟表（文件级索引，应用层 bigram
+  预切分，写入与查询同 kb.js bigramText/ftsPhrase）+ kb_folder.exclude_json；
+  ② folderSearch 重写：FTS5+BM25 主路（多词 AND、ASCII 前缀匹配 *、大小写
+  归一、文件级聚合、相关度公式=路径×8+文件名×6+正文词频+类型权重、统计
+  透出、噪音目录黑名单 obj/bin/node_modules 等业界通行集）、扫描降级路
+  （单字 CJK 词组/无索引/FTS 异常 → engine:scan，重活进 kb-scan-worker.mjs
+  Worker 线程）；③ 新增 POST /kb/folders/:id/reindex（Worker 全量收集→
+  事务重灌）；④ SPA 检索区按设计稿重写：扩展名 chips/子目录/排序过滤器、
+  索引徽章+重建按钮、统计条、文件分组卡片（命中数徽章+相关度构成+最佳
+  命中行+展开全部命中行 5+N）、查询词全量高亮、噪音拦截明细、三种空态、
+  复制路径/命中内容（索引取参防注入）；修复原逐行 includes 先到先得
+  20 条无排序无聚合的全部缺陷（截图 top1–19 同一构建产物问题根治）
+- 实测：临时语料 7 查询场景全对（富城/富城+WMS 多词/WMS 大小写/wms14/
+  富单字→scan/项目说明短语/无命中词），噪音 0 泄漏，重建索引后检索一致
+
 ## 0.1.47 - 2026-12-27
 
 - fix(api): **ERP 数据源连接失败四层修复上游化**（现场修复报告 2026-12-27）——

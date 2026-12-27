@@ -3,11 +3,15 @@
 // api-connections/i18n/memory/stats。信封两形态：{items,total,page,size} 与
 // {items,total}/裸数组，按子代理提取的 Python 契约逐一对齐。
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Worker } from 'node:worker_threads'
+import { promises as fsp } from 'node:fs'
 import { isoZ } from './sqlite.js'
+import { bigramText, ftsPhrase, folderHitScore, countOccurrences } from './kb.js'
 
 function ok(data) { return { status: 200, json: { code: 0, message: 'ok', data } } }
-function err(status, code, message) { return { status, json: { code, message, data } } }
+function err(status, code, message, data = null) { return { status, json: { code, message, data } } }
 function raw(body, contentType, headers) { return { status: 200, raw: body, contentType, headers: headers || {} } }
 function safeParse(json) { try { return json ? JSON.parse(json) : null } catch { return null } }
 function nowStr() { return new Date().toISOString().slice(0, 19).replace('T', ' ') }
@@ -433,34 +437,252 @@ export function folderFiles(db, id) {
   walk(f.path, '')
   return ok({ path: f.path, items, total: items.length })
 }
-export function folderSearch(db, id, body) {
-  const [f, e] = folderOrErr(db, id)
-  if (e) return e
-  const query = String((body && body.query) || '').trim()
-  if (!query) return err(400, 40001, 'query 必填')
-  const items = []
+
+// 知识库文件夹检索（0.1.48，优化报告 20261227）：FTS5 索引主路 + 扫描降级路。
+// 重扫描（重建/逐行匹配）放 kb-scan-worker.mjs Worker 线程；索引轻同步（mtime
+// 比对）在主线程。噪音目录黑名单=业界通行集（ripgrep/VSCode search.exclude）。
+const KB_SCAN_WORKER_PATH = join(dirname(fileURLToPath(import.meta.url)), 'kb-scan-worker.mjs')
+const KB_NOISE_DIRS = ['obj', 'bin', 'build', 'dist', 'out', 'node_modules', '.git', '.svn', '.idea',
+  '.vscode', '__pycache__', '.venv', 'venv', 'packages', 'cache', 'logs', 'debug', 'release']
+const KB_SEARCH_EXTS = ['md', 'txt', 'csv', 'json', 'log']
+const KB_MAX_FILE_BYTES = 5 * 1024 * 1024
+
+function runKbScanWorker(payload, timeoutMs = 60000) {
+  return new Promise((resolve) => {
+    let w
+    try {
+      w = new Worker(KB_SCAN_WORKER_PATH, { workerData: payload })
+    } catch (e) {
+      return resolve({ error: 'Worker 启动失败：' + String((e && e.message) || e).slice(0, 120) })
+    }
+    let settled = false
+    const done = (r) => { if (settled) return; settled = true; clearTimeout(timer); try { w.terminate() } catch { /* 已退出 */ } resolve(r) }
+    const timer = setTimeout(() => done({ error: '扫描超时（60s）' }), timeoutMs)
+    w.once('message', (m) => done(m && m.error ? m : { ...m, error: null }))
+    w.once('error', (e) => done({ error: String((e && e.message) || e).slice(0, 200) }))
+    w.once('exit', (code) => { if (!settled) done({ error: 'Worker 异常退出（code ' + code + '）' }) })
+  })
+}
+
+function folderCfg(f) {
+  const cfg = safeParse(f.exclude_json) || {}
+  if (cfg.noiseDirs === false) return { noiseDirs: null, noiseFilterOn: false }
+  const list = Array.isArray(cfg.noiseDirs) && cfg.noiseDirs.length ? cfg.noiseDirs.map((d) => String(d).toLowerCase()) : KB_NOISE_DIRS
+  return { noiseDirs: new Set(list), noiseFilterOn: true }
+}
+
+// 轻遍历（主线程）：只 readdir+stat，不读文件内容——增量索引比对与噪音目录统计用
+function lightWalk(folderPath, cfg, exts, subdir) {
+  const out = []
+  const noiseDirs = []
+  const noiseFiles = new Map()
   const walk = (dir, rel) => {
-    if (items.length >= 20) return
     let names = []
     try { names = readdirSync(dir) } catch { return }
     for (const name of names) {
-      if (items.length >= 20) return
+      if (name.startsWith('.')) continue
       const full = join(dir, name)
       const r = rel ? rel + '/' + name : name
       let st = null
       try { st = statSync(full) } catch { continue }
-      if (st.isDirectory()) { walk(full, r); continue }
-      if (!/\.(md|txt|csv|json|log)$/i.test(name) || st.size > 5 * 1024 * 1024) continue
-      try {
-        const lines = readFileSync(full, 'utf8').split(/\r?\n/)
-        for (let i = 0; i < lines.length && items.length < 20; i++) {
-          if (lines[i].includes(query)) items.push({ file: r, line_no: i + 1, line: lines[i].slice(0, 300) })
+      if (st.isDirectory()) {
+        if (cfg.noiseDirs && cfg.noiseDirs.has(name.toLowerCase())) {
+          let cnt = 0
+          try { cnt = readdirSync(full).length } catch { /* 目录不可读 */ }
+          noiseDirs.push({ dir: r, files: cnt })
+          continue
         }
-      } catch { /* binary/encoding skip */ }
+        walk(full, r)
+        continue
+      }
+      const ext = (name.split('.').pop() || '').toLowerCase()
+      if (!exts.has(ext) || st.size > KB_MAX_FILE_BYTES) continue
+      if (subdir && !(r === subdir || r.startsWith(subdir + '/'))) continue
+      out.push({ rel: r, full, size: st.size, mtimeMs: st.mtimeMs })
     }
   }
-  walk(f.path, '')
-  return ok({ query, items, total: items.length })
+  walk(folderPath, '')
+  return { out, noiseDirs, noiseFiles }
+}
+
+function folderTerms(query) {
+  // 检索词组（主线程逐行匹配口径）：ASCII 整词小写 + CJK 原串
+  const segs = String(query || '').match(/[A-Za-z0-9]+|[\u4e00-\u9fff\u3400-\u4dbf]+/g) || []
+  return segs.map((s) => (/^[A-Za-z0-9]+$/.test(s) ? s.toLowerCase() : s)).filter(Boolean)
+}
+
+function matchAll(text, termsLower) {
+  let total = 0
+  for (const t of termsLower) {
+    const n = countOccurrences(text, t)
+    if (!n) return 0
+    total += n
+  }
+  return total
+}
+
+function hitLines(text, termsLower, maxLines) {
+  const lines = []
+  const raw = String(text || '').split(/\r?\n/)
+  for (let i = 0; i < raw.length && lines.length < maxLines; i++) {
+    if (matchAll(raw[i], termsLower)) lines.push({ line_no: i + 1, line: raw[i].slice(0, 300) })
+  }
+  return lines
+}
+
+// 增量索引同步（主线程）：轻遍历比对 mtime/size → 变更文件读内容 upsert、缺失删除
+// 返回 null=FTS 不可用（降级扫描路）；否则 { indexed } 索引文件数
+function folderSyncIndex(db, f, cfg, exts, subdir) {
+  let tableOk = true
+  try { db.prepare('SELECT count(*) AS n FROM kb_folder_fts LIMIT 1').get() } catch { tableOk = false }
+  if (!tableOk) return null
+  const { out } = lightWalk(f.path, cfg, exts, subdir)
+  const rows = db.prepare('SELECT file_rel, mtime, size FROM kb_folder_fts WHERE folder_id = ?').all(Number(f.id))
+  const indexed = new Map(rows.map((r) => [r.file_rel, r]))
+  const wanted = new Map(out.map((o) => [o.rel, o]))
+  const del = db.prepare('DELETE FROM kb_folder_fts WHERE folder_id = ? AND file_rel = ?')
+  const ins = db.prepare('INSERT INTO kb_folder_fts (path, body, file_rel, folder_id, mtime, size) VALUES (?, ?, ?, ?, ?, ?)')
+  let changed = 0
+  for (const rel of indexed.keys()) if (!wanted.has(rel)) { del.run(Number(f.id), rel); changed++ }
+  const upserts = []
+  for (const o of out) {
+    const prev = indexed.get(o.rel)
+    if (prev && Number(prev.mtime) === Math.round(o.mtimeMs) && Number(prev.size) === o.size) continue
+    upserts.push(o)
+  }
+  if (upserts.length) {
+    db.exec('BEGIN')
+    try {
+      for (const o of upserts) {
+        let text = ''
+        try { text = readFileSync(o.full, 'utf8') } catch { continue }
+        del.run(Number(f.id), o.rel)
+        ins.run(bigramText(o.rel), bigramText(text.slice(0, KB_MAX_FILE_BYTES)), o.rel, Number(f.id), String(Math.round(o.mtimeMs)), String(o.size))
+        changed++
+      }
+      db.exec('COMMIT')
+    } catch (e2) { try { db.exec('ROLLBACK') } catch { /* 已回滚 */ } throw e2 }
+  }
+  return { indexed: db.prepare('SELECT count(*) AS n FROM kb_folder_fts WHERE folder_id = ?').get(Number(f.id)).n }
+}
+
+export async function folderSearch(db, id, body) {
+  const [f, e] = folderOrErr(db, id)
+  if (e) return e
+  const started = Date.now()
+  const query = String((body && body.query) || '').trim()
+  if (!query) return err(400, 40001, 'query 必填')
+  const cfg = folderCfg(f)
+  const exts = new Set(Array.isArray(body.exts) && body.exts.length ? body.exts.map((x) => String(x).toLowerCase()).filter((x) => KB_SEARCH_EXTS.includes(x)) : KB_SEARCH_EXTS)
+  const subdir = String((body && body.subdir) || '').replace(/\\/g, '/').replace(/\/+$/, '')
+  const limit = Math.max(1, Math.min(Number(body.limit) || 30, 100))
+  const maxLines = Math.max(1, Math.min(Number(body.max_lines_per_file) || 50, 200))
+  const sort = String(body.sort || 'relevance')
+  const termsLower = folderTerms(query)
+  if (!termsLower.length) return err(400, 40001, 'query 需含有效词（字母/数字/中文）')
+
+  // 索引轻同步 + FTS5 主路（单字 CJK 词组 bigram 表达不了 → 直接走扫描路）
+  const syncRes = folderSyncIndex(db, f, cfg, exts, subdir)
+  const phr = syncRes !== null ? ftsPhrase(query) : null
+  if (syncRes !== null && !phr.hasSingleCjk) {
+    try {
+      const matchExpr = phr.expr
+      const rows = db.prepare(`SELECT file_rel, path, mtime, size, bm25(kb_folder_fts) AS rank
+        FROM kb_folder_fts WHERE kb_folder_fts MATCH ? AND folder_id = ? ORDER BY rank LIMIT 300`)
+        .all(matchExpr, Number(f.id))
+      const items = []
+      let totalHits = 0
+      for (const row of rows) {
+        if (items.length >= limit) break
+        const rel = row.file_rel
+        const name = rel.split('/').pop()
+        const ext = (name.split('.').pop() || '').toLowerCase()
+        let text = ''
+        try { text = await fsp.readFile(join(f.path, rel), 'utf8') } catch { continue }
+        const lines = hitLines(text, termsLower, maxLines)
+        if (!lines.length) continue // FTS 命中但逐行匹配失败（如词组跨行）：不计入
+        const hits = lines.reduce((a, l) => a + matchAll(l.line, termsLower), 0)
+        const pathHits = matchAll(rel, termsLower)
+        const nameHits = matchAll(name, termsLower)
+        const score = folderHitScore({ pathHits, nameHits, bodyHits: hits, ext })
+        totalHits += hits
+        items.push({
+          file: rel, ext, size: Number(row.size), mtime: Number(row.mtime) || null,
+          hits, score, score_parts: { path: pathHits * 8, name: nameHits * 6, body: hits, ext: folderHitScore({ pathHits: 0, nameHits: 0, bodyHits: 0, ext }) },
+          best: lines[0], lines,
+        })
+      }
+      items.sort((a, b) => b.score - a.score || b.hits - a.hits)
+      return ok({
+        query, engine: 'fts5', items, total: items.length, took_ms: Date.now() - started,
+        stats: { hits: totalHits, files: items.length, scanned: syncRes.indexed, exts: [...exts], subdir: subdir || null },
+        noise: cfg.noiseFilterOn ? { on: true, dirs: syncNoiseDirs(f, cfg, exts, subdir) } : { on: false },
+        index: { files: syncRes.indexed },
+        degraded: false,
+      })
+    } catch { /* FTS 异常 → 落到扫描降级路 */ }
+  }
+
+  // 扫描降级路（Worker）：无索引 / FTS 异常时
+  const scan = await runKbScanWorker({
+    op: 'scan-search', folderPath: f.path, query, exts: [...exts], maxBytes: KB_MAX_FILE_BYTES,
+    noiseDirs: cfg.noiseFilterOn ? (cfg.noiseDirs ? [...cfg.noiseDirs] : KB_NOISE_DIRS) : false,
+    subdir, limit, maxLinesPerFile: maxLines,
+  })
+  if (scan.error) return err(500, 50000, '检索失败：' + scan.error)
+  const items = scan.files.map((x) => {
+    const name = x.rel.split('/').pop()
+    const score = folderHitScore({ pathHits: x.pathHits, nameHits: x.nameHits, bodyHits: x.hits, ext: x.ext })
+    return { file: x.rel, ext: x.ext, size: x.size, mtime: Math.round(x.mtimeMs) || null, hits: x.hits, score,
+      score_parts: { path: x.pathHits * 8, name: x.nameHits * 6, body: x.hits, ext: folderHitScore({ pathHits: 0, nameHits: 0, bodyHits: 0, ext: x.ext }) },
+      best: x.lines[0], lines: x.lines }
+  }).sort((a, b) => b.score - a.score || b.hits - a.hits).slice(0, limit)
+  return ok({
+    query, engine: 'scan', items, total: items.length, took_ms: Date.now() - started,
+    stats: { hits: items.reduce((a, x) => a + x.hits, 0), files: items.length, scanned: scan.scanned, exts: [...exts], subdir: subdir || null },
+    noise: cfg.noiseFilterOn ? { on: true, dirs: scan.noiseDirs } : { on: false },
+    index: null, degraded: true,
+  })
+}
+
+// 噪音目录统计（轻遍历，只 readdir/stat）
+function syncNoiseDirs(f, cfg, exts, subdir) {
+  try { return lightWalk(f.path, cfg, exts, subdir).noiseDirs } catch { return [] }
+}
+
+// 重建索引（Worker 全量收集 → 事务重灌）
+export async function folderReindex(db, id, body) {
+  const [f, e] = folderOrErr(db, id)
+  if (e) return e
+  const started = Date.now()
+  const cfg = folderCfg(f)
+  const exts = KB_SEARCH_EXTS
+  const collect = await runKbScanWorker({
+    op: 'collect', folderPath: f.path, exts, maxBytes: KB_MAX_FILE_BYTES,
+    noiseDirs: cfg.noiseFilterOn ? (cfg.noiseDirs ? [...cfg.noiseDirs] : KB_NOISE_DIRS) : false,
+  })
+  if (collect.error) return err(500, 50000, '重建失败：' + collect.error)
+  const del = db.prepare('DELETE FROM kb_folder_fts WHERE folder_id = ?')
+  const ins = db.prepare('INSERT INTO kb_folder_fts (path, body, file_rel, folder_id, mtime, size) VALUES (?, ?, ?, ?, ?, ?)')
+  db.exec('BEGIN')
+  try {
+    del.run(Number(f.id))
+    for (const ent of collect.entries) {
+      ins.run(bigramText(ent.rel), bigramText(ent.body.slice(0, KB_MAX_FILE_BYTES)), ent.rel, Number(f.id), String(Math.round(ent.mtimeMs)), String(ent.size))
+    }
+    db.exec('COMMIT')
+  } catch (e2) { try { db.exec('ROLLBACK') } catch { /* 已回滚 */ } throw e2 }
+  writeKbAudit(db, f, collect.entries.length, collect.took_ms)
+  return ok({
+    id: Number(f.id), files: collect.entries.length, scanned: collect.scanned,
+    truncated: !!collect.truncated, took_ms: collect.took_ms, total_ms: Date.now() - started,
+    index: { files: db.prepare('SELECT count(*) AS n FROM kb_folder_fts WHERE folder_id = ?').get(Number(f.id)).n },
+  })
+}
+
+function writeKbAudit(db, f, files, tookMs) {
+  try { db.prepare('INSERT INTO audit_log (tenant_id, user_id, action, target, detail_json) VALUES (1, 1, ?, ?, ?)')
+    .run('kb.reindex', `kb_folder:${f.id}`, JSON.stringify({ files, took_ms: tookMs })) } catch { /* audit lag */ }
 }
 
 // ---- orgs 读 ----
