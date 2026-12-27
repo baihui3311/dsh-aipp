@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.49 - 2026-12-27
+
+- fix(api): **0.1.48 发布评审修复**（核验报告 20261227）——
+  P2：schema 064 知识库列对齐：kb_doc 补 is_active/deleted_at（007 建表缺失，
+  全新库 MCP kb_ingest 报 no such column、kb_search 静默空结果）、kb_base 补
+  is_active/deleted_at/owner_user_id/visibility_json（createBase/restoreBase/
+  setBaseAccess 同类缺列盘点）；bootstrap 程序化重建 kb_doc：007 的
+  CK_kb_doc_ext 仅允许 pdf/docx/xlsx，kbIngest/ingestDoc 写 md/txt 会撞
+  CHECK（评审未发现的连带雷，SQLite 无法 ALTER CHECK，检测旧 SQL 幂等重建，
+  新 CHECK 集=pdf/docx/xlsx/md/txt，FK 已关 drop 父表安全，拷贝含共有列+
+  兜底补列）；store_kbw DOC_EXTS 补 txt（与 kbIngest/检索/CHECK 三面对齐，
+  ingestDoc/reparseDoc 的 txt 按 utf8 直读不再走 parseAny）；P3-11：
+  folderSyncIndex/folderReindex 的 BEGIN 加 busy 重试
+- 实测：全新库 76/76 迁移 + 重建后 MCP kbIngest(md)/kbSearch 命中/
+  ingestDoc(md/txt)/软删排除/setBaseAccess/delete+restoreBase 全链路通；
+  存量库副本迁移 applied:1、数据行一致、is_active/deleted_at 就位、md 可写
+
 ## 0.1.48 - 2026-12-27
 
 - feat(api+spa): **知识库检索重写**（优化报告/界面设计稿 20261227，P0+P1）——

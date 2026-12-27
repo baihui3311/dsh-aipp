@@ -11,7 +11,7 @@ const ROUTE_PREFIX = '/m10'   // 宿主 webServer 同源路由前缀（阶段 1 
 
 export const name = 'dsh-plugin-aipp'
 
-export const version = '0.1.48'
+export const version = '0.1.49'
 export const kind = 'publisher-companion'
 // 注入 agentPresets 服务：预设注册由声明式 bundle patch（presets/aipp-dsh-inventoryagent.patch.yml，
 // 0.1.11 及以前）迁移到这里的编程注册 —— 该声明式行的 name 字段是 @deepseek-ai/dsh-agent-preset，
@@ -324,6 +324,51 @@ export function bootstrapDb() {
   const dsSql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='datasource'").get() || {}).sql || ''
   if (hasTable('datasource') && dsSql.includes('CK_ds_auth')) {
     console.info('[dsh-plugin-aipp] bootstrap: CK_ds_auth present — warehouse fallback uses auth_type=sql (allowed by CK)')
+  }
+  // ---- kb_doc 重建（0.1.49，发布评审 20261227 P2 连带）：007 建表的
+  //      CK_kb_doc_ext 仅允许 pdf/docx/xlsx，kbIngest/ingestDoc 写 md/txt 会被
+  //      CHECK 拒绝；SQLite 无法 ALTER CHECK，程序化重建（检测旧 SQL 幂等）。
+  //      FK 已在 openDb 关闭，drop 父表安全；拷贝按两表共有列进行（老库可能有
+  //      is_active/deleted_at，也可能刚由 064 补上——任一形态都兼容）。
+  if (hasTable('kb_doc')) {
+    const kbDocSql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='kb_doc'").get() || {}).sql || ''
+    if (kbDocSql.includes('CK_kb_doc_ext') && !/md/.test(kbDocSql)) {
+      // 兜底补列（正常先经 064；防基线化/异常形态下拷贝撞 no such column）
+      const c0 = colsOf('kb_doc')
+      if (!c0.has('is_active')) db.exec('ALTER TABLE kb_doc ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1')
+      if (!c0.has('deleted_at')) db.exec('ALTER TABLE kb_doc ADD COLUMN deleted_at DATETIME2(3) NULL')
+      db.exec(`
+        CREATE TABLE kb_doc_v49 (
+          id               INTEGER PRIMARY KEY AUTOINCREMENT,
+          tenant_id        INT NOT NULL DEFAULT 1,
+          base_id          INT NOT NULL,
+          file_name        NVARCHAR(260) NOT NULL,
+          file_ext         NVARCHAR(10)  NOT NULL,
+          file_size_bytes  BIGINT NOT NULL,
+          storage_path     NVARCHAR(500) NOT NULL,
+          sha256           NVARCHAR(64)  NULL,
+          parse_status     NVARCHAR(20)  NOT NULL DEFAULT 'pending',
+          error_summary    NVARCHAR(500) NULL,
+          chunk_count      INT NOT NULL DEFAULT 0,
+          uploaded_by      INT NULL,
+          is_active        INTEGER NOT NULL DEFAULT 1,
+          deleted_at       DATETIME2(3) NULL,
+          created_at       DATETIME2(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at       DATETIME2(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT CK_kb_doc_ext_v49 CHECK (file_ext IN ('pdf', 'docx', 'xlsx', 'md', 'txt')),
+          CONSTRAINT CK_kb_doc_ps_v49 CHECK (parse_status IN ('pending', 'parsing', 'done', 'failed', 'blocked_model'))
+        );
+        INSERT INTO kb_doc_v49 (id, tenant_id, base_id, file_name, file_ext, file_size_bytes, storage_path,
+          sha256, parse_status, error_summary, chunk_count, uploaded_by, is_active, deleted_at, created_at, updated_at)
+          SELECT id, tenant_id, base_id, file_name, file_ext, file_size_bytes, storage_path,
+          sha256, parse_status, error_summary, chunk_count, uploaded_by,
+          COALESCE(is_active, 1), deleted_at, created_at, updated_at FROM kb_doc;
+        DROP TABLE kb_doc;
+        ALTER TABLE kb_doc_v49 RENAME TO kb_doc;
+        CREATE INDEX IF NOT EXISTS IX_kb_doc_base_status ON kb_doc (base_id, parse_status);
+      `)
+      console.info('[dsh-plugin-aipp] bootstrap: kb_doc rebuilt (ext CHECK relaxed to pdf/docx/xlsx/md/txt, is_active/deleted_at included)')
+    }
   }
   return db
 }

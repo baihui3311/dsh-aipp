@@ -12,7 +12,7 @@ function tsNow() { return new Date().toISOString().slice(0, 19).replace('T', ' '
 function writeAudit(db, action, target, detail) {
   try { db.prepare('INSERT INTO audit_log (tenant_id, user_id, action, target, detail_json) VALUES (1, 1, ?, ?, ?)').run(action, target, JSON.stringify(detail ?? null)) } catch { /* audit lag */ }
 }
-const DOC_EXTS = new Set(['pdf', 'docx', 'xlsx', 'md'])
+const DOC_EXTS = new Set(['pdf', 'docx', 'xlsx', 'md', 'txt'])
 const DOC_MAX_BYTES = 20 * 1024 * 1024
 
 function baseOut(db, b) {
@@ -122,7 +122,7 @@ export async function ingestDoc(db, home, baseId, fileName, bytes) {
   if (!b) return err(404, 40401, '知识库不存在')
   if (b.status !== 'active') return err(400, 40001, '知识库已停用，先启用')
   const ext = (String(fileName || '').split('.').pop() || '').toLowerCase()
-  if (!DOC_EXTS.has(ext)) return err(400, 40001, '扩展名仅支持 pdf/docx/xlsx/md')
+  if (!DOC_EXTS.has(ext)) return err(400, 40001, '扩展名仅支持 pdf/docx/xlsx/md/txt')
   if (bytes && bytes.length > DOC_MAX_BYTES) return err(400, 40001, '文件 ≤20MB')
   const alive = Number(db.prepare('SELECT COUNT(*) AS n FROM kb_doc WHERE tenant_id = 1 AND base_id = ? AND is_active = 1').get(b.id).n)
   if (alive >= 200) return err(400, 40001, '存活文档已达 200 上限')
@@ -146,7 +146,7 @@ export async function ingestDoc(db, home, baseId, fileName, bytes) {
   // 直灌：解析 → chunk → kb_chunk（无嵌入，关键词检索口径）
   try {
     let text = ''
-    if (ext === 'md') text = (bytes || Buffer.alloc(0)).toString('utf8')
+    if (ext === 'md' || ext === 'txt') text = (bytes || Buffer.alloc(0)).toString('utf8')
     else text = await (await import('./parsers.js')).parseAny(ext, bytes || Buffer.alloc(0))
     const chunks = chunkText(text)
     let seq = 0
@@ -177,7 +177,7 @@ export async function reparseDoc(db, docId) {
   try {
     const ext = d.file_ext || (String(d.file_name).split('.').pop() || '').toLowerCase()
     const bytes = readFileSync(d.storage_path)
-    const text = ext === 'md' ? bytes.toString('utf8') : await (await import('./parsers.js')).parseAny(ext, bytes)
+    const text = (ext === 'md' || ext === 'txt') ? bytes.toString('utf8') : await (await import('./parsers.js')).parseAny(ext, bytes)
     chunks = chunkText(text)
     let seq = 0
     for (const c of chunks) {

@@ -530,6 +530,15 @@ function hitLines(text, termsLower, maxLines) {
   return lines
 }
 
+// P3-11（发布评审 20261227）：BEGIN 撞 SQLITE_BUSY 时重试一次（openDb 已设
+// busy_timeout=5000，能到这里说明已等过 5s；并发检索+重建同时开写的低概率窗口）
+function beginRetry(db) {
+  try { db.exec('BEGIN'); return } catch (e) {
+    if (!/busy/i.test(String((e && e.message) || e))) throw e
+  }
+  db.exec('BEGIN')
+}
+
 // 增量索引同步（主线程）：轻遍历比对 mtime/size → 变更文件读内容 upsert、缺失删除
 // 返回 null=FTS 不可用（降级扫描路）；否则 { indexed } 索引文件数
 function folderSyncIndex(db, f, cfg, exts, subdir) {
@@ -551,7 +560,7 @@ function folderSyncIndex(db, f, cfg, exts, subdir) {
     upserts.push(o)
   }
   if (upserts.length) {
-    db.exec('BEGIN')
+    beginRetry(db)
     try {
       for (const o of upserts) {
         let text = ''
@@ -664,7 +673,7 @@ export async function folderReindex(db, id, body) {
   if (collect.error) return err(500, 50000, '重建失败：' + collect.error)
   const del = db.prepare('DELETE FROM kb_folder_fts WHERE folder_id = ?')
   const ins = db.prepare('INSERT INTO kb_folder_fts (path, body, file_rel, folder_id, mtime, size) VALUES (?, ?, ?, ?, ?, ?)')
-  db.exec('BEGIN')
+  beginRetry(db)
   try {
     del.run(Number(f.id))
     for (const ent of collect.entries) {
