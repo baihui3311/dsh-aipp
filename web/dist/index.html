@@ -2533,7 +2533,7 @@ async function discLoad(url, note){
   // 0.1.46 前后端版本一致性检测：SPA 每次从磁盘读取（热生效），服务端代码进程启动时载入（需重启）——
   // 插件市场升级后两者可能不一致，失配时顶部警示条提示重启 DSH（数据在稳定目录，不受影响）。
   // 旧后端（<0.1.46）healthx 无 plugin_version 字段，字段缺失本身即失配信号。
-  const SPA_VERSION = '0.1.46';
+  const SPA_VERSION = '0.1.47';
   const verCmp = (a, b) => { const pa = a.split('.'), pb = b.split('.'); for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const x = parseInt(pa[i] || '0', 10) || 0, y = parseInt(pb[i] || '0', 10) || 0; if (x !== y) return x - y; } return 0; };
   api('/healthx').then(h=>{
     const raw = h ? h.plugin_version : undefined;

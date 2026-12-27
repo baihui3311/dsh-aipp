@@ -1,11 +1,45 @@
 // 数据面管理写层（阶段 7）：datasources / api-connections 的 CRUD 与作业管理。
 // 校验链对齐 Python datasource_service / api_sync_service；凭据 DPAPI 加密入库、
 // 永不回显；配置变更 → status 复位 untested；出参对齐 _conn_out / _job_out。
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Worker } from 'node:worker_threads'
 import { unprotect, protect } from './dpapi.js'
 import { DatabaseSync } from 'node:sqlite'
 import { isoZ } from './sqlite.js'
 function safeParse(json) { try { return json ? JSON.parse(json) : null } catch { return null } }
+
+// 方言连库测试统一走 Worker 线程（dialect-worker.mjs）：宿主主线程的 CJS 加载器
+// 重定位补丁会污染动态 npm 加载，Worker 拥有干净模块副本；25s 超时兜底 terminate
+const DIALECT_WORKER_PATH = join(dirname(fileURLToPath(import.meta.url)), 'dialect-worker.mjs')
+
+function runDialectWorkerTest(type, connB64) {
+  return new Promise((resolve) => {
+    let w
+    try {
+      w = new Worker(DIALECT_WORKER_PATH, { workerData: { op: 'test', type, connB64 } })
+    } catch (e) {
+      return resolve({ ok: false, latency_ms: 0, message: 'Worker 启动失败：' + String((e && e.message) || e).slice(0, 120) })
+    }
+    const started = Date.now()
+    let settled = false
+    const done = (r) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try { w.terminate() } catch { /* 已退出 */ }
+      resolve(r)
+    }
+    const timer = setTimeout(() => done({ ok: false, latency_ms: Date.now() - started, message: '连库测试超时（25s）' }), 25000)
+    w.once('message', (m) => done({
+      ok: !!(m && m.ok),
+      latency_ms: Number(m && m.latency_ms) || (Date.now() - started),
+      message: String((m && m.message) || 'connect-failed'),
+    }))
+    w.once('error', (e) => done({ ok: false, latency_ms: Date.now() - started, message: String((e && e.message) || e).slice(0, 200) }))
+    w.once('exit', (code) => { if (!settled) done({ ok: false, latency_ms: Date.now() - started, message: 'Worker 异常退出（code ' + code + '）' }) })
+  })
+}
 
 // safeParse/isoZ/q0 由 tools.js/sqlite.js 导入复用；此处 re-export 避免循环
 const __dbSyncMod = { DatabaseSync }
@@ -125,7 +159,7 @@ export function deleteDatasource(db, id, force) {
   return { id: Number(id), deleted: true }
 }
 
-export function datasourceTestWrite(db, dsId, dpapi) {
+export async function datasourceTestWrite(db, dsId, dpapi) {
   const ds = db.prepare('SELECT * FROM datasource WHERE tenant_id = 1 AND id = ?').get(Number(dsId))
   if (!ds) return err(404, 40401, '数据源不存在')
   if (ds.type === 'sqlite') {
@@ -138,7 +172,20 @@ export function datasourceTestWrite(db, dsId, dpapi) {
     const hasEnc = !!ds.conn_json_encrypted
     return { success: hasEnc && ds.status === 'connected', latency_ms: 0, reason_code: ds.last_test_reason || (hasEnc ? null : 'not-configured') }
   }
-  return { success: false, latency_ms: 0, reason_code: 'pending-node-dialect' }
+  // mssql / mysql / postgresql：Worker 线程真实连库（0.1.47，ERP 修复报告 2026-12-27
+  // 第 3/4 层）——占位失败 pending-node-dialect 改为真测 SELECT 1；宿主主线程加载器
+  // 补丁会污染动态 npm 加载，驱动测试一律经 dialect-worker.mjs 隔离执行，25s 兜底终止
+  if (!ds.conn_json_encrypted) {
+    db.prepare('UPDATE datasource SET status = ?, last_test_at = CURRENT_TIMESTAMP, last_test_reason = ? WHERE id = ?')
+      .run('error', 'not-configured', ds.id)
+    return { success: false, latency_ms: 0, reason_code: 'not-configured' }
+  }
+  const r = await runDialectWorkerTest(ds.type, String(ds.conn_json_encrypted))
+  const reason = r.ok ? 'ok' : String(r.message || 'connect-failed').slice(0, 160)
+  db.prepare('UPDATE datasource SET status = ?, last_test_at = CURRENT_TIMESTAMP, last_test_reason = ? WHERE id = ?')
+    .run(r.ok ? 'connected' : 'error', reason, ds.id)
+  writeAudit(db, 'datasource.test', `datasource:${ds.code}`, { ds_id: ds.id, ok: r.ok, latency_ms: r.latency_ms, reason })
+  return { success: r.ok, latency_ms: r.latency_ms, reason_code: r.ok ? null : reason }
 }
 
 // ---- api-connections 作业管理（对齐 create_job/update_job/run_job/toggle）----

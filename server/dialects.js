@@ -1,12 +1,19 @@
 // 多方言数据源查询适配（阶段 5）：tedious(MSSQL) / mysql2(MySQL) / postgres.js(PG)。
 // 纯 JS npm 依赖，随包分发。动态 import：模块缺失时结构化 pending（安装依赖即通）。
 // 口径对齐 datasource_engine：SELECT-only 只读面；错误翻成人话（auth/网络/服务端）。
+// 行契约（0.1.47）：rows 恒为对象数组（列名→值），与 node:sqlite .all() 一致——
+// 消费方（store_dsadv r[c] / store_admin_read x.name）全按对象取列，0.1.46 及以前
+// mysql/pg 的 Object.values 数组行是潜伏 bug。
 
 function classifyErr(e) {
   const m = String(e && e.message || e)
   if (/login failed|auth|access denied|28000/i.test(m)) return '认证不通过：' + m.slice(0, 120)
   if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|timeout|network/i.test(m)) return '网络不可达：' + m.slice(0, 120)
   return m.slice(0, 200)
+}
+
+function normVal(v) {
+  return v === null ? null : (v instanceof Date ? v.toISOString() : v)
 }
 
 async function queryMssql(connInfo, sql, maxRows) {
@@ -44,8 +51,19 @@ async function queryMssql(connInfo, sql, maxRows) {
         resolve({ columns: rows.length ? Object.keys(rows[0]) : [], rows: rows.slice(0, maxRows) })
       })
       rq.on('row', (cols) => {
+        // 0.1.47：useColumnNames:true 时 tedious 的 row 事件给对象——键→列值对象
+        // {value, metadata}；关闭时给数组（元素为列值对象）。两种形态都要兼容，
+        // 且对象分支必须取 .value（直接赋值会嵌套出 {value,metadata} 污染消费方）；
+        // 按数组遍历对象会 TypeError: cols is not iterable（ERP 修复报告 2026-12-27）
         const o = {}
-        for (const c of cols) o[c.metadata.colName] = c.value === null ? null : (c.value instanceof Date ? c.value.toISOString() : c.value)
+        if (Array.isArray(cols)) {
+          for (const c of cols) o[c.metadata.colName] = normVal(c.value)
+        } else {
+          for (const k of Object.keys(cols)) {
+            const cv = cols[k]
+            o[k] = normVal(cv && cv.metadata ? cv.value : cv)
+          }
+        }
         rows.push(o)
       })
       conn.execSql(rq)
@@ -74,7 +92,7 @@ async function queryMysql(connInfo, sql, maxRows) {
       database: connInfo.database, connectTimeout: 10000,
     })
     const [rows] = await conn.query(sql)
-    return { columns: rows.length ? Object.keys(rows[0]) : [], rows: rows.slice(0, maxRows).map((r) => Object.values(r)) }
+    return { columns: rows.length ? Object.keys(rows[0]) : [], rows: rows.slice(0, maxRows) }
   } catch (e) {
     if (e.pending) throw e
     throw new Error(classifyErr(e))
@@ -92,7 +110,7 @@ async function queryPg(connInfo, sql, maxRows) {
   const sqlClient = pg(url, { max: 1, connect_timeout: 10 })
   try {
     const rows = await sqlClient.unsafe(sql).limit(maxRows)
-    return { columns: rows.length ? Object.keys(rows[0]) : [], rows: rows.map((r) => Object.values(r)) }
+    return { columns: rows.length ? Object.keys(rows[0]) : [], rows }
   } catch (e) {
     if (e.pending) throw e
     throw new Error(classifyErr(e))

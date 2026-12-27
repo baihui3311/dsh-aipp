@@ -204,8 +204,8 @@ export function createRoutes({ db, distDir, prefix = '/m10', home = '', startedA
       if (m && method === 'DELETE') return wtry(() => sw.deleteDatasource(db, Number(m[1]), qp('force') === 'true'))
       const mt = path.match(/^\/api\/v1\/datasources\/(\d+)\/test$/)
       if (mt && method === 'POST') {
-        const r = wtry(() => sw.datasourceTestWrite(db, Number(mt[1]), dpapiH))
-        return r
+        // 0.1.47：真实连库测试经 Worker 异步执行（原同步占位 pending-node-dialect）
+        return await wtryAsync(() => sw.datasourceTestWrite(db, Number(mt[1]), dpapiH))
       }
     }
     {

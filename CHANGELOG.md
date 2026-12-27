@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.47 - 2026-12-27
+
+- fix(api): **ERP 数据源连接失败四层修复上游化**（现场修复报告 2026-12-27）——
+  ① dialects.js tedious 行处理兼容对象/数组两形态（useColumnNames:true 时
+  row 事件给对象，按数组遍历报 TypeError: cols is not iterable）；
+  ② datasourceTestWrite 对 mssql/mysql/postgresql 改为真实连库测试（SELECT 1），
+  结果（connected/error、时间、原因）落 datasource 表，废除占位失败
+  pending-node-dialect；③ 新增 server/dialect-worker.mjs：连库测试经
+  worker_threads 隔离执行——桌面宿主 dsh-app-boot 的 CJS 加载器重定位补丁
+  会污染主线程动态 npm 加载，Worker 拥有干净模块副本，25s 超时兜底 terminate；
+  ④ 测试路由改异步调用
+- fix(api): dialects.js mysql/postgres 路径行形状统一为对象数组（列名→值）——
+  消费方（store_dsadv r[c]、store_admin_read x.name）全按对象取列，
+  原值数组行是潜伏 bug；与 node:sqlite .all() 契约对齐
+- fix(api): dialects.js mssql 对象行取 .value——useColumnNames:true 时 row 事件
+  的键值是 {value, metadata} 列值对象，直接赋值会嵌套污染消费方
+- fix(api): dialect-worker.mjs testMssql 失败必须 reject——原实现 resolve(错误对象)
+  使调用方永远判定成功（连库测试假阳性）；实测修正后本机两个 ERP 数据源
+  （192.168.0.111/M10CloudBH、127.0.0.1/AIS…）真实连库 connected，
+  SELECT @@SERVERNAME 等真实查询返回裸值行
+
 ## 0.1.46 - 2026-12-15
 
 - feat(spa+api): **前后端版本一致性检测**——插件市场升级后 SPA（磁盘热生效）
