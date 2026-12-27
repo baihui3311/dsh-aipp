@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.53 - 2026-12-27
+
+- fix(api): **0.1.52 发布评审修复**（核验报告 20261227）——
+  P2：folderReindex 重建后语义编译静默停用——INSERT 只写 6 列使 wiki_status
+  落 NULL（非 'none'），且重建后不入编译队列（mtime/size 无变化不再触发
+  folderSyncIndex 补编译）。修复：INSERT 补齐 9 列（wiki_status='none'）+
+  重建后 kbEnqueueWiki 入编译队列（LLM 可用时自动编译回填）
+  P3-18：folderRecompile/folderReindex 响应带 poll_hint_ms:1500；
+  P3-17 编译缓存进程内（登记不修）、P3-19 符合设计无需动作
+- 实测：mock LLM 下 folderReindex → 编译状态 ok（无 NULL）→ 搜别名
+  「怎么入库」命中恢复
+
 ## 0.1.52 - 2026-12-27
 
 - feat(api+spa): **知识库语义检索 v2——索引时 LLM Wiki 编译**（语义检索设计

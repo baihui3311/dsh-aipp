@@ -736,7 +736,7 @@ export function folderRecompile(db, id) {
     db.exec('COMMIT')
   } catch (e2) { try { db.exec('ROLLBACK') } catch { /* 已回滚 */ } throw e2 }
   kbEnqueueWiki(db, queue)
-  return ok({ id: Number(f.id), queued: queue.length })
+  return ok({ id: Number(f.id), queued: queue.length, poll_hint_ms: 1500 }) // P3-18：异步编译，前端 1.5s 后刷新
 }
 
 // LLM 配置（0.1.52）：Key 以 DPAPI 加密存 sys_config(llm.api_key)，不解密回显
@@ -774,7 +774,9 @@ export async function folderReindex(db, id, body) {
   })
   if (collect.error) return err(500, 50000, '重建失败：' + collect.error)
   const del = db.prepare('DELETE FROM kb_folder_fts WHERE folder_id = ?')
-  const ins = db.prepare('INSERT INTO kb_folder_fts (path, body, file_rel, folder_id, mtime, size) VALUES (?, ?, ?, ?, ?, ?)')
+  // 0.1.53（发布评审 20261227 P2）：INSERT 补齐 wiki 列——旧 6 列写法使 wiki_status
+  // 落 NULL 且不入编译队列，重建后语义编译静默停用（裸正文检索不受影响）
+  const ins = db.prepare("INSERT INTO kb_folder_fts (path, wiki, body, file_rel, folder_id, mtime, size, wiki_status, wiki_meta) VALUES (?, '', ?, ?, ?, ?, ?, 'none', NULL)")
   beginRetry(db)
   try {
     del.run(Number(f.id))
@@ -783,10 +785,13 @@ export async function folderReindex(db, id, body) {
     }
     db.exec('COMMIT')
   } catch (e2) { try { db.exec('ROLLBACK') } catch { /* 已回滚 */ } throw e2 }
+  // 重建后入编译队列（wiki 置 none 后不会再被 folderSyncIndex 视为变更，必须显式入队）
+  kbEnqueueWiki(db, collect.entries.map((ent) => ({ folderId: Number(f.id), folderPath: f.path, rel: ent.rel, name: ent.rel.split('/').pop() })))
   writeKbAudit(db, f, collect.entries.length, collect.took_ms)
   return ok({
     id: Number(f.id), files: collect.entries.length, scanned: collect.scanned,
     truncated: !!collect.truncated, took_ms: collect.took_ms, total_ms: Date.now() - started,
+    poll_hint_ms: 1500,
     index: { files: db.prepare('SELECT count(*) AS n FROM kb_folder_fts WHERE folder_id = ?').get(Number(f.id)).n },
   })
 }
